@@ -11,7 +11,8 @@ public sealed class PublicLinkSignerTests
     [Fact]
     public void A_public_link_capability_lives_sixty_seconds_and_is_never_cached()
     {
-        var capability = Signer(300).GetForPublicLink("files/a/b", "report.pdf", "application/pdf");
+        var capability = Signer(300).GetForPublicLink("files/a/b", "report.pdf", "application/pdf", null);
+        Assert.NotNull(capability);
 
         Assert.Contains("X-Amz-Expires=60", capability.Url.Query, StringComparison.Ordinal);
         Assert.Equal(Instant.AddSeconds(60), capability.ExpiresAt);
@@ -21,9 +22,25 @@ public sealed class PublicLinkSignerTests
     [Fact]
     public void A_shorter_global_lifetime_still_wins()
     {
-        var capability = Signer(30).GetForPublicLink("files/a/b", "report.pdf", "application/pdf");
+        var capability = Signer(30).GetForPublicLink("files/a/b", "report.pdf", "application/pdf", null);
+        Assert.NotNull(capability);
 
         Assert.Contains("X-Amz-Expires=30", capability.Url.Query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Public_downloads_stop_at_the_link_deadline_even_if_resolution_took_time()
+    {
+        var signer = Signer(300);
+        var deadline = Instant.AddSeconds(8.7);
+        var capability = signer.GetForPublicLink("files/a/b", "report.pdf", "application/pdf", deadline);
+        Assert.NotNull(capability);
+        Assert.Equal(Instant.AddSeconds(8), capability.ExpiresAt);
+        Assert.Equal("8", HttpUtility.ParseQueryString(capability.Url.Query)["X-Amz-Expires"]);
+        foreach (var expires in new[] { Instant.AddSeconds(-1), Instant, Instant.AddMilliseconds(999) })
+        {
+            Assert.Null(signer.GetForPublicLink("files/a/b", "report.pdf", "application/pdf", expires));
+        }
     }
 
     [Fact]
@@ -49,8 +66,9 @@ public sealed class PublicLinkSignerTests
     [InlineData("IMAGE/PNG", true)]
     public void Only_the_narrow_list_is_served_inline_and_everything_else_downloads(string mediaType, bool inline)
     {
-        var query = HttpUtility.ParseQueryString(
-            Signer(300).GetForPublicLink("files/a/b", "name.bin", mediaType).Url.Query);
+        var capability = Signer(300).GetForPublicLink("files/a/b", "name.bin", mediaType, null);
+        Assert.NotNull(capability);
+        var query = HttpUtility.ParseQueryString(capability.Url.Query);
 
         Assert.StartsWith(inline ? "inline;" : "attachment;", query["response-content-disposition"], StringComparison.Ordinal);
         Assert.Equal(inline ? mediaType : "application/octet-stream", query["response-content-type"]);

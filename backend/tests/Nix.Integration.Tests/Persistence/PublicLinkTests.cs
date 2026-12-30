@@ -128,6 +128,31 @@ public sealed class PublicLinkTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Expiring_links_stop_serving_and_can_be_replaced_without_reusing_an_expired_url()
+    {
+        var file = await NewFileAsync();
+        await AddVersionAsync(file, 1, "approved");
+        var path = $"/api/v1/items/{file}/public-link";
+        var expiry = DateTimeOffset.UtcNow.AddSeconds(45);
+        var first = await PutAsync(file, new { expiresAt = expiry });
+        using var invalid = await Send(HttpMethod.Put, path, new { expiresAt = DateTimeOffset.UtcNow.AddDays(-1) });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
+        using var download = await GetPublicAsync(first.Token);
+        Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+        Assert.True((await ReadJsonAsync(download)).GetProperty("expiresAt").GetDateTimeOffset() <= expiry);
+        using var live = await Send(HttpMethod.Get, path);
+        var deadline = (await ReadJsonAsync(live)).GetProperty("expiresAt").GetDateTimeOffset();
+        Assert.InRange((deadline - expiry).Duration(), TimeSpan.Zero, TimeSpan.FromMilliseconds(1));
+        await Sql($"UPDATE public_link SET expires_at = now() - interval '1 second' WHERE item_id = '{file}'");
+        Assert.Equal(HttpStatusCode.NotFound, await ReadStatusAsync(first.Token));
+        using var expired = await Send(HttpMethod.Get, path);
+        Assert.Equal(HttpStatusCode.NotFound, expired.StatusCode);
+        var replacement = await PutAsync(file);
+        Assert.Equal(HttpStatusCode.OK, await ReadStatusAsync(replacement.Token));
+        Assert.Equal(HttpStatusCode.NotFound, await ReadStatusAsync(first.Token));
+    }
+
+    [Fact]
     public async Task Putting_again_replaces_the_link_and_the_old_url_dies()
     {
         var file = await NewFileAsync();
@@ -433,7 +458,7 @@ public sealed class PublicLinkTests : IAsyncLifetime
             VALUES ('{note}', '{note}', '{Alpha.TenantId}', '{Alpha.WorkspaceId}', 0), ('{note}', '{Alpha.ItemId}', '{Alpha.TenantId}', '{Alpha.WorkspaceId}', 1);
             """);
         await Sql($"INSERT INTO content_doc (doc_id, tenant_id, item_id, workspace_id, schema_version, head_seq, created_at) VALUES ('{Guid.NewGuid()}', '{Alpha.TenantId}', '{note}', '{Alpha.WorkspaceId}', 7, 1, now())");
-        var token = (await PutAsync(note)).Token;
+        var token = (await PutAsync(note, new { expiresAt = DateTimeOffset.UtcNow.AddSeconds(45) })).Token;
 
         // The collab render is faked: the first body references the file, the second omits it.
         var reader = new SwitchableNoteReader([file]);
@@ -445,6 +470,8 @@ public sealed class PublicLinkTests : IAsyncLifetime
         using (var served = await client.GetAsync(path, Cancellation))
         {
             Assert.Equal(HttpStatusCode.Redirect, served.StatusCode);
+            var query = HttpUtility.ParseQueryString(served.Headers.Location!.Query);
+            Assert.InRange(int.Parse(query["X-Amz-Expires"]!, System.Globalization.CultureInfo.InvariantCulture), 1, 45);
         }
 
         // An edit removes the reference: the body moves to a new revision.

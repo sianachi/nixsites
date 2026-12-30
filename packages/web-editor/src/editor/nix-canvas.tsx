@@ -1,3 +1,4 @@
+import { watchPeer, type Follow } from './follow-viewport';
 import {
   files as fileResources,
   items as coreItems,
@@ -77,6 +78,7 @@ export interface NixCanvasProps {
   readonly parentItemId?: string | undefined;
   readonly onOpenItem?: ((itemId: string) => void) | undefined;
   readonly awareness?: Awareness | undefined;
+  readonly follow?: Follow;
   readonly readOnly?: boolean | undefined;
   readonly fitToElementIds?: readonly string[] | undefined;
   readonly initialFitElementIds?: readonly string[] | undefined;
@@ -115,6 +117,7 @@ export function NixCanvas({
   parentItemId,
   onOpenItem,
   awareness,
+  follow,
   readOnly = false,
   fitToElementIds,
   initialFitElementIds,
@@ -1000,7 +1003,25 @@ export function NixCanvas({
     setItemDialogOpen(true);
   }
 
+  const peer = follow?.peer;
+  useEffect(() => {
+    if (!api || !awareness || peer === null || peer === undefined) return;
+    return watchPeer(awareness, peer, (view) => {
+      if (view.kind !== 'canvas') return;
+      const state = api.getAppState();
+      initialViewportSettled.current = true;
+      api.updateScene({
+        appState: {
+          scrollX: state.width / (2 * state.zoom.value) - view.x,
+          scrollY: state.height / (2 * state.zoom.value) - view.y,
+        },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+    });
+  }, [api, awareness, peer]);
+
   function keepCurrentViewport(): void {
+    if (follow && follow.peer !== null) follow.select(null);
     initialViewportSettled.current = true;
   }
 
@@ -1127,10 +1148,24 @@ export function NixCanvas({
             )
           }
           onChange={(nextElements, appState, files) => {
-            awareness?.setLocalStateField('canvas', {
-              ...localCanvasAwareness(awareness),
-              selectedElementIds: appState.selectedElementIds,
-            });
+            if (awareness?.getLocalState()) {
+              const viewport =
+                peer === null
+                  ? {
+                      kind: 'canvas',
+                      x: appState.width / (2 * appState.zoom.value) - appState.scrollX,
+                      y: appState.height / (2 * appState.zoom.value) - appState.scrollY,
+                    }
+                  : null;
+              awareness.setLocalState({
+                ...awareness.getLocalState(),
+                viewport,
+                canvas: {
+                  ...localCanvasAwareness(awareness),
+                  selectedElementIds: appState.selectedElementIds,
+                },
+              });
+            }
             if (readOnly) return;
 
             let localElements = nextElements;

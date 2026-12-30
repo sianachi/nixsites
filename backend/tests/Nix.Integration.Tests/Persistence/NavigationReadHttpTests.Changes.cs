@@ -12,11 +12,21 @@ public sealed partial class NavigationReadHttpTests
 {
     private const string Changes = "/api/v1/me/changes/stream";
 
-    private static object Subscription(params Guid[] notes) => new
+    private static object Subscription(params Guid[] notes) => SubscriptionAt(0, notes);
+
+    private async Task<object> FromCurrentAsync(Guid openNote, params Guid[] other)
+    {
+        var snapshot = await ReadAsync($"/api/v1/items/{openNote:D}/comments");
+        var current = snapshot["revision"]!.GetValue<long>();
+        Assert.True(current > 0);
+        return SubscriptionAt(current, [openNote, .. other]);
+    }
+
+    private static object SubscriptionAt(long current, params Guid[] notes) => new
     {
         inbox = 0,
         unread = 0,
-        comments = notes.Select(id => new { itemId = id, revision = 0 }).ToArray(),
+        comments = notes.Select((id, index) => new { itemId = id, revision = index == 0 ? current : 0 }).ToArray(),
     };
 
     private static async Task<HttpResponseMessage> SubscribeAsync(SiteHttpHost host, string bearer, object body)
@@ -144,7 +154,7 @@ public sealed partial class NavigationReadHttpTests
         var writer = _session;
         var beta = M0SchemaSeed.Beta.ItemId;
         var missing = Guid.NewGuid();
-        using var stream = await SubscribeAsync(readerHost, session, Subscription(note, beta, missing));
+        using var stream = await SubscribeAsync(readerHost, session, await FromCurrentAsync(note, beta, missing));
         using var frames = new StreamReader(await stream.Content.ReadAsStreamAsync(Cancellation));
         var initial = await FrameAsync(frames);
         Assert.Equal(new[] { beta, missing }, initial["denied"]!.AsArray().Select(id => id!.GetValue<Guid>()));
@@ -174,7 +184,7 @@ public sealed partial class NavigationReadHttpTests
         await using var subscriber = SiteHttpHost.Create(fixture,
             services: services => services.AddSingleton<IChangeWakeups>(new LostSignals()));
         var credential = await subscriber.InteractiveTokenAsync(TestTenants.AlphaContext);
-        using var response = await SubscribeAsync(subscriber, credential, Subscription(item));
+        using var response = await SubscribeAsync(subscriber, credential, await FromCurrentAsync(item));
         using var frames = new StreamReader(await response.Content.ReadAsStreamAsync(Cancellation));
         Assert.Empty((await FrameAsync(frames))["comments"]!.AsArray());
         await WriteAsync(HttpMethod.Post, $"/api/v1/items/{item:D}/comments", new { body = "During listener outage" });
@@ -193,7 +203,7 @@ public sealed partial class NavigationReadHttpTests
         // Have the other host ready before subscribing and keep it alive through delivery.
         await using var writerHost = revoke == "lock" ? SiteHttpHost.Create(fixture) : null;
         var writer = writerHost is null ? null : await writerHost.InteractiveTokenAsync(TestTenants.AlphaContext);
-        using var stream = await SubscribeAsync(_host, _session, Subscription(id));
+        using var stream = await SubscribeAsync(_host, _session, await FromCurrentAsync(id));
         using var frames = new StreamReader(await stream.Content.ReadAsStreamAsync(Cancellation));
         Assert.Equal("ok", (await FrameAsync(frames))["state"]!.GetValue<string>());
         if (writerHost is not null)

@@ -361,10 +361,24 @@ public sealed partial class ItemTree(
         ArgumentNullException.ThrowIfNull(patch);
 
         // last_modified_at is left alone: a switch is not content. The sync trigger still marks the row.
-        await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE item SET settings = COALESCE(settings, jsonb_build_object()) || {patch}::jsonb
-            WHERE id = {id.Value} AND tenant_id = {Tenant.Value}
+        // Open editors subscribe to the note's discussion revision even while comments are off.
+        // Advance that same cursor in the settings transaction so no separate poll is needed.
+        var changed = await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+            WITH changed AS (
+                UPDATE item SET settings = COALESCE(settings, jsonb_build_object()) || {patch}::jsonb
+                WHERE id = {id.Value} AND tenant_id = {Tenant.Value}
+                    AND settings IS DISTINCT FROM (COALESCE(settings, jsonb_build_object()) || {patch}::jsonb)
+                RETURNING tenant_id, id, type
+            )
+            INSERT INTO note_comment_revision (tenant_id, item_id, revision)
+            SELECT tenant_id, id, 1 FROM changed
+            WHERE type = 'note' AND jsonb_exists_any({patch}::jsonb, ARRAY['comments', 'suggesting'])
+            ON CONFLICT (tenant_id, item_id) DO UPDATE SET revision = note_comment_revision.revision + 1
             """, cancellationToken).ConfigureAwait(false);
+        if (changed > 0)
+        {
+            _dbContext.MarkBrowserChange();
+        }
     }
 
     /// <inheritdoc />

@@ -163,6 +163,16 @@
     "method": "PUT",
     "path": "/api/v1/me/chat-follow-ups"
   },
+  "ChangeCollaboration": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/items/{itemId}/collaboration"
+  },
+  "ChangeWorkspaceAccessRequest": {
+    "mode": "human",
+    "method": "POST",
+    "path": "/api/v1/workspaces/{workspaceId}/access-requests"
+  },
   "CompleteDirectAttachment": {
     "mode": "human",
     "method": "POST",
@@ -178,6 +188,11 @@
     "method": "GET",
     "path": "/api/v1/me/chat-follow-ups"
   },
+  "ListCollaborationActivity": {
+    "mode": "read",
+    "method": "GET",
+    "path": "/api/v1/workspaces/{workspaceId}/activity"
+  },
   "ListDirectConversations": {
     "mode": "human",
     "method": "GET",
@@ -192,6 +207,11 @@
     "mode": "human",
     "method": "POST",
     "path": "/api/v1/workspaces/{workspaceId}/direct-messages"
+  },
+  "ReadCollaboration": {
+    "mode": "human",
+    "method": "GET",
+    "path": "/api/v1/items/{itemId}/collaboration"
   },
   "ReadDirectAttachmentStatus": {
     "mode": "human",

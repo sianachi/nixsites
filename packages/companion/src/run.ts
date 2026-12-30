@@ -35,6 +35,7 @@ import {
   confineActionRun,
   findActions,
   compactGraph,
+  compactActivity,
   hasWorkspaceResult,
   parseActionRun,
   runAction,
@@ -1014,7 +1015,9 @@ export async function runWorkspaceTool(
           hasWorkspaceResult(run) && (await canReadOpaqueWorkspaceData(ports, workspaceId, signal))
             ? run.entry.id === 'GetItemGraph'
               ? compactGraph(response)
-              : response
+              : run.entry.id === 'ListCollaborationActivity'
+                ? compactActivity(workspaceId, response)
+                : response
             : { completed: true, ...writeReceipt(response) };
       // An action cannot say which items its answer came from (POST queries and previews return
       // content too), so it is unbounded: Core re-checks the whole workspace before disclosure,

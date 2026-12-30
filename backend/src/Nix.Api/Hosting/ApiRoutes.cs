@@ -6,6 +6,7 @@ using Nix.Features.BrowserAuth;
 using Nix.Features.Calendar;
 using Nix.Features.Canvas;
 using Nix.Features.Charts;
+using Nix.Features.Collaboration;
 using Nix.Features.Comments;
 using Nix.Features.Connections;
 using Nix.Features.Conversations;
@@ -113,6 +114,7 @@ internal static class ApiRoutes
         app.MapMessageEndpoints();
         app.MapDirectMessageEndpoints();
         app.MapChatFollowUps();
+        app.MapCollaboration();
         Nix.Features.Links.LinkEndpoints.MapLinkEndpoints(app);
         Nix.Features.GroupChats.GroupChatEndpoints.MapGroupChatEndpoints(app);
         Nix.Features.Skills.SkillEndpoints.MapSkillEndpoints(app);

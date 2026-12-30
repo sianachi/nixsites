@@ -1,3 +1,4 @@
+import { useCollaboration } from '../collaboration/use-collaboration';
 import { Button, Text, blueprintFrame, chromeSurface, useAnchoredPanel } from '@nix/ui';
 import { X } from 'lucide-react';
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
@@ -176,6 +177,7 @@ function ThreadBody({
   readonly onClose: () => void;
 }): ReactNode {
   const state = useItemComments(itemId);
+  const workflow = useCollaboration(itemId, state.revision);
   const { principal } = useCurrentPrincipal();
   const { problem, act } = useCommentWrites(itemId);
   const thread = state.threads.find((candidate) => candidate.id === threadId);
@@ -191,12 +193,21 @@ function ThreadBody({
           {problem}
         </Text>
       )}
+      {workflow.error ? (
+        <div role="alert">
+          <Text variant="note">{workflow.error}</Text>
+          <Button variant="ghost" onClick={workflow.retry}>
+            Retry discussion actions
+          </Button>
+        </div>
+      ) : null}
       {thread === undefined ? (
         <Text variant="note" tone="muted" role="status">
           {state.status === 'error' ? 'This comment could not be loaded.' : 'Loading comment…'}
         </Text>
       ) : (
         <ThreadCard
+          workflow={workflow.info}
           inline
           itemId={itemId}
           onClose={onClose}

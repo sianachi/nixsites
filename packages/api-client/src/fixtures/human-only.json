@@ -306,5 +306,17 @@
   {
     "method": "DELETE",
     "path": "/api/v1/workspaces/22222222-2222-4222-8222-222222222222"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/items/22222222-2222-4222-8222-222222222222/collaboration"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/items/22222222-2222-4222-8222-222222222222/collaboration"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/workspaces/22222222-2222-4222-8222-222222222222/access-requests"
   }
 ]

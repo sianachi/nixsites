@@ -13,7 +13,8 @@ public sealed record ResolvedPublicLink(
     ItemId ItemId,
     Guid? FileVersionId,
     Guid ServicePrincipalId,
-    long? NoteHeadSeq = null);
+    long? NoteHeadSeq = null,
+    DateTimeOffset? ExpiresAt = null);
 
 /// <summary>
 /// [SEC] Turns an anonymous token into a live link, in a session bound to the link's tenant and

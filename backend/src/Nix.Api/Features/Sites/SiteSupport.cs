@@ -74,6 +74,9 @@ public static class SiteErrors
     /// <summary>The first publish needs the disclosure acknowledged.</summary>
     public const string DisclosureRequiredCode = "sites.disclosure_required";
 
+    /// <summary>One or more included pages still need approval for the candidate revision.</summary>
+    public const string ReviewRequiredCode = "sites.review_required";
+
     /// <summary>A build or activation is already under way.</summary>
     public const string BuildInProgressCode = "sites.build_in_progress";
 
@@ -193,7 +196,7 @@ public static class SiteErrors
         ManagerRequiredCode or OperatorRequiredCode => StatusCodes.Status403Forbidden,
         CheckTooSoonCode => StatusCodes.Status429TooManyRequests,
         NotConfiguredCode => StatusCodes.Status503ServiceUnavailable,
-        InvalidCode or DisclosureRequiredCode or TooManyPagesCode or HostnameReservedCode or SlugReservedCode
+        InvalidCode or DisclosureRequiredCode or ReviewRequiredCode or TooManyPagesCode or HostnameReservedCode or SlugReservedCode
             or RootPathFixedCode or ItemOutsideSiteCode => StatusCodes.Status422UnprocessableEntity,
         _ => StatusCodes.Status409Conflict,
     };

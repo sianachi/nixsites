@@ -35,7 +35,12 @@ interface Feed {
 /** Editors and the comments pane share one subscription for each open note. */
 const feedsByClient = new WeakMap<NixClient, Map<string, Feed>>();
 
-function runFeed(client: NixClient, itemId: string, initial: CommentsResponse | null): () => void {
+function runFeed(
+  client: NixClient,
+  itemId: string,
+  initial: CommentsResponse | null,
+  hasOpening: boolean,
+): () => void {
   // A late snapshot cannot replace a newer revision.
   const apply = (answer: CommentsResponse): void => {
     if (answer.revision < readComments(itemId).revision) return;
@@ -61,8 +66,15 @@ function runFeed(client: NixClient, itemId: string, initial: CommentsResponse | 
         { signal: readSignal, forceRefresh: true },
       );
       if (isAborted(readSignal) || answer.revision < (latest?.revision ?? -1)) return;
+      // Other editors can change these switches while this note is open. Refresh the item
+      // once for a deferred opening, then only when the switches move, never on every reply.
+      const switchesChanged =
+        latest === null
+          ? hasOpening
+          : latest.enabled !== answer.enabled || latest.suggesting !== answer.suggesting;
       latest = answer;
       apply(answer);
+      if (switchesChanged) client.cache.invalidate(['items', itemId]);
     },
     denied: (reason, snapshotRefused) => {
       latest = null;
@@ -101,7 +113,7 @@ export function useCommentFeed(itemId: string): void {
     const initial = opening?.takeComments() ?? null;
     const feed = feeds.get(itemId) ?? {
       owners: 0,
-      stop: runFeed(client, itemId, initial),
+      stop: runFeed(client, itemId, initial, opening !== null),
     };
     feed.owners += 1;
     feeds.set(itemId, feed);

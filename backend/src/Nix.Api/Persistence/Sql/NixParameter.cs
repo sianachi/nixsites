@@ -33,8 +33,8 @@ internal static class NixParameter
     internal static NpgsqlParameter TextArray(string name, string[]? values) =>
         new(name, NpgsqlDbType.Text | NpgsqlDbType.Array) { Value = values is null ? DBNull.Value : values };
 
-    internal static NpgsqlParameter Int8(string name, long value) =>
-        new(name, NpgsqlDbType.Bigint) { Value = value };
+    internal static NpgsqlParameter Int8(string name, long? value) =>
+        new(name, NpgsqlDbType.Bigint) { Value = value is { } actual ? actual : DBNull.Value };
 
     internal static NpgsqlParameter Bytes(string name, ReadOnlyMemory<byte> value) =>
         new(name, NpgsqlDbType.Bytea) { Value = value.ToArray() };

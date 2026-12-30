@@ -24,6 +24,7 @@ test('every shipped skill parses and has a body', () => {
       'canvas',
       'capabilities',
       'cleanup',
+      'collaboration',
       'design',
       'jobs',
       'looking',
@@ -51,6 +52,10 @@ test('a skill loads only for a conversation on its subject', () => {
 
 // A missed trigger silently drops rules, so each realistic phrasing names the skills that must load.
 const phrasings: [string, string[]][] = [
+  ['catch me up on the team', ['collaboration']],
+  ['what changed since yesterday?', ['collaboration']],
+  ['which review requests need me?', ['collaboration']],
+  ['summarize the decisions on this note', ['collaboration']],
   ['block out time for these', ['planning']],
   ['find time for my study sessions this week', ['planning']],
   ['plan my day', ['planning']],

@@ -577,6 +577,18 @@ internal static class M0SchemaSeed
                 END IF;
             END $comments$;
 
+            DO $workflow$
+            BEGIN
+                IF to_regclass('public.collaboration_event') IS NOT NULL THEN
+                    INSERT INTO collaboration_event (tenant_id, workspace_id, item_id, actor_id, kind)
+                    VALUES ({tenant}, {workspace}, {item}, {principal}, 'decision');
+                    INSERT INTO collaboration_state (tenant_id, principal_id, item_id, subject_id)
+                    VALUES ({tenant}, {principal}, {item}, {item});
+                    INSERT INTO workspace_access_request (tenant_id, workspace_id, id, principal_id, decision)
+                    VALUES ({tenant}, {workspace}, gen_random_uuid(), {principal}, 'declined');
+                END IF;
+            END $workflow$;
+
             -- Upgrade tests also seed schemas from before reminders and the inbox existed.
             DO $notifications$
             BEGIN

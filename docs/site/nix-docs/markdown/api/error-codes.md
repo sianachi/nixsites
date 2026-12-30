@@ -468,6 +468,7 @@ Every remaining stable code constant and `NixError` literal in the API project. 
 - `sites.path_taken`
 - `sites.purge_pending`
 - `sites.request_invalid`
+- `sites.review_required`
 - `sites.root_locked`
 - `sites.root_path_fixed`
 - `sites.root_unavailable`

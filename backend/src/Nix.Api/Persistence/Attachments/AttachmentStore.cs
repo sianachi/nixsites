@@ -44,7 +44,8 @@ public sealed class AttachmentStore(
                  WHERE pin.tenant_id = @tenant_id AND pin.target_item_id = item.id
                    AND {ItemProtectionSql.LivePin})::int,
                EXISTS (SELECT 1 FROM public_link AS link
-                 WHERE link.tenant_id = @tenant_id AND link.item_id = item.id AND link.revoked_at IS NULL),
+                 WHERE link.tenant_id = @tenant_id AND link.item_id = item.id AND link.revoked_at IS NULL
+                   AND (link.expires_at IS NULL OR link.expires_at > now())),
                item.settings::text
         FROM file_body AS body
         JOIN item ON item.tenant_id = @tenant_id AND item.id = body.item_id

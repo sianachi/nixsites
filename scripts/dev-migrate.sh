@@ -10,5 +10,5 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 
-NIX_MIGRATOR_CONNECTION_STRING="Host=localhost;Port=5433;Database=${NIX_PG_DB:-nix};Username=nix_migrator;Password=nix-dev-migrator" \
+NIX_MIGRATOR_CONNECTION_STRING="Host=localhost;Port=${NIX_PG_PORT:-5433};Database=${NIX_PG_DB:-nix};Username=nix_migrator;Password=nix-dev-migrator" \
   dotnet run --project "$repo_root/backend/src/Nix.Migrator"

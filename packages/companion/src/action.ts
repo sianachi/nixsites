@@ -3,6 +3,7 @@ import {
   assertAgentAutomation,
   automations,
   callOperation,
+  collaboration,
   findOperations,
   isHumanOnlyOperation,
   OperationCallError,
@@ -259,6 +260,37 @@ export async function confineActionRun(
           : 'Creating a public link is off for assistants in this workspace. A person does it in Nix, or an owner turns it on in the workspace settings. Nothing was run.',
       );
   }
+}
+
+/** The tool can run on an owner's session. Keep membership requests, personal
+ * dispositions and administrative fields out of chat. Fit whole events so the
+ * cursor always continues after the last event actually shown to the model. */
+export function compactActivity(workspaceId: string, response: unknown): unknown {
+  const page = collaboration.list(workspaceId).schema.parse(response);
+  const entries = [];
+  let remaining = 14500;
+  let before = page.before;
+  for (const event of page.entries) {
+    const row = {
+      itemId: event.itemId,
+      title: event.title,
+      actor: event.actor,
+      kind: event.kind,
+      createdAt: event.createdAt,
+      threadId: event.threadId,
+      detail: event.detail,
+      targets: event.targets,
+      dueAt: event.dueAt,
+      resolved: event.resolved,
+    };
+    remaining -= JSON.stringify(row).length + 1;
+    if (remaining < 0 && entries.length > 0) {
+      before = page.entries[entries.length - 1]?.seq ?? null;
+      break;
+    }
+    entries.push(row);
+  }
+  return { entries, before };
 }
 
 const GRAPH_NODES = 200;

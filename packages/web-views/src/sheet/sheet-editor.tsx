@@ -1,9 +1,9 @@
+import { useFollow } from '@nix/web-editor/editor/follow-viewport';
 import { SHEET_CELLS_KEY } from '@nix/sheet';
 import { Text } from '@nix/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
-import { Awareness } from 'y-protocols/awareness';
-import * as Y from 'yjs';
+import { useCollaborationDocument } from '@nix/web-editor/editor/use-collaboration-document';
 
 import { useAuth } from '@nix/web-platform/auth/auth-provider';
 import { useSessionStore } from '@nix/web-foundation/lib/session-store';
@@ -80,12 +80,8 @@ export function SheetEditor({
   // A stale local copy must remain read-only until the current version is loaded.
   const [stale, setStale] = useState(false);
 
-  // One document per item, created exactly once via useState's lazy initializer - unlike
-  // useMemo, which is only a performance hint React is free to discard and recompute,
-  // useState's initial value truly runs once per mount - and destroyed with the component, so
-  // switching sheets cannot carry one sheet's cells into another.
-  const [doc] = useState(() => new Y.Doc());
-  const [awareness] = useState(() => new Awareness(doc));
+  const { doc, awareness } = useCollaborationDocument();
+  const follow = useFollow(awareness);
   const sheet = useSheet(doc);
 
   useEffect(() => {
@@ -134,17 +130,10 @@ export function SheetEditor({
     });
   }, [awareness, profile]);
 
-  useEffect(() => {
-    return () => {
-      awareness.destroy();
-      doc.destroy();
-    };
-  }, [awareness, doc]);
-
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-1 px-3 py-1.5 sm:px-8">
-        <PresenceList awareness={awareness} />
+        <PresenceList awareness={awareness} follow={follow} />
         {itemControls}
       </div>
 
@@ -153,7 +142,14 @@ export function SheetEditor({
           {notice}
         </Text>
       ) : null}
-      {showBody ? <SheetGrid sheet={sheet} readOnly={stale || readOnly} /> : null}
+      {showBody ? (
+        <SheetGrid
+          awareness={awareness}
+          follow={follow}
+          sheet={sheet}
+          readOnly={stale || readOnly}
+        />
+      ) : null}
 
       <DocumentIssueDialog
         noun="sheet"

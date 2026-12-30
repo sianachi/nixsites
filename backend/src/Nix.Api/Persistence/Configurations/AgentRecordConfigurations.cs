@@ -89,6 +89,7 @@ internal sealed class PublicLinkConfiguration : IEntityTypeConfiguration<PublicL
         builder.Property(link => link.ServicePrincipalId).HasColumnName("service_principal_id");
         builder.Property(link => link.CreatedBy).HasColumnName("created_by");
         builder.Property(link => link.CreatedAt).HasColumnName("created_at");
+        builder.Property(link => link.ExpiresAt).HasColumnName("expires_at");
         builder.Property(link => link.RevokedAt).HasColumnName("revoked_at");
 
         builder.HasOne<Tenant>().WithMany()

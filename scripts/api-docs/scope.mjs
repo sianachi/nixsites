@@ -117,6 +117,7 @@ export function classify(method, path) {
   if (
     value.includes('/members') ||
     value.includes('/invitations') ||
+    value.endsWith('/access-requests') ||
     value.endsWith('/leave') ||
     value.endsWith('/recover') ||
     (value.startsWith('/api/v1/workspaces/') &&

@@ -39,7 +39,7 @@ import {
 } from 'react';
 import { useParams } from 'react-router';
 import { TextSelection, type Plugin, type Transaction } from '@tiptap/pm/state';
-import { Awareness } from 'y-protocols/awareness';
+import { useCollaborationDocument } from './use-collaboration-document';
 import {
   redo,
   yCursorPlugin,
@@ -62,6 +62,7 @@ import { ColumnControls } from './column-controls';
 import { useSessionStore } from '@nix/web-foundation/lib/session-store';
 import { CommentAnchors, captureAnchor, requestComment, useItemComments } from './comment-anchors';
 import { useCommentSync } from './use-comment-sync';
+import { coordinateSplits } from './concurrent-split';
 import { CollaborationHistoryKeymap, undoWithSelection } from './collaboration-history-keymap';
 import { EditorToolbar, SuggestingControl } from './toolbar';
 import { Suggesting, hasSuggestions, setSuggesting } from './suggesting';
@@ -84,6 +85,7 @@ import { useKeyboardModeStore } from './keyboard-mode-store';
 import { useLayoutKind } from '@nix/web-foundation/layout/viewport';
 import { documentScope } from '@nix/web-foundation/lib/body-cache';
 import { FRAGMENT_NAME, startCollabSync, type SyncState } from './collab-sync';
+import { useNoteFollow } from './follow-viewport';
 import { PresenceList } from './presence-list';
 import { remoteCursor } from './remote-cursor';
 import { DocumentIssueDialog, LOCAL_COPY_STALE } from './document-issue-dialog';
@@ -602,17 +604,8 @@ export function NoteEditor({
   const ghostSetting = useGhostTextPreference((state) => state.setting);
   const mentionSetting = useMentionPreference((state) => state.setting);
 
-  // One document per item, created exactly once via useState's lazy initializer - unlike
-  // useMemo, which is only a performance hint React is free to discard and recompute,
-  // useState's initial value truly runs once per mount. Rebuilding the document on a render
-  // would discard everything typed since the last one.
-  const [doc] = useState(() => new Y.Doc());
+  const { doc, awareness } = useCollaborationDocument();
   const fragment = useMemo(() => doc.getXmlFragment(FRAGMENT_NAME), [doc]);
-
-  // Presence lives with the document, not the connection: the cursor plugin needs it at
-  // plugin-registration time, before any socket exists, and it survives reconnects. Same
-  // reasoning as `doc` above: constructed with useState so it is guaranteed to happen once.
-  const [awareness] = useState(() => new Awareness(doc));
 
   // Mermaid capture uploads only from a live, synced, writable session (ADR-0063).
   const captureDiagram = useMemo<MermaidCaptureUpload | null>(() => {
@@ -893,6 +886,8 @@ export function NoteEditor({
     },
   });
 
+  useEffect(() => coordinateSplits(editor, fragment, awareness), [editor, fragment, awareness]);
+  const follow = useNoteFollow(awareness, editor);
   useCommentSync(editor, itemId, synced && !stale);
 
   const pageGuides = usePageGuidePreference((state) => state.visibility);
@@ -1217,28 +1212,21 @@ export function NoteEditor({
   // Who this cursor belongs to, told to everyone else. The color is picked by client
   // identifier so two tabs of the same person still read as two cursors.
   useEffect(() => {
+    awareness.setLocalStateField('readOnly', readOnly);
     awareness.setLocalStateField('markdownMode', false);
     awareness.setLocalStateField('user', {
       name: profile?.name ?? 'Someone',
       color: cursorColorFor(doc.clientID),
     });
-  }, [awareness, doc, profile]);
+  }, [awareness, doc, profile, readOnly]);
 
-  const disposal = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (disposal.current !== null) clearTimeout(disposal.current);
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       dropAbortRef.current?.abort();
-      // StrictMode replays effect cleanup while retaining this document and editor.
-      // Dispose only after a real unmount, once the replay can cancel the timer.
-      disposal.current = setTimeout(() => {
-        awareness.destroy();
-        doc.destroy();
-      }, 0);
     };
-  }, [awareness, doc]);
+  }, []);
 
   const insertHandlers = {
     onInsertItem: (kind: ItemInsertKind) => {
@@ -1303,27 +1291,24 @@ export function NoteEditor({
           Markdown
         </Button>
         {subject === undefined || (!suggestingAllowed && !suggestionsPending) ? null : (
-          <span
-            className="contents"
-            data-zen-tool={suggesting || suggestionsPending ? undefined : 'advanced'}
-          >
-            <SuggestingControl
-              editor={editor}
-              suggesting={suggesting && suggestingAllowed}
-              canToggle={suggestingAllowed}
-              pending={suggestionsPending}
-              onToggle={() => {
-                closeTools?.();
-                setSuggestingOn(!suggesting);
-                try {
-                  if (suggesting) localStorage.removeItem(suggestingKey);
-                  else localStorage.setItem(suggestingKey, '1');
-                } catch {
-                  // Not remembered; the switch still works for this session.
-                }
-              }}
-            />
-          </span>
+          // A note that explicitly allows suggestions must offer the switch in
+          // the default workspace layout, where advanced tools are hidden.
+          <SuggestingControl
+            editor={editor}
+            suggesting={suggesting && suggestingAllowed}
+            canToggle={suggestingAllowed}
+            pending={suggestionsPending}
+            onToggle={() => {
+              closeTools?.();
+              setSuggestingOn(!suggesting);
+              try {
+                if (suggesting) localStorage.removeItem(suggestingKey);
+                else localStorage.setItem(suggestingKey, '1');
+              } catch {
+                // Not remembered; the switch still works for this session.
+              }
+            }}
+          />
         )}
       </>
     );
@@ -1337,11 +1322,16 @@ export function NoteEditor({
         }
       : undefined;
   const readOnlyTools =
-    readOnly && !stale && commentHere !== undefined ? (
-      <div className="shrink-0">
-        <Button variant="subtle" onClick={commentHere}>
-          Comment
-        </Button>
+    readOnly && !stale ? (
+      <div className="flex shrink-0 items-center">
+        {writingMode !== 'collaboration' ? (
+          <PresenceList awareness={awareness} follow={follow} />
+        ) : null}
+        {commentHere ? (
+          <Button variant="subtle" onClick={commentHere}>
+            Comment
+          </Button>
+        ) : null}
       </div>
     ) : null;
   const formatting =
@@ -1373,7 +1363,7 @@ export function NoteEditor({
               </span>
               {narrow ? reviewControls(closeTools) : null}
               {(narrow || vertical) && writingMode !== 'collaboration' ? (
-                <PresenceList awareness={awareness} />
+                <PresenceList awareness={awareness} follow={follow} />
               ) : null}
             </>
           )}
@@ -1416,7 +1406,7 @@ export function NoteEditor({
           }}
         />
         {narrow || vertical || writingMode === 'collaboration' ? null : (
-          <PresenceList awareness={awareness} />
+          <PresenceList awareness={awareness} follow={follow} />
         )}
       </div>
     );
@@ -1452,7 +1442,7 @@ export function NoteEditor({
                     }[syncState]
                   }
                 </Text>
-                <PresenceList awareness={awareness} />
+                <PresenceList awareness={awareness} follow={follow} />
               </div>
             ) : null}
             <WritingSurface hideToolbar={hideToolbar || bodyUnavailable}>

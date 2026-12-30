@@ -46,6 +46,7 @@ internal sealed class PublicLinkStore(
         if (!await TenantAllowsAsync(tenantId, cancellationToken).ConfigureAwait(false)
             || link is null
             || link.RevokedAt is not null
+            || link.ExpiresAt <= clock.GetUtcNow()
             || link.TenantId != tenantId
             || link.ServicePrincipalId.Value != payload.PrincipalId
             || !CryptographicOperations.FixedTimeEquals(
@@ -86,7 +87,8 @@ internal sealed class PublicLinkStore(
             link.ItemId,
             link.FileVersionId?.Value,
             link.ServicePrincipalId.Value,
-            headSeq);
+            headSeq,
+            link.ExpiresAt);
     }
 
     /// <inheritdoc />
@@ -131,6 +133,7 @@ internal sealed class PublicLinkStore(
         await database.PublicLinks.AsNoTracking().AnyAsync(
             link => database.Tenants.Any(row => row.Id == tenant && row.PublicLinksEnabled)
                 && link.TenantId == tenant && link.Id == linkId && link.RevokedAt == null
+                && (link.ExpiresAt == null || link.ExpiresAt > clock.GetUtcNow())
                 && link.ItemId == itemId && link.WorkspaceId == workspace
                 && link.ServicePrincipalId == principal && link.FileVersionId == null,
             cancellationToken).ConfigureAwait(false);
@@ -139,6 +142,8 @@ internal sealed class PublicLinkStore(
         await database.Workspaces.AsNoTracking()
             .SingleOrDefaultAsync(workspace => workspace.Id == id, cancellationToken).ConfigureAwait(false);
 
+    // Include expired rows for a replace or explicit revoke. The unique index still
+    // covers them until a writer sets revoked_at, and every read enforces the deadline.
     public async ValueTask<PublicLink?> FindActiveAsync(ItemId itemId, CancellationToken cancellationToken) =>
         await database.PublicLinks.AsTracking()
             .SingleOrDefaultAsync(link => link.ItemId == itemId && link.RevokedAt == null, cancellationToken)

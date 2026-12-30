@@ -267,6 +267,7 @@ export const READ_ACTIONS: ReadonlySet<string> = new Set([
   'GetItem',
   'GetWorkspace',
   'ListItems',
+  'ListCollaborationActivity',
   'ListTrash',
   'GetWorkspaceCalendar',
   'GetWorkspaceFreeSlots',

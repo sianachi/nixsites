@@ -26,7 +26,7 @@ public sealed record CommentThreadDto(
 /// <c>enabled</c> is false while comments are switched off for the note: the threads are still kept and returned, but
 /// a client is expected to show none of them until the switch is back on.
 /// </summary>
-public sealed record CommentsResponse(long Revision, IReadOnlyList<CommentThreadDto> Threads, bool CanComment = false, bool Enabled = true);
+public sealed record CommentsResponse(long Revision, IReadOnlyList<CommentThreadDto> Threads, bool CanComment = false, bool Enabled = true, bool Suggesting = false);
 
 /// <summary>Where a new thread is anchored. Give a quote, positions, or both.</summary>
 public sealed record CommentAnchorRequest(string? Start, string? End, string? Quote);

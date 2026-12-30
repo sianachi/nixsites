@@ -44,6 +44,8 @@ const notificationDtoSchema = z.object({
     .nullish(),
   /** The comment a comment notification is about, so a reply goes to its thread. */
   commentId: z.uuid().nullish(),
+  collaboration: z.boolean().optional(),
+  threadId: z.uuid().nullish(),
   chatFollowUpId: z.uuid().nullish(),
   directConversationId: z.uuid().nullish(),
   /** A due task: the one kind a notification can mark done. */

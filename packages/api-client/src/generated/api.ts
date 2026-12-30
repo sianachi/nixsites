@@ -4071,6 +4071,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/workspaces/{workspaceId}/activity': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read authorized activity, personal follow-ups and decisions */
+    get: operations['ListCollaborationActivity'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/items/{itemId}/collaboration': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the current review and thread assignments */
+    get: operations['ReadCollaboration'];
+    put?: never;
+    /** Assign or follow a discussion, create a task, record a decision or review a version */
+    post: operations['ChangeCollaboration'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/workspaces/{workspaceId}/access-requests': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Request workspace membership, decline a request or send an invitation */
+    post: operations['ChangeWorkspaceAccessRequest'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/workspaces/{workspaceId}/skills': {
     parameters: {
       query?: never;
@@ -4901,6 +4953,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    AccessAction: {
+      action: string;
+      /** Format: uuid */
+      requestId?: null | string;
+      role?: null | string;
+    };
+    AccessRequestRow: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      principalId: string;
+      name: string;
+      /** Format: date-time */
+      createdAt: string;
+    };
     AccessTokenListResponse: {
       tokens: components['schemas']['AccessTokenResponse'][];
     };
@@ -4917,6 +4984,49 @@ export interface components {
       revokedAt: null | string;
       /** Format: date-time */
       lastUsedAt: null | string;
+    };
+    ActivityEntry: {
+      /** Format: int64 */
+      seq: number | string;
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      itemId: string;
+      title: string;
+      /** Format: uuid */
+      actorId: string;
+      actor: string;
+      kind: string;
+      /** Format: uuid */
+      threadId: null | string;
+      detail: null | string;
+      /** Format: uuid */
+      taskId: null | string;
+      /** Format: uuid */
+      reviewId: null | string;
+      /** Format: int64 */
+      headSeq: null | number | string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      dueAt: null | string;
+      targets: string[];
+      mentioned: boolean;
+      directed: boolean;
+      following: boolean;
+      unseen: boolean;
+      done: boolean;
+      /** Format: date-time */
+      snoozedUntil: null | string;
+      resolved: boolean;
+    };
+    ActivityPage: {
+      entries: components['schemas']['ActivityEntry'][];
+      /** Format: int64 */
+      before: null | number | string;
+      requests: components['schemas']['AccessRequestRow'][];
+      canManage: boolean;
+      canComment: boolean;
     };
     AddCommentRequest: {
       body: string;
@@ -5463,6 +5573,43 @@ export interface components {
       /** Format: uuid */
       runnerContextId: string;
     };
+    CollaborationAction: {
+      action: string;
+      /** Format: uuid */
+      threadId?: null | string;
+      /** Format: uuid */
+      eventId?: null | string;
+      targets?: null | string[];
+      detail?: null | string;
+      /** Format: date-time */
+      dueAt?: null | string;
+      version?: null | string;
+      /** Format: uuid */
+      reviewId?: null | string;
+      /** Format: int64 */
+      through?: null | number | string;
+      /** Format: uuid */
+      assignmentId?: null | string;
+    };
+    CollaborationInfo: {
+      version: string;
+      /** Format: int64 */
+      headSeq: null | number | string;
+      following: boolean;
+      canComment: boolean;
+      canEdit: boolean;
+      canManage: boolean;
+      threads: components['schemas']['ThreadInfo'][];
+      review: null | components['schemas']['ReviewRecord'];
+      status: string;
+    };
+    CollaborationResult: {
+      /** Format: uuid */
+      eventId?: null | string;
+      /** Format: uuid */
+      taskId?: null | string;
+      hasAccess?: null | boolean;
+    };
     CommentAnchorPositions: {
       start: string;
       end: string;
@@ -5504,6 +5651,8 @@ export interface components {
       canComment: boolean;
       /** @default true */
       enabled: boolean;
+      /** @default false */
+      suggesting: boolean;
     };
     CommentThreadDto: {
       /** Format: uuid */
@@ -6439,6 +6588,7 @@ export interface components {
       backlinks: null | components['schemas']['BacklinkSummaryResponse'];
       comments: null | components['schemas']['CommentsResponse'];
       commentsDeferred: boolean;
+      activity?: null | components['schemas']['VisitSummary'];
     };
     ItemPathNode: {
       /** Format: uuid */
@@ -6769,6 +6919,10 @@ export interface components {
       directConversationId?: null | string;
       /** Format: uuid */
       chatFollowUpId?: null | string;
+      /** @default false */
+      collaboration: boolean;
+      /** Format: uuid */
+      threadId?: null | string;
     };
     NotificationPetDecisionDto: {
       /** Format: uuid */
@@ -7618,6 +7772,8 @@ export interface components {
       /** Format: date-time */
       createdAt: string;
       withheldFiles: components['schemas']['WithheldFileResponse'][];
+      /** Format: date-time */
+      expiresAt?: null | string;
     };
     PublishSiteRequest: {
       idempotencyKey: string;
@@ -7640,6 +7796,8 @@ export interface components {
     PutPublicLinkRequest: {
       /** Format: uuid */
       versionId?: null | string;
+      /** Format: date-time */
+      expiresAt?: null | string;
     };
     QueryAggregateContract: {
       function: null | string;
@@ -7753,6 +7911,25 @@ export interface components {
     };
     ResetLinkRequest: {
       currentPassword: null | string;
+    };
+    ReviewRecord: {
+      /** Format: uuid */
+      itemId: string;
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      requesterId: string;
+      reviewers: string[];
+      reviewerNames: string[];
+      reviewerNotes: string[];
+      approved: string[];
+      changes: string[];
+      version: string;
+      /** Format: int64 */
+      headSeq: null | number | string;
+      /** Format: date-time */
+      dueAt: null | string;
+      detail: null | string;
     };
     RevisePetPlanRequest: {
       /** Format: int64 */
@@ -8216,6 +8393,23 @@ export interface components {
       mcpAvailable: boolean;
       publicLinksAvailable: boolean;
     };
+    ThreadInfo: {
+      /** Format: uuid */
+      threadId: string;
+      /** Format: uuid */
+      assignmentId: null | string;
+      /** Format: uuid */
+      assigneeId: null | string;
+      assignee: null | string;
+      /** Format: date-time */
+      dueAt: null | string;
+      /** Format: uuid */
+      taskId: null | string;
+      following: boolean;
+      acknowledged: boolean;
+      /** Format: int32 */
+      acknowledgements: number | string;
+    };
     ThreadPetStates: {
       /** Format: uuid */
       messageId: string;
@@ -8396,6 +8590,16 @@ export interface components {
     ViewSortContract: {
       property: string;
       descending: boolean;
+    };
+    VisitSummary: {
+      /** Format: int64 */
+      through: number | string;
+      /** Format: int64 */
+      after: number | string;
+      /** Format: int32 */
+      count: number | string;
+      more: boolean;
+      contributors: string[];
     };
     WithheldFileResponse: {
       /** Format: uuid */
@@ -18797,6 +19001,206 @@ export interface operations {
       };
       /** @description Not Found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  ListCollaborationActivity: {
+    parameters: {
+      query?: {
+        itemId?: string;
+        filter?: string;
+        before?: number | string;
+        person?: string;
+        since?: string;
+        after?: number | string;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ActivityPage'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  ReadCollaboration: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CollaborationInfo'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  ChangeCollaboration: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        itemId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CollaborationAction'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CollaborationResult'];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+    };
+  };
+  ChangeWorkspaceAccessRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AccessAction'];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };

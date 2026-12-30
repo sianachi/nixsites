@@ -24,7 +24,7 @@
 <p>Generated from <code>backend/openapi/nix-api.json</code>. Summaries and descriptions are the server's text. Can and Cannot say what each route changes. No route in this document replaces a note, canvas, or spreadsheet body.</p>
 <p>The guide to tokens, the first request, identifiers, resources, pagination, errors, rate limits, and versioning is <a href="../markdown/api/index.md">the API guide</a>.</p>
 <label>Filter <input id="filter" type="search" placeholder="Path, summary, or operation id"></label>
-<nav><a href="#accesstokens">AccessTokens</a><a href="#admin">Admin</a><a href="#attachments">Attachments</a><a href="#automations">Automations</a><a href="#bookmarks">Bookmarks</a><a href="#calendar">Calendar</a><a href="#calendarsync">CalendarSync</a><a href="#canvas">Canvas</a><a href="#charts">Charts</a><a href="#comments">Comments</a><a href="#conversations">Conversations</a><a href="#direct-messages">Direct messages</a><a href="#exports">Exports</a><a href="#files">Files</a><a href="#forms">Forms</a><a href="#graph">Graph</a><a href="#groupchats">GroupChats</a><a href="#habits">Habits</a><a href="#health">Health</a><a href="#imports">Imports</a><a href="#item-locks">Item locks</a><a href="#items">Items</a><a href="#links">Links</a><a href="#localsecurity">LocalSecurity</a><a href="#me">Me</a><a href="#messages">Messages</a><a href="#notifications">Notifications</a><a href="#oauth">OAuth</a><a href="#operations">Operations</a><a href="#people">People</a><a href="#pet-connections">Pet Connections</a><a href="#pet-peers">Pet peers</a><a href="#pet-plans">Pet Plans</a><a href="#pet-runs">Pet Runs</a><a href="#pets">Pets</a><a href="#publiclinks">PublicLinks</a><a href="#query">Query</a><a href="#records">Records</a><a href="#recurrence">Recurrence</a><a href="#references">References</a><a href="#roles">Roles</a><a href="#search">Search</a><a href="#sites">Sites</a><a href="#skills">Skills</a><a href="#structure">Structure</a><a href="#workspace-passwords">Workspace passwords</a><a href="#workspaces">Workspaces</a></nav>
+<nav><a href="#accesstokens">AccessTokens</a><a href="#admin">Admin</a><a href="#attachments">Attachments</a><a href="#automations">Automations</a><a href="#bookmarks">Bookmarks</a><a href="#calendar">Calendar</a><a href="#calendarsync">CalendarSync</a><a href="#canvas">Canvas</a><a href="#charts">Charts</a><a href="#collaboration">Collaboration</a><a href="#comments">Comments</a><a href="#conversations">Conversations</a><a href="#direct-messages">Direct messages</a><a href="#exports">Exports</a><a href="#files">Files</a><a href="#forms">Forms</a><a href="#graph">Graph</a><a href="#groupchats">GroupChats</a><a href="#habits">Habits</a><a href="#health">Health</a><a href="#imports">Imports</a><a href="#item-locks">Item locks</a><a href="#items">Items</a><a href="#links">Links</a><a href="#localsecurity">LocalSecurity</a><a href="#me">Me</a><a href="#messages">Messages</a><a href="#notifications">Notifications</a><a href="#oauth">OAuth</a><a href="#operations">Operations</a><a href="#people">People</a><a href="#pet-connections">Pet Connections</a><a href="#pet-peers">Pet peers</a><a href="#pet-plans">Pet Plans</a><a href="#pet-runs">Pet Runs</a><a href="#pets">Pets</a><a href="#publiclinks">PublicLinks</a><a href="#query">Query</a><a href="#records">Records</a><a href="#recurrence">Recurrence</a><a href="#references">References</a><a href="#roles">Roles</a><a href="#search">Search</a><a href="#sites">Sites</a><a href="#skills">Skills</a><a href="#structure">Structure</a><a href="#workspace-passwords">Workspace passwords</a><a href="#workspaces">Workspaces</a></nav>
 </header>
 <main>
 <section id="accesstokens"><h2>AccessTokens</h2><article id="listaccesstokens" data-search="get /api/v1/me/tokens listaccesstokens the caller's personal access tokens returns every token the calling principal has issued, newest first, revoked and expired ones included: the list is an audit of what has been able to act as this principal, and an audit that forgets is not one. the secret is never here - it was shown once, at creation, and only its hash is stored. accesstokens">
@@ -530,6 +530,54 @@
 <ul><li><code>itemId</code> in path (required, string (uuid))</li><li><code>view</code> in query (optional, string)</li></ul>
 
 <p>Responses: <code>200</code>.</p>
+</article></section>
+<section id="collaboration"><h2>Collaboration</h2><article id="readcollaboration" data-search="get /api/v1/items/{itemid}/collaboration readcollaboration read the current review and thread assignments  collaboration">
+<h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/collaboration</code></h3>
+<p>Read the current review and thread assignments</p>
+<p class="id">Operation id: <code>ReadCollaboration</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+
+<p>Responses: <code>200</code>, <code>404</code>.</p>
+</article>
+<article id="changecollaboration" data-search="post /api/v1/items/{itemid}/collaboration changecollaboration assign or follow a discussion, create a task, record a decision or review a version  collaboration">
+<h3><span class="verb">POST</span> <code>/api/v1/items/{itemId}/collaboration</code></h3>
+<p>Assign or follow a discussion, create a task, record a decision or review a version</p>
+<p class="id">Operation id: <code>ChangeCollaboration</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.</p>
+
+<ul><li><code>itemId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>CollaborationAction</code>.</p>
+<p>Responses: <code>200</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>.</p>
+</article>
+<article id="changeworkspaceaccessrequest" data-search="post /api/v1/workspaces/{workspaceid}/access-requests changeworkspaceaccessrequest request workspace membership, decline a request or send an invitation  collaboration">
+<h3><span class="verb">POST</span> <code>/api/v1/workspaces/{workspaceId}/access-requests</code></h3>
+<p>Request workspace membership, decline a request or send an invitation</p>
+<p class="id">Operation id: <code>ChangeWorkspaceAccessRequest</code></p>
+<p><strong>Can.</strong> Write what the summary names.</p>
+<p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
+<p><strong>Token.</strong> Requires a personal access token with the admin scope, or an interactive session. Admin covers sharing, membership, automations, sites, and moving an item.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li></ul>
+<p>Request body: <code>AccessAction</code>.</p>
+<p>Responses: <code>204</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>.</p>
+</article>
+<article id="listcollaborationactivity" data-search="get /api/v1/workspaces/{workspaceid}/activity listcollaborationactivity read authorized activity, personal follow-ups and decisions  collaboration">
+<h3><span class="verb">GET</span> <code>/api/v1/workspaces/{workspaceId}/activity</code></h3>
+<p>Read authorized activity, personal follow-ups and decisions</p>
+<p class="id">Operation id: <code>ListCollaborationActivity</code></p>
+<p><strong>Can.</strong> Read the resource named in the summary.</p>
+<p><strong>Cannot.</strong> Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.</p>
+<p><strong>Token.</strong> Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.</p>
+
+<ul><li><code>workspaceId</code> in path (required, string (uuid))</li><li><code>itemId</code> in query (optional, string (uuid))</li><li><code>filter</code> in query (optional, string)</li><li><code>before</code> in query (optional, integer | string)</li><li><code>person</code> in query (optional, string (uuid))</li><li><code>since</code> in query (optional, string (date-time))</li><li><code>after</code> in query (optional, integer | string)</li></ul>
+
+<p>Responses: <code>200</code>, <code>404</code>, <code>422</code>.</p>
 </article></section>
 <section id="comments"><h2>Comments</h2><article id="listcomments" data-search="get /api/v1/items/{itemid}/comments listcomments   comments">
 <h3><span class="verb">GET</span> <code>/api/v1/items/{itemId}/comments</code></h3>

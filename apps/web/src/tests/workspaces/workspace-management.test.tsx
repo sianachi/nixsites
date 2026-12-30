@@ -340,6 +340,13 @@ describe('workspace management', () => {
       await screen.findByRole('complementary', { name: 'Workspace invitation' }),
     ).toHaveTextContent(/You were invited/i);
     expect(screen.queryByRole('main')).not.toBeInTheDocument();
+    expect(
+      fetchCalls().filter(
+        (call) =>
+          call.url.includes('/' + PENDING.id + '/') &&
+          /\/(items|pet-runs|activity)([/?]|$)/.test(call.url),
+      ),
+    ).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Accept' }));
 
     await waitFor(() => {
@@ -374,7 +381,12 @@ describe('workspace management', () => {
     });
     renderAt(<App />, '/settings');
 
-    expect(await screen.findByText(/cannot manage its members/i)).toBeVisible();
+    await waitFor(() => expect(screen.getByText(/cannot manage its members/i)).toBeVisible());
+    expect(
+      fetchCalls().filter((call) =>
+        /\/workspaces\/[^/]+\/(invitations|access-requests|invitees)([/?]|$)/.test(call.url),
+      ),
+    ).toEqual([]);
     expect(screen.queryByRole('button', { name: 'Rename workspace' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Invite' })).not.toBeInTheDocument();
   });
@@ -389,9 +401,9 @@ describe('workspace management', () => {
     });
     renderAt(<App />, '/settings');
 
-    expect(await screen.findByText('Closed to new members')).toBeVisible();
+    await waitFor(() => expect(screen.getByText('Closed to new members')).toBeVisible());
     expect(screen.queryByRole('button', { name: 'Invite' })).not.toBeInTheDocument();
-    expect(await screen.findAllByText('Invited')).toHaveLength(1);
+    await waitFor(() => expect(screen.getByText('Invited')).toBeVisible());
   });
 
   it('keeps member and invitation failures independent', async () => {
@@ -624,7 +636,7 @@ describe('workspace management', () => {
         name: 'Settings',
       }),
     );
-    expect(await screen.findByText(/cannot manage its members/i)).toBeVisible();
+    await waitFor(() => expect(screen.getByText(/cannot manage its members/i)).toBeVisible());
     expect(screen.queryByRole('textbox', { name: 'Workspace name' })).not.toBeInTheDocument();
   });
 });

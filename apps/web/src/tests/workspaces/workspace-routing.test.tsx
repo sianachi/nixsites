@@ -155,6 +155,22 @@ describe('workspace-scoped routing', () => {
     });
   });
 
+  it('lets a new account check for an invitation from the shared link without fetching the note', async () => {
+    const user = userEvent.setup();
+    stubCoreApi({ workspaces: [] });
+    renderAt(<App />, `/w/${INACCESSIBLE_ID}?item=${NOTE.id}`);
+
+    expect(await screen.findByRole('heading', { name: 'You need workspace access' })).toBeVisible();
+    expect(screen.getByText(/entire workspace/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Request workspace access' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Check for invitation' }));
+    expect(await screen.findByRole('button', { name: 'Request workspace access' })).toBeVisible();
+    expect(screen.queryByText('Scoped note')).not.toBeInTheDocument();
+    expect(
+      vi.mocked(fetch).mock.calls.some(([input]) => requestUrl(input).includes('/items/')),
+    ).toBe(false);
+  });
+
   it('does not confirm whether an inaccessible workspace exists', async () => {
     stubCoreApi({ workspaces: [STUB_WORKSPACE] });
     renderAt(<App />, `/w/${INACCESSIBLE_ID}`);

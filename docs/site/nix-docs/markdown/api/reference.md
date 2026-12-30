@@ -17,6 +17,7 @@ Paths are Core's paths. A deployed Nix forwards `/api/*` and `POST /public/v1/au
 - [CalendarSync](#calendarsync)
 - [Canvas](#canvas)
 - [Charts](#charts)
+- [Collaboration](#collaboration)
 - [Comments](#comments)
 - [Conversations](#conversations)
 - [Direct messages](#direct-messages)
@@ -943,6 +944,100 @@ Parameters:
 - `view` in query (optional, string)
 
 Responses: `200`.
+
+## Collaboration
+
+<a id="collaboration"></a>
+
+### GET /api/v1/items/{itemId}/collaboration
+
+<a id="readcollaboration"></a>
+
+Read the current review and thread assignments
+
+Operation id: `ReadCollaboration`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Parameters:
+
+- `itemId` in path (required, string (uuid))
+
+Responses: `200`, `404`.
+
+### POST /api/v1/items/{itemId}/collaboration
+
+<a id="changecollaboration"></a>
+
+Assign or follow a discussion, create a task, record a decision or review a version
+
+Operation id: `ChangeCollaboration`.
+
+**Can.** Write what the summary names.
+
+**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+
+**Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
+
+Parameters:
+
+- `itemId` in path (required, string (uuid))
+
+Request body: `CollaborationAction`.
+
+Responses: `200`, `403`, `404`, `409`, `422`.
+
+### POST /api/v1/workspaces/{workspaceId}/access-requests
+
+<a id="changeworkspaceaccessrequest"></a>
+
+Request workspace membership, decline a request or send an invitation
+
+Operation id: `ChangeWorkspaceAccessRequest`.
+
+**Can.** Write what the summary names.
+
+**Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
+
+**Token.** Requires a personal access token with the admin scope, or an interactive session. Admin covers sharing, membership, automations, sites, and moving an item.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+
+Request body: `AccessAction`.
+
+Responses: `204`, `403`, `404`, `409`, `422`.
+
+### GET /api/v1/workspaces/{workspaceId}/activity
+
+<a id="listcollaborationactivity"></a>
+
+Read authorized activity, personal follow-ups and decisions
+
+Operation id: `ListCollaborationActivity`.
+
+**Can.** Read the resource named in the summary.
+
+**Cannot.** Create, update, or delete stored data. It does not read or replace a note, canvas, or spreadsheet body.
+
+**Token.** Requires a personal access token with the read scope, or an interactive session. A scope never grants more than the person who minted the token can already do, and read, write, and admin are independent.
+
+Parameters:
+
+- `workspaceId` in path (required, string (uuid))
+- `itemId` in query (optional, string (uuid))
+- `filter` in query (optional, string)
+- `before` in query (optional, integer | string)
+- `person` in query (optional, string (uuid))
+- `since` in query (optional, string (date-time))
+- `after` in query (optional, integer | string)
+
+Responses: `200`, `404`, `422`.
 
 ## Comments
 

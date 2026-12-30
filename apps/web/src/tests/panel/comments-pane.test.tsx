@@ -9,7 +9,8 @@ import {
   type CommentsEditorHandle,
 } from '@nix/web-editor/editor/comment-anchors';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
-import { ApiClientProvider } from '@nix/web-platform/api/api-client-provider';
+import { ApiClientProvider, useApiClient } from '@nix/web-platform/api/api-client-provider';
+import { useEffect } from 'react';
 import { AuthProvider } from '@nix/web-platform/auth/auth-provider';
 import { stubCoreApi } from '@nix/web-foundation/testing/api-stub';
 import { CommentsPane } from '../../panel/comments-pane';
@@ -83,7 +84,12 @@ let listed: CommentThread[];
 let sent: { method: string; path: string; body: unknown }[];
 const realFetch = globalThis.fetch;
 
+let revision: number;
+let suggesting: boolean;
+
 beforeEach(() => {
+  revision = 1;
+  suggesting = false;
   signedIn();
   stubCoreApi();
   sent = [];
@@ -104,7 +110,9 @@ beforeEach(() => {
       return Promise.resolve(Response.json(OPEN));
     }
     if (method === 'GET' && url.pathname.endsWith(`/items/${ITEM}/comments`)) {
-      return Promise.resolve(Response.json({ revision: 1, threads: listed, canComment: true }));
+      return Promise.resolve(
+        Response.json({ revision, threads: listed, canComment: true, suggesting }),
+      );
     }
     return base(input, init);
   });
@@ -150,6 +158,42 @@ function must<T>(value: T | null | undefined): T {
 }
 
 describe('the comments pane', () => {
+  it('refreshes the open item when a teammate allows suggestions, without reloading it for new replies', async () => {
+    const refresh = vi.fn();
+    function OpenItem() {
+      const client = useApiClient();
+      useEffect(() => client.cache.subscribeInvalidation(refresh), [client]);
+
+      return <CommentsPane itemId={ITEM} />;
+    }
+    renderAt(
+      <AuthProvider>
+        <ApiClientProvider>
+          <OpenItem />
+        </ApiClientProvider>
+      </AuthProvider>,
+    );
+    await waitFor(() => {
+      expect(readComments(ITEM).revision).toBe(1);
+    });
+    revision = 2;
+    act(() => {
+      readComments(ITEM).refresh();
+    });
+    await waitFor(() => {
+      expect(readComments(ITEM).revision).toBe(2);
+    });
+    expect(refresh).not.toHaveBeenCalled();
+    revision = 3;
+    suggesting = true;
+    act(() => {
+      readComments(ITEM).refresh();
+    });
+    await waitFor(() => {
+      expect(readComments(ITEM).revision).toBe(3);
+    });
+    expect(refresh).toHaveBeenCalledExactlyOnceWith(['items', ITEM]);
+  });
   it('shows resolved threads on request', async () => {
     const user = userEvent.setup();
     renderPane();

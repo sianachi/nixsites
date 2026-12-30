@@ -7,6 +7,10 @@ import { classify, tokenScope } from './scope.mjs';
 
 test('reads stay read, and a token cannot mint tokens', () => {
   assert.equal(classify('GET', '/api/v1/workspaces'), 'read');
+  assert.equal(classify('GET', '/api/v1/workspaces/{workspaceId}/activity'), 'read');
+  assert.equal(classify('GET', '/api/v1/items/{itemId}/collaboration'), 'read');
+  assert.equal(classify('POST', '/api/v1/items/{itemId}/collaboration'), 'write');
+  assert.equal(classify('POST', '/api/v1/workspaces/{workspaceId}/access-requests'), 'admin');
   assert.equal(classify('GET', '/api/v1/items/{itemId}'), 'read');
   assert.equal(classify('POST', '/api/v1/me/tokens'), 'interactive');
   assert.equal(classify('DELETE', '/api/v1/me/tokens/{tokenId}'), 'interactive');

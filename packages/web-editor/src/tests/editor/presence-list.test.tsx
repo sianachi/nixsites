@@ -1,8 +1,10 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as Y from 'yjs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { peerViewport, shareScroller, useFollow } from '../../editor/follow-viewport';
 import { PresenceList } from '../../editor/presence-list';
 
 /**
@@ -93,5 +95,108 @@ describe('the presence list', () => {
     });
 
     expect(screen.queryByLabelText('Ada Lovelace')).toBeNull();
+  });
+});
+
+function transmit(host: awarenessProtocol.Awareness, peer: awarenessProtocol.Awareness): void {
+  awarenessProtocol.applyAwarenessUpdate(
+    host,
+    awarenessProtocol.encodeAwarenessUpdate(peer, [peer.clientID]),
+    'test',
+  );
+}
+
+describe('following a collaborator', () => {
+  it('names the followed editor and keeps the rest of the room reachable', async () => {
+    const user = userEvent.setup();
+    const local = makeAwareness();
+    const ada = joinPeer(local, 'Ada Lovelace');
+    const grace = joinPeer(local, 'Grace Hopper');
+    const select = vi.fn();
+    render(<PresenceList awareness={local} follow={{ peer: ada.clientID, select }} />);
+    await user.click(screen.getByRole('button', { name: 'Stop following Ada Lovelace' }));
+    expect(select).toHaveBeenCalledWith(null);
+    await user.click(screen.getByRole('button', { name: 'Presence options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Follow Grace Hopper' }));
+    expect(select).toHaveBeenLastCalledWith(grace.clientID);
+  });
+
+  it('keeps cell labels current and limits untrusted presence to valid coordinates', () => {
+    const local = makeAwareness();
+    const peer = joinPeer(local, 'Ada');
+    const follow = { peer: null, select: vi.fn() };
+    render(<PresenceList awareness={local} follow={follow} />);
+    act(() => {
+      peer.setLocalStateField('viewport', { kind: 'sheet', x: 0, y: 1, cell: 'C19' });
+      transmit(local, peer);
+    });
+    expect(screen.getByRole('button', { name: 'Ada · Here · C19' })).toBeInTheDocument();
+    act(() => {
+      peer.setLocalStateField('viewport', { kind: 'sheet', x: 0, y: 1, cell: 'E5' });
+      transmit(local, peer);
+    });
+    expect(screen.getByRole('button', { name: 'Ada · Here · E5' })).toBeInTheDocument();
+    act(() => {
+      peer.setLocalStateField('viewport', {
+        kind: 'canvas',
+        x: 1e12,
+        y: 0,
+        cell: 'private cell text',
+      });
+      transmit(local, peer);
+    });
+    expect(peerViewport(local, peer.clientID)).toBeNull();
+    expect(screen.queryByText('private cell text')).toBeNull();
+  });
+  it('tracks scrolling across different viewport sizes, stops on input and sends no feedback', async () => {
+    const local = makeAwareness();
+    const peer = joinPeer(local, 'Sarah');
+    const pane = document.createElement('div');
+    Object.defineProperties(pane, {
+      scrollHeight: { value: 950 },
+      clientHeight: { value: 150 },
+      scrollWidth: { value: 350 },
+      clientWidth: { value: 150 },
+    });
+    const select = vi.fn();
+    const stop = shareScroller(local, { peer: peer.clientID, select }, pane);
+    try {
+      for (let i = 0; i < 100; i++) {
+        peer.setLocalStateField('viewport', { kind: 'sheet', x: i / 198, y: i / 132, cell: 'C19' });
+        transmit(local, peer);
+      }
+      await waitFor(() => {
+        expect(pane.scrollTop).toBe(600);
+      });
+      expect(pane.scrollLeft).toBe(100);
+      pane.dispatchEvent(new Event('wheel'));
+      expect(select).toHaveBeenCalledWith(null);
+      expect(local.getLocalState()?.viewport).toBeUndefined();
+    } finally {
+      stop();
+    }
+    pane.dispatchEvent(new Event('wheel'));
+    expect(select).toHaveBeenCalledTimes(1);
+  });
+  it('releases the view on Escape or disconnect', () => {
+    const local = makeAwareness();
+    const peer = joinPeer(local, 'James');
+    const { result, unmount } = renderHook(() => useFollow(local));
+    act(() => {
+      result.current.select(peer.clientID);
+    });
+    expect(result.current.peer).toBe(peer.clientID);
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(result.current.peer).toBeNull();
+    act(() => {
+      result.current.select(peer.clientID);
+    });
+    act(() => {
+      awarenessProtocol.removeAwarenessStates(local, [peer.clientID], 'test');
+    });
+    expect(result.current.peer).toBeNull();
+    unmount();
   });
 });

@@ -128,6 +128,8 @@ internal static class NotificationsMapping
                 && row.DedupeKey.StartsWith("due:", StringComparison.Ordinal)
                 && page.MarkableTasks is { } markable && markable.Contains(taskId),
             Nix.Features.DirectMessages.DirectMessageNoticeSource.ConversationId(row.DedupeKey),
-            Nix.Features.Bookmarks.ChatReminderSource.FollowUpId(row.DedupeKey)))],
+            Nix.Features.Bookmarks.ChatReminderSource.FollowUpId(row.DedupeKey),
+            Nix.Features.Collaboration.CollaborationNoticeSource.IsNotice(row.DedupeKey),
+            Nix.Features.Collaboration.CollaborationNoticeSource.ThreadId(row.DedupeKey)))],
         page.NextCursor, page.Unread, page.Revision);
 }

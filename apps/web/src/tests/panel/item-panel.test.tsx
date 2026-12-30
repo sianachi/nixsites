@@ -62,11 +62,37 @@ describe('the settings panel', () => {
     expect(panel.getByRole('button', { name: 'Add a view' })).toBeDisabled();
     await user.click(panel.getByRole('button', { name: 'This item' }));
     expect(panel.getByRole('button', { name: 'Discard' })).toBeVisible();
+    await user.click(panel.getByRole('button', { name: 'Review & share' }));
+    await user.click(await panel.findByRole('button', { name: 'Back to item settings' }));
+    expect(panel.getByRole('button', { name: 'Discard' })).toBeVisible();
     await user.click(panel.getByRole('button', { name: 'Fields' }));
     expect(await panel.findByRole('textbox', { name: 'Name' })).toHaveValue('Owner');
     await user.click(panel.getByRole('button', { name: 'Discard' }));
     expect(panel.queryByRole('textbox', { name: 'Name' })).toBeNull();
     expect(panel.getByRole('button', { name: 'Apply changes' })).toBeDisabled();
+  });
+
+  it('keeps keyboard focus on the selected collaboration tool across the settings overview', async () => {
+    const user = userEvent.setup();
+    stubCoreApi({ items: [NOTE] });
+    renderAt(<App />, `/?item=${NOTE.id}`);
+    const opener = await screen.findByRole('button', { name: 'Item settings' });
+    await user.click(opener);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Item settings' }));
+    const button = (name: string) => dialog.getByRole('button', { name });
+
+    button('Review & share').focus();
+    await user.keyboard('{Enter}');
+    expect(button('Review & share')).toHaveFocus();
+    await user.tab();
+    expect(button('Catch up')).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(button('Catch up')).toHaveFocus();
+    button('Back to item settings').focus();
+    await user.keyboard('{Enter}');
+    expect(button('Catch up')).toHaveFocus();
+    await user.click(button('Close'));
+    expect(opener).toHaveFocus();
   });
 
   it('switches to the Backlinks and Outline tools', async () => {
@@ -79,6 +105,7 @@ describe('the settings panel', () => {
 
     await user.click(within(panel).getByRole('button', { name: 'Backlinks' }));
     const tools = await screen.findByRole('complementary', { name: 'Item tools' });
+    expect(panel).toContainElement(tools);
     expect(await within(tools).findByText(/nothing links here yet/i)).toBeVisible();
 
     await user.click(within(tools).getByRole('button', { name: 'Outline' }));

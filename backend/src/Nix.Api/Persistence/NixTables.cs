@@ -191,6 +191,15 @@ public static class NixTables
     /// <summary>Personal message bookmarks and reminder instants, without a copy of the message.</summary>
     public const string ChatFollowUp = "chat_follow_up";
 
+    /// <summary>Collaboration workflow storage.</summary>
+    public const string WorkspaceAccessRequest = "workspace_access_request";
+
+    /// <summary>Collaboration workflow storage.</summary>
+    public const string CollaborationState = "collaboration_state";
+
+    /// <summary>Collaboration workflow storage.</summary>
+    public const string CollaborationEvent = "collaboration_event";
+
     /// <summary>One entry in a principal's private inbox.</summary>
     public const string Notification = "notification";
 
@@ -389,6 +398,9 @@ public static class NixTables
         DirectMessage,
         DirectAttachment,
         ChatFollowUp,
+        WorkspaceAccessRequest,
+        CollaborationState,
+        CollaborationEvent,
         Notification,
         PushSubscription,
         NotificationInbox,
@@ -615,6 +627,9 @@ public static class NixTables
             [DirectMessage] = ImmutableRegistration,
             [DirectAttachment] = ImmutableRegistration,
             [ChatFollowUp] = FullDml,
+            [WorkspaceAccessRequest] = RevocableHistory,
+            [CollaborationState] = RevocableHistory,
+            [CollaborationEvent] = ImmutableRegistration,
             [Notification] = FullDml,
             [PushSubscription] = FullDml,
             [NotificationInbox] = FullDml,

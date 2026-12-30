@@ -210,7 +210,11 @@ function diffEntryClassName(kind: DiffEntry['kind']): string {
 }
 
 /** The block diff between the selected revision and the current document. */
-function BlockDiffList({ entries }: { readonly entries: readonly DiffEntry[] }): ReactElement {
+export function BlockDiffList({
+  entries,
+}: {
+  readonly entries: readonly DiffEntry[];
+}): ReactElement {
   return (
     <ul className="flex flex-col gap-1 px-2 py-2" aria-label="Changes since this version">
       {entries.map((entry, index) => (

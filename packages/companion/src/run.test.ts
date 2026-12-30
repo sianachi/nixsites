@@ -895,6 +895,73 @@ describe('workspace-scoped companion tools', () => {
       });
     });
 
+    it('returns only whole collaboration events and resumes from the last one shown', async () => {
+      const { ports, query, signal } = setup();
+      const entries = Array.from({ length: 50 }, (_, i) => ({
+        seq: 200 - i,
+        id: itemId,
+        actorId: itemId,
+        actor: 'James',
+        itemId,
+        title: 'Launch',
+        kind: 'decision',
+        createdAt: '2026-10-25T10:00:00Z',
+        dueAt: null,
+        detail: 'Review ' + String(i) + ' ' + 'x'.repeat(1700),
+        threadId: null,
+        reviewId: null,
+        headSeq: null,
+        taskId: itemId,
+        targets: ['Sam'],
+        mentioned: false,
+        directed: true,
+        following: true,
+        unseen: true,
+        done: false,
+        snoozedUntil: null,
+        resolved: false,
+      }));
+      query.mockImplementation((endpoint: { operation: string }) =>
+        Promise.resolve(
+          endpoint.operation === 'items.getWorkspacePetProtection'
+            ? { hasProtectedItems: false }
+            : {
+                entries,
+                before: 151,
+                canManage: true,
+                requests: [
+                  {
+                    id: itemId,
+                    principalId: itemId,
+                    name: 'Private applicant',
+                    createdAt: '2026-10-25T11:00:00Z',
+                  },
+                ],
+              },
+        ),
+      );
+      const outcome = await runWorkspaceTool(
+        ports,
+        workspace,
+        action('ListCollaborationActivity', { params: { filter: 'inbox' } }),
+        signal,
+      );
+      const result = JSON.parse(outcome.text) as { entries: unknown[]; before: number };
+      expect(result.entries.length).toBeGreaterThan(0);
+      expect(result.entries.length).toBeLessThan(50);
+      expect(result.before).toBe(201 - result.entries.length);
+      expect(result.entries[0]).toMatchObject({
+        itemId,
+        title: 'Launch',
+        actor: 'James',
+        kind: 'decision',
+      });
+      expect(outcome.text).not.toMatch(
+        /Private applicant|requests|canManage|snoozedUntil|following|taskId/,
+      );
+      expect(isReadCall('run_action', 'ListCollaborationActivity')).toBe(true);
+    });
+
     it('reads an item graph compactly and bounds it', async () => {
       const { ports, query, signal } = setup();
       const node = (n: number) => ({

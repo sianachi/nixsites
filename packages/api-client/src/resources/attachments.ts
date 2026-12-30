@@ -70,13 +70,20 @@ export const getPublicLink = (itemId: string): QueryEndpoint<PublicLink> =>
   });
 
 /** Creates the link; with no version it serves the latest approved one. */
-export const createPublicLink = (itemId: string, versionId?: string): CommandEndpoint<PublicLink> =>
+export const createPublicLink = (
+  itemId: string,
+  versionId?: string,
+  expiresAt?: string,
+): CommandEndpoint<PublicLink> =>
   defineCommand<PublicLink>({
     operation: 'publicLinks.create',
     method: 'PUT',
     path: `/api/v1/items/${itemId}/public-link`,
     schema: publicLinkSchema,
-    body: versionId === undefined ? {} : { versionId },
+    body: {
+      ...(versionId === undefined ? {} : { versionId }),
+      ...(expiresAt === undefined ? {} : { expiresAt }),
+    },
     invalidates: [['items', itemId, 'public-link'], ['attachments']],
   });
 
