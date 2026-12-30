@@ -176,9 +176,8 @@ function compareNumber(
     return false;
   }
 
-  const actual =
-    typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
-  return Number.isFinite(actual) && test(actual, expected);
+  // Core's NumberSql compares JSON numbers only, including for imported rows.
+  return typeof value === 'number' && Number.isFinite(value) && test(value, expected);
 }
 
 /**

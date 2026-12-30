@@ -35,7 +35,14 @@ export type QueryAggregateFunction = 'count' | 'sum' | 'avg' | 'min' | 'max';
 /** What both forms match. */
 export interface WorkspaceQueryMatch {
   /** A container to look beneath; its whole subtree unless `descendants` is false. */
-  readonly scope?: { readonly parentId: string; readonly descendants?: boolean };
+  readonly scope?: {
+    readonly parentId: string;
+    readonly descendants?: boolean;
+    /** With descendants false, select one direct child before applying the limit. */
+    readonly rowId?: string;
+    /** With descendants false, match the exact title instead of an ID. */
+    readonly rowTitle?: string;
+  };
   readonly preset?: QueryPreset;
   readonly filters?: readonly QueryFilterRule[];
   /** A property key, or `$type`; rows arrive group by group, `order` first. */
@@ -62,7 +69,12 @@ function matchBody(query: WorkspaceQueryMatch) {
     scope:
       query.scope === undefined
         ? null
-        : { parentId: query.scope.parentId, descendants: query.scope.descendants ?? null },
+        : {
+            parentId: query.scope.parentId,
+            descendants: query.scope.descendants ?? null,
+            ...(query.scope.rowId === undefined ? {} : { rowId: query.scope.rowId }),
+            ...(query.scope.rowTitle === undefined ? {} : { rowTitle: query.scope.rowTitle }),
+          },
     preset: query.preset ?? null,
     filters: query.filters === undefined ? null : [...query.filters],
     groupBy:

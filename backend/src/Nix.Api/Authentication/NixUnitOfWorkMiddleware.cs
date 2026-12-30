@@ -553,6 +553,14 @@ public sealed class NixUnitOfWorkMiddleware(RequestDelegate next)
             {
                 await next(context).ConfigureAwait(false);
 
+                // A stream can handle a disconnect after sending its 200 headers.
+                // Its request token is already cancelled and cannot be used for cleanup.
+                if (streaming && context.RequestAborted.IsCancellationRequested)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                    return;
+                }
+
                 if (context.Response.StatusCode >= StatusCodes.Status400BadRequest)
                 {
                     await transaction.RollbackAsync(context.RequestAborted).ConfigureAwait(false);

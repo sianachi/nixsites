@@ -3,7 +3,14 @@ import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import { Account, ReplaceTargetError, STUCK_TURN_MS, TurnBusyError } from '../core/account.ts';
+import {
+  Account,
+  HistoryFullError,
+  inactivePlanReply,
+  ReplaceTargetError,
+  STUCK_TURN_MS,
+  TurnBusyError,
+} from '../core/account.ts';
 import type { CompanionConfig } from '../core/config.ts';
 import { conversationKey, logSafeError, stdoutLogger } from '../shared/diagnostics.ts';
 import { readBody } from '../shared/http.ts';
@@ -216,20 +223,28 @@ export class Manager {
           request.petId,
           request.requestId,
         ].every((id) => UUID.test(id)) ||
+        (request.rootItemId !== '' && !UUID.test(request.rootItemId)) ||
+        request.messageId !== '' ||
+        request.conversationItemId !== '' ||
+        !PROVIDERS.includes(request.provider) ||
         request.planPayload.length > 960_000
       ) {
         sendError(res, 400, 'Invalid plan request');
         return;
       }
-      const account = this.accounts.get(
-        `${request.tenantId}-${request.principalId}-${request.provider}`,
-      );
-      if (account === undefined) {
-        sendError(res, 409, 'The planned provider turn is no longer active');
+      const owner = `${request.tenantId}-${request.principalId}`;
+      const key = `${owner}-${request.provider}`;
+      const account = this.accounts.get(key);
+      if (account === undefined && this.pending.has(key)) {
+        sendError(res, 409, 'The planned provider turn is unavailable');
         return;
       }
       try {
-        res.end(`${JSON.stringify(await account.handlePlanTools(request))}\n`);
+        const reply =
+          account === undefined
+            ? inactivePlanReply(join(this.config.dataDir, owner), request)
+            : await account.handlePlanTools(request);
+        res.end(`${JSON.stringify(reply)}\n`);
       } catch {
         sendError(res, 409, 'The planned tool batch changed or is unavailable');
       }
@@ -317,6 +332,10 @@ export class Manager {
         });
         if (error instanceof ReplaceTargetError) {
           sendError(res, 400, 'Invalid companion request');
+          return;
+        }
+        if (error instanceof HistoryFullError) {
+          sendError(res, 422, 'Conversation history is full');
           return;
         }
         if (error instanceof TurnBusyError) {

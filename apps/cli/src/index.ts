@@ -117,7 +117,7 @@ export function buildProgram(): Command {
     .option('--collab-url <url>', 'the collaboration service for HTTP mode (or NIX_COLLAB_URL)')
     .option(
       '--public-url <url>',
-      "the install's public MCP URL, for OAuth discovery hints (or NIX_MCP_PUBLIC_URL)",
+      "the install's public MCP URL for links and HTTP discovery (or NIX_MCP_PUBLIC_URL)",
     )
     .action(
       async (
@@ -126,11 +126,12 @@ export function buildProgram(): Command {
       ) => {
         const flags = globalFlags(command);
         const listen = options.listen ?? process.env.NIX_MCP_LISTEN;
+        const publicUrl = options.publicUrl ?? process.env.NIX_MCP_PUBLIC_URL;
         if (listen === undefined) {
           // Loaded here, not at the top: the MCP stack is a large share of the module graph, and
           // `--help` and every other command start without it.
           const { runWorkspaceMcpServer } = await import('./mcp.ts');
-          await run(() => runWorkspaceMcpServer(flags.profile));
+          await run(() => runWorkspaceMcpServer(flags.profile, publicUrl));
           return;
         }
         const apiUrl = options.apiUrl ?? process.env.NIX_API_URL;
@@ -138,7 +139,6 @@ export function buildProgram(): Command {
           throw new Error('HTTP mode needs --api-url or NIX_API_URL.');
         }
         const collabUrl = options.collabUrl ?? process.env.NIX_COLLAB_URL;
-        const publicUrl = options.publicUrl ?? process.env.NIX_MCP_PUBLIC_URL;
         const publicOrigin = publicUrl ? new URL(publicUrl).origin : undefined;
         const { startMcpHttpServer } = await import('./mcp-http.ts');
         await run(async () => {

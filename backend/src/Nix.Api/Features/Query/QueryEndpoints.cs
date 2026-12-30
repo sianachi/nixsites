@@ -230,7 +230,9 @@ internal static class WorkspaceQueryRequests
             sort?.Descending ?? false,
             groupBy?.Property,
             groupBy?.Order is { } keys ? [.. keys] : ImmutableArray<string>.Empty,
-            today);
+            today,
+            scope?.RowId is { } row ? ItemId.From(row) : null,
+            scope?.RowTitle);
     }
 }
 

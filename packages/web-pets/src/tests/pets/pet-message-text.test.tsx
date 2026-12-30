@@ -4,6 +4,66 @@ import { describe, expect, it, vi } from 'vitest';
 import { PetMessageText } from '../../pets/pet-message-text';
 const workspace = '11111111-1111-4111-8111-111111111111';
 describe('pet result links', () => {
+  it('links only exact workspace destinations and never appends an unverified query or path', () => {
+    const root = '/w/' + workspace;
+    const bad = [
+      '/settings?redirect=https://other.test',
+      '/settings#token',
+      '/chats/extra',
+      '/../other',
+      '/admin',
+      '/settings%2Fdelete',
+      '//other.test',
+    ];
+    render(
+      <MemoryRouter>
+        <PetMessageText
+          workspaceId={workspace}
+          text={
+            `[Home](${root}) [My tasks](${root}/my-day) ${root}/calendar\n\n` +
+            bad.map((suffix) => `[Wrong](${root}${suffix})`).join(' ') +
+            ' [Other](/w/22222222-2222-4222-8222-222222222222/settings)'
+          }
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      root,
+      root + '/my-day',
+      root + '/calendar',
+    ]);
+  });
+  it('opens Chats and owner-facing pages but does not link to the retired tab', () => {
+    const root = '/w/' + workspace;
+    const links = [
+      root + '/chats',
+      root + '/pet/activity',
+      root + '/pet',
+      root + '/trash',
+      root + '/workspaces',
+    ];
+    const extra = [
+      '/chats?tab=automations',
+      '/chats?tab=automations&run=true',
+      '/chats?tab=triggers',
+      '/pet/activity?run=1',
+      '/pet/plans/user/review',
+      '/workspaces?manage=other',
+    ];
+    render(
+      <MemoryRouter>
+        <PetMessageText
+          workspaceId={workspace}
+          text={[
+            ...links.map((href, i) => '[Go ' + String(i) + '](' + href + ')'),
+            ...extra.map((href) => '[Unexpected](' + root + href + ')'),
+          ].join(' ')}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(links);
+  });
+
   it('makes same-workspace citations navigable', () => {
     const path = `/w/${workspace}?item=22222222-2222-4222-8222-222222222222`;
     render(
@@ -12,6 +72,46 @@ describe('pet result links', () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole('link', { name: 'Release plan' })).toHaveAttribute('href', path);
+  });
+  it('retains a saved view in both named and bare links', () => {
+    const path = `/w/${workspace}?item=22222222-2222-4222-8222-222222222222&view=launch-board_2`;
+    render(
+      <MemoryRouter>
+        <PetMessageText workspaceId={workspace} text={`[Launch](${path})\n\n${path}`} />
+      </MemoryRouter>,
+    );
+    for (const name of ['Launch', 'Open view'])
+      expect(screen.getByRole('link', { name })).toHaveAttribute('href', path);
+  });
+
+  it.each([
+    '&view=bad%2fpath',
+    '&view=work&redirect=https://example.org',
+    '&view=work#other',
+    '&view=' + 'a'.repeat(129),
+  ])('rejects malformed view links in full %s', (suffix) => {
+    const path = '/w/' + workspace + '?item=22222222-2222-4222-8222-222222222222' + suffix;
+    render(
+      <MemoryRouter>
+        <PetMessageText workspaceId={workspace} text={'[Launch](' + path + ') ' + path} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+  it('accepts event links only in the context of a saved view', () => {
+    const base = '/w/' + workspace + '?item=22222222-2222-4222-8222-222222222222';
+    const event = '&event=33333333-3333-4333-8333-333333333333';
+    const path = base + '&view=work' + event;
+    render(
+      <MemoryRouter>
+        <PetMessageText
+          workspaceId={workspace}
+          text={path + ' [Event](' + path + ') ' + base + event}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getAllByRole('link')).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'Open event' })).toHaveAttribute('href', path);
   });
   it('keeps arbitrary URLs and HTML inert', () => {
     render(

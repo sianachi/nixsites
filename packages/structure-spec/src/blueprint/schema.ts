@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { HABIT, RECURRENCE } from '../catalog/tables.js';
+import { HABIT } from '../catalog/tables.js';
+import { recurrenceSpecSchema } from '../spec/edits.js';
 import { fieldSpecSchema, type FieldSpec } from '../spec/field.js';
 import { jsonValueSchema, type JsonValue } from '../spec/operations.js';
 import { viewSpecSchema, type ViewSpec } from '../spec/view.js';
@@ -8,33 +9,7 @@ import { viewSpecSchema, type ViewSpec } from '../spec/view.js';
 /** A blueprint node's own id: local to the blueprint, never a server-assigned one. */
 export const NODE_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 
-/**
- * A node's recurrence, shaped exactly as architecture 2.3's `RecurrenceSpec` - the same fields
- * `packages/api-client/src/resources/recurrence.ts`'s `SetRecurrenceInput` eventually takes
- * (`weekdays` only when weekly, `until` when given). Phase B's `add_fields`/`edit_form`/
- * `set_recurrence` task (B.2, a later wave) is where a standalone, exported `RecurrenceSpec` for
- * the flat `nix_workspace` operations will land; this blueprint task runs before it, so the shape
- * is declared locally here rather than imported from a module that does not exist yet on this
- * base. If B.2 lands a `RecurrenceSpec` with a different shape, the two must be reconciled by hand -
- * nothing here enforces that they stay identical.
- */
-const recurrenceSpecSchema = z
-  .object({
-    frequency: z.enum(RECURRENCE.frequencies),
-    interval: z.number().int().min(RECURRENCE.intervalMin).max(RECURRENCE.intervalMax),
-    weekdays: z.array(z.number().int().min(1).max(7)).optional(),
-    until: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .optional(),
-  })
-  .strict();
-
-/**
- * A node's habit settings, shaped exactly as architecture 2.3's `Node.habit`. See
- * `recurrenceSpecSchema`'s doc comment for why this is declared locally rather than imported: no
- * task before this one exports a habit spec either.
- */
+/** A blueprint node's habit settings. */
 const habitSpecSchema = z
   .object({
     frequency: z.enum(HABIT.frequencies),

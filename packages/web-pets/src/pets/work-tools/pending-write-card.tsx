@@ -4,7 +4,7 @@ import { Text, cn, focusRing } from '@nix/ui';
 import type { ReactElement } from 'react';
 import { Link } from 'react-router';
 import { ApprovalActions, ApprovalFrame, touchLink } from '../approval/approval-frame';
-import { approvalLabels } from '../approval/approval-labels';
+import { approvalLabel } from '../approval/approval-labels';
 import { ApprovalSummary } from '../approval/approval-summary';
 import { EditRequest, isEditable, type EditedRequest } from '../approval/edit-request';
 import type { PreparedPreview } from '../approval/prepare-write';
@@ -91,7 +91,7 @@ export function PendingWriteCard({
         tool.status === 'pending' && !submitted ? (
           <ApprovalActions
             headingId={headingId}
-            approveLabel={args ? approvalLabels[args.operation] : undefined}
+            approveLabel={args ? approvalLabel(args) : undefined}
             approveDisabled={approveDisabled}
             busy={busy}
             editLabel={edit === null ? 'Edit' : 'Edit again'}
@@ -174,7 +174,10 @@ export function PendingWriteCard({
         </Text>
       ) : null}
       {args?.operation === 'set_properties' ? (
-        <PropertyValueList propertiesJson={args.propertiesJson} />
+        <PropertyValueList
+          propertiesJson={args.propertiesJson}
+          previousProperties={previewCurrent ? model?.previousProperties : undefined}
+        />
       ) : null}
       <WriteTextSection items={textItems} />
       {itemId ? (

@@ -74,7 +74,7 @@ internal sealed class PetWorkspaceToolCapability(string name, PetWorkspaceToolCa
         "workspace.trash_item", "workspace.restore_item", "workspace.create_structured", "workspace.add_view", "workspace.update_view", "workspace.remove_view",
         "workspace.create_entries", "workspace.edit_fields", "workspace.add_fields", "workspace.edit_form", "workspace.set_recurrence",
         "workspace.build_blueprint",
-        "workspace.read_calendar", "workspace.complete_task", "workspace.find_action", "workspace.run_action",
+        "workspace.workspace_link", "workspace.read_calendar", "workspace.complete_task", "workspace.find_action", "workspace.run_action",
         // Chat reads of the open web. Never in ReadOnlyOperation: a plan or run that proposes one always waits for the owner.
         "workspace.web_search", "workspace.web_read",
     ];
@@ -101,7 +101,7 @@ internal sealed class PetWorkspaceToolCapability(string name, PetWorkspaceToolCa
     internal static bool ReadOnlyOperation(string capability) => capability is
         "workspace.list_items" or "workspace.search" or "workspace.read_item" or "workspace.read_note" or "workspace.search_note"
         or "workspace.read_structure" or "workspace.read_view"
-        or "workspace.read_calendar" or "workspace.find_action";
+        or "workspace.workspace_link" or "workspace.read_calendar" or "workspace.find_action";
     public bool RequiresApproval(PetRunEffect effect) => !ReadOnlyOperation(Name);
     public bool PlanRequestDispatch => true;
     public string Name => name;

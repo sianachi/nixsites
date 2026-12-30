@@ -120,3 +120,46 @@ export function ValueFields({
     </div>
   );
 }
+
+/** Group comparisons by field, even in the narrow call panel. A preceding value
+ * cannot introduce another field into the proposed change. */
+export function PropertyComparison({
+  previous,
+  entries,
+}: {
+  readonly previous: Record<string, unknown>;
+  readonly entries: readonly [string, unknown][];
+}): ReactElement {
+  return (
+    <div className="flex min-w-0 flex-col gap-2 wrap-anywhere">
+      <Text variant="note" tone="muted">
+        Review only
+      </Text>
+      {entries.map(([name, value]) => {
+        const label = fieldLabel(name);
+        const exact = sourceKeyHint(name, label);
+        return (
+          <fieldset key={name} className="m-0 min-w-0 p-0">
+            <legend className="mb-1 max-w-full">
+              <Text as="span" variant="note" className="font-semibold">
+                {label}
+              </Text>
+              {exact ? (
+                <Text as="span" variant="note" tone="muted" className="ms-2">
+                  {exact}
+                </Text>
+              ) : null}
+            </legend>
+            <div className="grid min-w-0 grid-cols-2 gap-2">
+              <ValueField
+                label="Current"
+                value={Object.hasOwn(previous, name) ? previous[name] : null}
+              />
+              <ValueField label="After approval" value={value} />
+            </div>
+          </fieldset>
+        );
+      })}
+    </div>
+  );
+}

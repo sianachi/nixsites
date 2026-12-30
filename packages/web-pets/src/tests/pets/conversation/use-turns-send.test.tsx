@@ -33,7 +33,7 @@ function setup({ sent = true } = {}) {
     regenerateRequestId: vi.fn(),
     send,
     interrupt: () => Promise.resolve(),
-    reset: () => Promise.resolve(),
+    reset: () => Promise.resolve(true),
     reload: () => Promise.resolve(),
     retryWatch: vi.fn(),
   };

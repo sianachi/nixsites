@@ -7,11 +7,13 @@ import {
 import { z } from 'zod';
 import {
   callOperation,
+  assertAgentAutomation,
   findOperations,
   isHumanOnlyForTokens,
   operationById,
   operationRisk,
 } from '@nix/api-client';
+import { destinationLabels } from '@nix/companion/call-shortcuts';
 import { assertGenericGate } from './commands/agent-records.ts';
 import { toolResult } from './mcp-support.ts';
 import type { McpToolDeps } from './mcp-support.ts';
@@ -64,20 +66,132 @@ export const CONFIRM_TOOLS: ReadonlySet<string> = new Set([
 
 type Handler = (request: unknown, extra: unknown) => Promise<unknown>;
 
+// Keep the object and action in natural requests. Otherwise a term like
+// "its" can outweigh "view" merely because few tool descriptions use it.
+const fillerWords = new Set(
+  'am an and are at be by can do does for from here how in is it its me my of on please the their this to use using what when where which with'.split(
+    ' ',
+  ),
+);
+
 function words(text: string): string[] {
   return text
     .toLowerCase()
     .split(/[^a-z0-9]+/)
-    .filter((word) => word.length > 1)
-    .map((word) => (word.length > 3 ? word.replace(/ies$/, 'y').replace(/(?<!s)s$/, '') : word));
+    .filter((word) => word.length > 1 && !fillerWords.has(word))
+    .map((word) =>
+      word.length > 3
+        ? word
+            .replace(/ies$/, 'y')
+            .replace(/(ch|sh|x|ss)es$/, '$1')
+            .replace(/(?<![su])s$/, '')
+        : word,
+    );
 }
 
-/** Tools matching a plain-language request, best first: a name word counts three times a description word. */
+// An MCP client sees the compact tools/list first. Index the terms people see in
+// Nix beside the underlying operation names, without adding tools or authority.
+const topics = new Map([
+  [
+    'nix_read_structure',
+    'inspect list show saved views ids fields properties schema configuration collection',
+  ],
+  ['structure_read', 'fields'],
+  ['add_item_reference', 'link connect together'],
+  ['list_trash', 'contents trashed'],
+  [
+    'nix_workspace_link',
+    'open navigate go take destination background jobs long running ' +
+      Object.values(destinationLabels).join(' '),
+  ],
+  ['nix_read_view', 'open name title find visible filtered row card board event owner owns'],
+  [
+    'nix_add_view',
+    'new create kanban convert document note table sheet board gallery timeline calendar',
+  ],
+  ['nix_update_view', 'rename saved reorder column sort filter group grouping default mode'],
+  ['update_view', 'reorder'],
+  ['nix_remove_view', 'drop delete saved'],
+  [
+    'nix_set_properties',
+    'edit update change item row owner status adjust move reschedule calendar event date deadline due meeting appointment reminder remind cancel',
+  ],
+  ['nix_set_recurrence', 'repeat recurring task schedule'],
+  ['nix_create_entries', 'items rows notes import multiple batch continue resume remaining'],
+  [
+    'nix_find_action',
+    'create schedule weekly automation notification routine rule recurring background free time available availability slots',
+  ],
+]);
+
+// Changing a setting and changing the entire view can have the same verb.
+// Only prioritize unambiguous objects. Keep ordinary ranking for a row,
+// event, person or other object that merely mentions where it appears.
+const viewModifiers = new Set(
+  'current existing saved new whole filtered only board sheet table calendar gallery list timeline outline'.split(
+    ' ',
+  ),
+);
+function viewIntent(terms: readonly string[]): string | undefined {
+  const [verb, ...rest] = terms;
+  const target = rest.find((word) => !viewModifiers.has(word));
+  if (!verb || !target) return undefined;
+  const setting = rest[rest.indexOf('view') + 1];
+  if (
+    (['sort', 'group'].includes(verb) &&
+      rest.some((word) => ['board', 'sheet', 'list', 'view'].includes(word))) ||
+    (['change', 'switch', 'set'].includes(verb) &&
+      rest.includes('view') &&
+      target === 'date' &&
+      rest.includes('field'))
+  )
+    return 'nix_update_view';
+  if (['show', 'read', 'list'].includes(verb) && target === 'entry' && rest.includes('view'))
+    return 'nix_read_view';
+  const add = ['add', 'create', 'make'].includes(verb);
+  const remove = ['remove', 'delete', 'drop'].includes(verb);
+  const attributes = ['filter', 'column', 'grouping', 'sort'];
+  if (target === 'view') {
+    if (setting && attributes.includes(setting) && (add || remove || verb === 'clear'))
+      return 'nix_update_view';
+    if (add) return 'nix_add_view';
+    if (remove) return 'nix_remove_view';
+    if (['change', 'edit', 'move', 'rename', 'set', 'sort', 'group'].includes(verb))
+      return 'nix_update_view';
+  }
+  if (
+    attributes.includes(target) &&
+    (add || remove || ['clear', 'set', 'change', 'hide'].includes(verb))
+  )
+    return 'nix_update_view';
+  return undefined;
+}
+
+// Opening a page, reading its contents and connecting an external calendar
+// need different tools. Preserve "to" here because "link to" is navigation.
+function pageIntent(query: string, terms: readonly string[]): string | undefined {
+  if (
+    terms.includes('trash') &&
+    !terms.includes('link') &&
+    ['see', 'list', 'show', 'read', 'inspect'].includes(terms[0] ?? '')
+  )
+    return 'list_trash';
+  if (terms[0] === 'link' && terms[1] === 'calendar' && !/\blink\s+to\b/i.test(query))
+    return 'list_calendar_links';
+  return undefined;
+}
+
+/** A name or topic word counts three times a description word. */
 export function findTools(query: string, limit: number, tools: readonly Tool[]): Tool[] {
-  const wanted = new Set(words(query));
+  const terms = words(query);
+  const wanted = new Set(terms);
+  const exact = query.trim().toLowerCase();
+  const intent = tools.some((tool) => tool.name === exact)
+    ? exact
+    : (viewIntent(terms) ?? pageIntent(query, terms));
   const indexed = tools.map((tool) => ({
     tool,
-    strong: new Set(words(tool.name)),
+    strong: new Set(words(tool.name + ' ' + (topics.get(tool.name) ?? ''))),
     weak: new Set(words(tool.description ?? '')),
   }));
   const rarity = new Map<string, number>();
@@ -85,15 +199,23 @@ export function findTools(query: string, limit: number, tools: readonly Tool[]):
     for (const word of new Set([...strong, ...weak])) rarity.set(word, (rarity.get(word) ?? 0) + 1);
   return indexed
     .map(({ tool, strong, weak }) => {
-      let score = 0;
+      let score = tool.name === exact ? 1000 : 0;
       for (const word of wanted) {
-        const weight = Math.log(1 + tools.length / (rarity.get(word) ?? tools.length));
+        // A leading verb distinguishes "remove a board view" from "add a board view".
+        const weight =
+          (word === terms[0] ? 1.5 : 1) *
+          Math.log(1 + tools.length / (rarity.get(word) ?? tools.length));
         score += strong.has(word) ? 3 * weight : weak.has(word) ? weight : 0;
       }
       return { tool, score };
     })
     .filter(({ score }) => score > 0)
-    .sort((a, b) => b.score - a.score)
+    .sort(
+      (a, b) =>
+        Number(b.tool.name === intent) - Number(a.tool.name === intent) ||
+        b.score - a.score ||
+        Number(b.tool.name.startsWith('nix_')) - Number(a.tool.name.startsWith('nix_')),
+    )
     .slice(0, limit)
     .map(({ tool }) => tool);
 }
@@ -116,7 +238,7 @@ export function registerActionTools(server: McpServer, { session }: McpToolDeps)
     'find_nix_action',
     {
       description:
-        'Most Nix tools are not listed: find them here by plain-language query (views, canvas, history, ' +
+        'Find shared companion tools by exact name (nix_workspace_link, nix_read_structure, nix_read_view, nix_add_view, nix_update_view, nix_remove_view, nix_set_properties) or by plain-language query (views, canvas, history, ' +
         'members, reminders, automations, files, pets, credentials, anything else). ' +
         'Returns tools (run with run_nix_action tool+arguments) and raw operations (run with operationId).',
       inputSchema: {
@@ -182,7 +304,10 @@ export function registerActionTools(server: McpServer, { session }: McpToolDeps)
         const risky =
           CONFIRM_TOOLS.has(tool) || hint?.destructiveHint === true || hint?.openWorldHint === true;
         // A tool with its own confirm argument gets the yes passed through; any other risky tool needs it here.
-        if (risky && confirm !== true && toolArguments?.confirm !== true)
+        // A shared tool always previews without a write on its first call. Its own
+        // confirmation binds the credential, reviewed request and current target.
+        const previews = ownConfirm && definition.inputSchema.properties?.previewId !== undefined;
+        if (risky && !previews && confirm !== true && toolArguments?.confirm !== true)
           return toolResult(() =>
             Promise.reject(
               new Error(
@@ -218,6 +343,7 @@ export function registerActionTools(server: McpServer, { session }: McpToolDeps)
         const current = await session();
         // Mistake guard only: nixctl api and raw REST are not covered; Core enforces the workspace switches.
         assertGenericGate(current, operationId, body);
+        assertAgentAutomation(operationId, body);
         const result = await callOperation(current.client, operationId, {
           path,
           query,

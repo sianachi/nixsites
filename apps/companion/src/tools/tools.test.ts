@@ -319,15 +319,18 @@ describe('protected reads', () => {
 describe('note scope', () => {
   it('offers only note-scoped tools, and only reads when read only', () => {
     const names = (overrides: object): string[] =>
-      workspaceToolsForRequest(request(overrides)).map((t) => t.name);
+      workspaceToolsForRequest(request({ workspaceAccess: true, ...overrides })).map((t) => t.name);
+    expect(names({ workspaceAccess: false })).toEqual([]);
     expect(names({})).toHaveLength(workspaceTools().length);
     const editable = names({ rootItemId: ID });
     expect(editable).toContain('nix_append_note');
     expect(editable).not.toContain('nix_read_calendar');
+    expect(editable).not.toContain('nix_workspace_link');
     expect(editable).not.toContain('nix_list_templates');
     expect(editable).not.toContain('nix_remember');
     const readOnly = names({ rootItemId: ID, readOnly: true });
     expect(readOnly).toContain('nix_search_note');
+    expect(readOnly).toContain('nix_read_view');
     expect(readOnly).not.toContain('nix_append_note');
   });
 

@@ -199,6 +199,69 @@ public sealed class WorkspaceQueryIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_target_is_matched_before_the_limit_and_never_widens_the_scope_or_filter()
+    {
+        var direct = Input([], parent: ItemId.From(Work), descendants: false);
+        var first = Assert.Single((await Run(direct, limit: 1)).Value.Results.Items);
+        var wanted = first.Id.Value == TaskB ? TaskA : TaskB;
+        var byId = direct with { RowId = ItemId.From(wanted) };
+        var result = await Run(byId, limit: 1);
+        Assert.Equal(wanted, Assert.Single(result.Value.Results.Items).Id.Value);
+        Assert.False(result.Value.Results.Truncated);
+
+        var byTitle = direct with { RowTitle = "  PLAN\u00a0 \u2009launch " };
+        Assert.Equal(TaskA, Assert.Single((await Run(byTitle, limit: 1)).Value.Results.Items).Id.Value);
+        Assert.Empty((await Run(byTitle with { Filters = [Rule("status", "equals", "Todo")] })).Value.Results.Items);
+        Assert.Empty((await Run(byId with { Filters = [Rule("status", "equals", "Other")] })).Value.Results.Items);
+        Assert.Empty((await Run(direct with { RowId = ItemId.From(TaskC) })).Value.Results.Items);
+        Assert.Empty((await Run(direct with { RowId = ItemId.From(PrivateTask) })).Value.Results.Items);
+        Assert.Empty((await Run(direct with { RowId = ItemId.From(Deleted) })).Value.Results.Items);
+        Assert.Empty((await Run(direct with { RowTitle = "Gone plan 50%_off" })).Value.Results.Items);
+        Assert.Equal(1, (await Aggregate(byTitle, "count", null)).Value.Results.Count);
+        Assert.Equal(0, (await Aggregate(direct with { RowId = ItemId.From(Deleted) }, "count", null)).Value.Results.Count);
+        Assert.Empty((await Run(direct with { RowTitle = "Write 50%_off" })).Value.Results.Items);
+        Assert.Equal(TaskB, Assert.Single((await Run(direct with { RowTitle = "Write 50%_off copy" })).Value.Results.Items).Id.Value);
+    }
+
+    [Fact]
+    public async Task Direct_lookup_finds_a_late_row_and_detects_a_duplicate_beyond_the_500_row_sample()
+    {
+        var target = Guid.NewGuid();
+        await ExecuteAsMigratorAsync($$"""
+            WITH extra AS (
+                INSERT INTO item
+                    (id, tenant_id, workspace_id, type, parent_id, seq, properties,
+                     lifecycle_state, created_by, last_modified_by, created_at, last_modified_at)
+                SELECT CASE WHEN n = 502 THEN {{RawSql.Literal(target)}} ELSE gen_random_uuid() END,
+                       tenant_id, workspace_id, type, parent_id, 20000 + n,
+                       jsonb_build_object('status', 'Doing', 'title',
+                           CASE WHEN n = 502 THEN 'Late entry'
+                                WHEN n = 501 THEN 'PLAN  launch'
+                                ELSE 'Other ' || n END),
+                       lifecycle_state, created_by, last_modified_by,
+                       created_at - n * interval '1 day', last_modified_at - n * interval '1 day'
+                  FROM item CROSS JOIN generate_series(1, 502) AS series(n)
+                 WHERE id = {{RawSql.Literal(TaskA)}}
+                RETURNING id, parent_id, tenant_id, workspace_id
+            )
+            INSERT INTO item_closure (descendant_id, ancestor_id, tenant_id, workspace_id, depth)
+            SELECT id, id, tenant_id, workspace_id, 0 FROM extra
+            UNION ALL
+            SELECT id, parent_id, tenant_id, workspace_id, 1 FROM extra;
+            """);
+        var direct = Input([Rule("status", "equals", "Doing")], parent: ItemId.From(Work), descendants: false);
+        var page = (await Run(direct, limit: 500)).Value.Results;
+        Assert.True(page.Truncated);
+        Assert.DoesNotContain(page.Items, row => row.Id.Value == target);
+        var byId = await Run(direct with { RowId = ItemId.From(target) }, limit: 1);
+        Assert.Equal(target, Assert.Single(byId.Value.Results.Items).Id.Value);
+        var byTitle = await Run(direct with { RowTitle = "late entry" }, limit: 2);
+        Assert.Equal(target, Assert.Single(byTitle.Value.Results.Items).Id.Value);
+        var duplicates = await Run(direct with { RowTitle = "plan launch" }, limit: 2);
+        Assert.Equal(["Plan launch", "PLAN  launch"], duplicates.Value.Results.Items.Select(row => row.Title));
+    }
+
+    [Fact]
     public async Task A_scope_container_the_caller_cannot_read_answers_the_item_reads_own_404()
     {
         foreach (var hidden in new[] { PrivateFolder, BetaTask, Guid.NewGuid() })

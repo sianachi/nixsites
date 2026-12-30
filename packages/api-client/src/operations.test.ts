@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   HUMAN_ONLY,
+  assertAgentAutomation,
   OPERATIONS,
   findOperations,
   isHumanOnlyForTokens,
@@ -176,5 +177,37 @@ describe('operation catalog', () => {
     expect(() => operationRequest(entry('GetBookmarks'), { body: { anything: true } })).toThrow(
       /no request body/,
     );
+  });
+});
+
+describe('assistant-managed automations', () => {
+  const actions = [{ type: 'notify' }, { type: 'start_pet_run' }];
+  it('only allows reviewed disabled drafts including after earlier actions', () => {
+    expect(() => {
+      assertAgentAutomation('CreateAutomation', { actions });
+    }).toThrow(/disabled draft/);
+    expect(() => {
+      assertAgentAutomation('UpdateAutomation', { rule: { enabled: true, actions } });
+    }).toThrow(/disabled draft/);
+    expect(() => {
+      assertAgentAutomation('UpdateAutomation', { rule: { enabled: false, actions } });
+    }).not.toThrow();
+    expect(() => {
+      assertAgentAutomation('CreateAutomation', { enabled: true, actions: [{ type: 'notify' }] });
+    }).not.toThrow();
+  });
+  it('does not forward ambiguous field names or invalid action shapes', () => {
+    const draft = { actions, enabled: false };
+    for (const body of [
+      { rule: { ...draft, Enabled: true } },
+      { rule: { enabled: true, Actions: actions } },
+      { rule: draft, Rule: { actions, enabled: true } },
+      { rule: { ...draft, actions: {} } },
+      {},
+    ]) {
+      expect(() => {
+        assertAgentAutomation('UpdateAutomation', body);
+      }).toThrow();
+    }
   });
 });

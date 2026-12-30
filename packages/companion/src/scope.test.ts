@@ -160,8 +160,23 @@ describe('note-scoped workspace tools', () => {
     expect(fake.bodies.append).not.toHaveBeenCalled();
   });
 
+  it('rejects a view on another container before loading any row', async () => {
+    const fake = setup();
+    const tool = args('set_properties', {
+      itemId: childId,
+      propertiesJson: '{"points":12}',
+      specJson: JSON.stringify({ view: { containerId: outsideId, viewId: 'list-1' } }),
+    });
+    await expect(
+      prepareNoteScopedTool(fake.ports, workspaceId, tool, fake.signal, {
+        ...scope,
+        readOnly: false,
+      }),
+    ).rejects.toThrow('cannot be limited');
+    expect(fake.query).not.toHaveBeenCalled();
+  });
   it.each([
-    args('read_view', { itemId: rootId, query: '{"viewId":"list-1"}' }),
+    args('read_view', { itemId: outsideId, query: '{"viewId":"list-1"}' }),
     args('read_calendar', { specJson: '{"from":"2026-10-01","to":"2026-10-11"}' }),
   ])('refuses reads without a safe subtree contract', async (tool) => {
     const fake = setup();

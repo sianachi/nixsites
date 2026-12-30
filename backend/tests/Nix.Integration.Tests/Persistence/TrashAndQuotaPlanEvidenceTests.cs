@@ -63,23 +63,52 @@ public sealed class TrashAndQuotaPlanEvidenceTests : IAsyncLifetime
                 TestContext.Current.CancellationToken);
             await using (work.ConfigureAwait(false))
             {
-                var page = await work.Resolve<IItemTree>().ListDeletedAsync(
-                    WorkspaceId.From(TestTenants.AlphaWorkspace),
-                    null,
-                    null,
-                    51,
-                    TestContext.Current.CancellationToken);
+                var tree = work.Resolve<IItemTree>();
+                var workspace = WorkspaceId.From(TestTenants.AlphaWorkspace);
+                const int pageSize = 51;
+                var page = await tree.ListDeletedAsync(workspace, null, null, pageSize, TestContext.Current.CancellationToken);
+                Assert.Equal(pageSize, page.Count);
+                AssertTrashPlan();
+                capture.Reset();
 
-                Assert.Equal(51, page.Count);
-                var plan = Assert.IsType<string>(capture.Plan);
-                _output.WriteLine("Trash page, {0} items ({1} deleted), runtime role:", ActiveItems + DeletedItems, DeletedItems);
-                _output.WriteLine(capture.CommandText ?? string.Empty);
-                _output.WriteLine(plan);
+                // A page ends within a group of deletions at the same time. The item id must break the tie.
+                var seen = page.Select(item => item.Id).ToHashSet();
+                while (page.Count == pageSize)
+                {
+                    var last = page[^1];
+                    page = await tree.ListDeletedAsync(
+                        workspace,
+                        last.LastModifiedAt,
+                        last.Id.Value,
+                        pageSize,
+                        TestContext.Current.CancellationToken);
+                    if (seen.Count == pageSize)
+                    {
+                        AssertTrashPlan();
+                        Assert.Equal(last.LastModifiedAt, page[0].LastModifiedAt);
+                    }
 
-                Assert.Contains("ix_item_trash", plan, StringComparison.Ordinal);
-                Assert.DoesNotContain("Seq Scan on item", plan, StringComparison.Ordinal);
-                Assert.DoesNotContain("Sort", plan, StringComparison.Ordinal);
+                    foreach (var item in page)
+                    {
+                        Assert.Equal(workspace, item.WorkspaceId);
+                        Assert.DoesNotContain(item.Id, seen);
+                        seen.Add(item.Id);
+                    }
+                }
+
+                Assert.Equal(DeletedItems, seen.Count);
             }
+        }
+
+        void AssertTrashPlan()
+        {
+            var plan = Assert.IsType<string>(capture.Plan);
+            _output.WriteLine("Trash page, {0} items ({1} deleted), runtime role:", ActiveItems + DeletedItems, DeletedItems);
+            _output.WriteLine(capture.CommandText ?? string.Empty);
+            _output.WriteLine(plan);
+            Assert.Contains("ix_item_trash", plan, StringComparison.Ordinal);
+            Assert.DoesNotContain("Seq Scan on item", plan, StringComparison.Ordinal);
+            Assert.DoesNotContain("Sort", plan, StringComparison.Ordinal);
         }
     }
 
@@ -180,7 +209,7 @@ public sealed class TrashAndQuotaPlanEvidenceTests : IAsyncLifetime
                        'file', NULL, 100000 + n, jsonb_build_object('title', 'File ' || n),
                        CASE WHEN n <= {{DeletedItems}} * 5 / 4 AND n % 5 <> 0 THEN 'deleted' ELSE 'active' END,
                        NULL, {{principal}}, {{principal}}, now(),
-                       now() - (n || ' seconds')::interval
+                       now() - ((n / 10) || ' seconds')::interval
                 FROM generate_series(1, {{ActiveItems + DeletedItems}}) n;
                 -- Refresh the parent count before checking each version's item foreign key.
                 ANALYZE item;
@@ -215,6 +244,8 @@ public sealed class TrashAndQuotaPlanEvidenceTests : IAsyncLifetime
         public string? Plan { get; private set; }
 
         public string? CommandText { get; private set; }
+
+        public void Reset() => Plan = null;
 
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command,

@@ -1,10 +1,4 @@
-import {
-  conversations,
-  isNixApiError,
-  pets,
-  type AutomationRuleResponse,
-  type PetProfile,
-} from '@nix/api-client';
+import { conversations, isNixApiError, pets, type PetProfile } from '@nix/api-client';
 import {
   cacheKeysOverlap,
   useCacheInvalidation,
@@ -35,8 +29,6 @@ export interface ChatRow {
   readonly unreadCount?: number;
   readonly draft?: string;
   readonly selected?: boolean;
-  /** The routine that started a job, by name. */
-  readonly routine: string | null;
   readonly open:
     | { readonly to: string }
     /** A companion conversation: `historyId` is null for the pet's current one. */
@@ -76,10 +68,7 @@ function failedOf(state: Load<unknown>): boolean {
   return state.status === 'error';
 }
 
-export function useConversationRows(
-  workspaceId: string,
-  rules: Load<readonly AutomationRuleResponse[]>,
-): ConversationRows {
+export function useConversationRows(workspaceId: string): ConversationRows {
   const { saved } = usePetSettings();
   const profiles = saved?.settings.enabled === true ? saved.settings.profiles : [];
   const pet = profiles.find((entry) => entry.id === saved?.settings.activePetId) ?? null;
@@ -153,19 +142,12 @@ export function useConversationRows(
   const runs = usePetRunFeed('workspace', workspaceId);
   const plans = usePetPlanFeed(workspaceId);
 
-  const routineName = (ruleId: string | null | undefined): string | null => {
-    if (ruleId === null || ruleId === undefined) return null;
-    const rule =
-      rules.status === 'ready' ? rules.data.find((entry) => entry.id === ruleId) : undefined;
-    return rule?.name ?? 'a routine';
-  };
-
   const rows: ChatRow[] = [];
   const histories = history.state.status === 'ready' ? history.state.data : [];
   // An archive outage must not take away the way to open the live pet.
   for (const owner of profiles) {
     const entries = histories.find((result) => result.pet.id === owner.id)?.entries ?? [];
-    const companion = { kind: 'companion', who: owner.name, status: null, routine: null } as const;
+    const companion = { kind: 'companion', who: owner.name, status: null } as const;
     rows.push({
       ...companion,
       key: `companion:${owner.id}:live`,
@@ -208,7 +190,6 @@ export function useConversationRows(
       status: names.length ? names.join(', ') : null,
       // Core says whether a group or thread holds a message notification this person has not read.
       needsYou: entry.unread,
-      routine: null,
       open: {
         to:
           entry.kind === 'group_chat'
@@ -228,7 +209,6 @@ export function useConversationRows(
         who: null,
         status,
         needsYou: waiting.has(run.status),
-        routine: routineName(run.routineRuleId),
         open: { to: href },
       });
     }
@@ -243,7 +223,6 @@ export function useConversationRows(
         who: null,
         status: plan.status.replaceAll('_', ' '),
         needsYou: waiting.has(plan.status),
-        routine: null,
         open: { to: `/w/${workspaceId}/pet/plans/${plan.id}/review` },
       });
     }

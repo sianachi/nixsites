@@ -21,7 +21,6 @@ import {
   Search,
   SquarePen,
   Users,
-  Workflow,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -129,13 +128,8 @@ function Row({
   readonly onCompanion: (target: CompanionTarget) => void;
 }): ReactElement {
   const details =
-    [
-      row.who && row.at ? `With ${row.who}` : '',
-      row.status ?? '',
-      row.routine === null ? '' : `Started by routine ${row.routine}`,
-    ]
-      .filter(Boolean)
-      .join(' · ') || kindLabels[row.kind];
+    [row.who && row.at ? `With ${row.who}` : '', row.status ?? ''].filter(Boolean).join(' · ') ||
+    kindLabels[row.kind];
   const date = row.at ? new Date(row.at) : null;
   const day = date ? chatDay(date) : null;
   const body = (
@@ -243,8 +237,6 @@ export function ConversationsTab({
   onKind,
   onQuery,
   onNewDirect,
-  automationsOpen,
-  onAutomations,
   onPet,
   onSelect,
   onNewGroup,
@@ -262,8 +254,6 @@ export function ConversationsTab({
   readonly query: string;
   readonly onKind: (kind: KindFilter) => void;
   readonly onNewDirect: () => void;
-  readonly automationsOpen: boolean;
-  readonly onAutomations: () => void;
   readonly onPet: () => void;
   readonly children: ReactNode;
   readonly onQuery: (query: string) => void;
@@ -631,43 +621,29 @@ export function ConversationsTab({
         ) : null}
         {children}
       </div>
-      {sharing ? null : (
+      {!sharing && partial && (kind === 'all' || !onlyPets || kind === 'companion') ? (
         <footer className="flex shrink-0 items-center gap-2 border-t border-divider px-3 py-2">
-          <Button
-            variant={automationsOpen ? 'ghost' : 'subtle'}
-            aria-pressed={automationsOpen}
-            className={`min-w-0 flex-1 justify-start gap-2 ${automationsOpen ? 'bg-view-selected' : ''}`}
-            onClick={onAutomations}
+          <Popover
+            label={problem}
+            className="w-72"
+            trigger={(trigger) => (
+              <Button {...trigger} variant="subtle" aria-label={problem} title={problem}>
+                <Icon icon={AlertCircle} size="sm" />
+              </Button>
+            )}
           >
-            <Icon icon={Workflow} size="sm" />
-            <Text variant="bodySmall" className="flex-1 text-left" as="span">
-              Automations
-            </Text>
-            <Icon icon={ChevronRight} size="sm" />
-          </Button>
-          {partial && (kind === 'all' || !onlyPets || kind === 'companion') ? (
-            <Popover
-              label={problem}
-              className="w-72"
-              trigger={(trigger) => (
-                <Button {...trigger} variant="subtle" aria-label={problem} title={problem}>
-                  <Icon icon={AlertCircle} size="sm" />
-                </Button>
-              )}
-            >
-              <div className="flex flex-col items-start gap-2">
-                <Text variant="h5">{problem}</Text>
-                <Text variant="bodySmall" role="alert">
-                  Could not load {data.failed.join(', ')}.
-                </Text>
-                <Button variant="secondary" onClick={data.retry}>
-                  Try again
-                </Button>
-              </div>
-            </Popover>
-          ) : null}
+            <div className="flex flex-col items-start gap-2">
+              <Text variant="h5">{problem}</Text>
+              <Text variant="bodySmall" role="alert">
+                Could not load {data.failed.join(', ')}.
+              </Text>
+              <Button variant="secondary" onClick={data.retry}>
+                Try again
+              </Button>
+            </div>
+          </Popover>
         </footer>
-      )}
+      ) : null}
     </>
   );
 }

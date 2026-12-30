@@ -462,7 +462,7 @@ export function CallPanel({
           </button>
           {!reviewing ? reviewInChat : null}
           {inputControls}
-          <Handset label="End" small onClick={end} />
+          <Handset label="End call" small onClick={end} />
           {requestEditor ? (
             <div
               ref={controls}
@@ -900,7 +900,7 @@ export function CallPanel({
                 disabled={!canStart}
               />
             ) : (
-              <Handset label={connecting ? 'Cancel' : 'End'} onClick={end} />
+              <Handset label={connecting ? 'Cancel call' : 'End call'} onClick={end} />
             )}
           </div>
         ) : null}

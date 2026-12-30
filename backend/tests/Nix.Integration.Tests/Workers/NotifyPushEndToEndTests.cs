@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -12,6 +13,7 @@ using Nix.Integration.Tests.Harness;
 using Nix.Messaging;
 using Nix.Workers;
 using Nix.Workers.Push;
+using Nix.Workers.Queue;
 
 namespace Nix.Integration.Tests.Workers;
 
@@ -52,6 +54,7 @@ public sealed class NotifyPushEndToEndTests : IAsyncLifetime
             ["Nix:Push:VapidPrivateKey"] = "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw",
             ["Nix:Push:VapidSubject"] = "mailto:ops@example.com",
             ["Nix:Workers:LoopbackUrl"] = "http://localhost",
+            ["Nix:Workers:Families:0"] = JobFamilies.Notify,
             ["Nix:Workers:SweepSeconds"] = "1",
         });
         _factory = _configured.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -124,21 +127,20 @@ public sealed class NotifyPushEndToEndTests : IAsyncLifetime
 
     private async Task<string> WaitForJobAsync(Guid notificationId, TimeSpan budget)
     {
-        var deadline = DateTimeOffset.UtcNow + budget;
-        while (DateTimeOffset.UtcNow < deadline)
+        await using var connection = await _fixture.OpenMigratorConnectionAsync();
+        var start = Stopwatch.GetTimestamp();
+        while (true)
         {
-            var connection = await _fixture.OpenMigratorConnectionAsync();
-            await using (connection.ConfigureAwait(false))
+            // The job commits with its notification. A missing or duplicate row is a failure
+            // immediately. On timeout, report the last persisted state.
+            var status = Assert.Single(await RawSql.TextListAsync(connection,
+                $"SELECT status FROM worker_job WHERE kind = 'notify.push' AND idempotency_key = 'notify:{notificationId:D}'"));
+            if (status is "completed" or "failed" || Stopwatch.GetElapsedTime(start) >= budget)
             {
-                var status = await RawSql.TextListAsync(connection, $"SELECT status FROM worker_job WHERE kind = 'notify.push' AND idempotency_key = 'notify:{notificationId:D}'");
-                if (status.Count == 1 && status[0] is "completed" or "failed")
-                {
-                    return status[0];
-                }
+                return status;
             }
             await Task.Delay(250, Cancellation);
         }
-        return "timeout";
     }
 
     private Task<NixUnitOfWork> BeginFactoryUnitOfWorkAsync(NixSessionContext context) =>

@@ -103,6 +103,7 @@ const WRITE_TEXT_ARRAY_NOUNS: Record<string, string> = {
   blocks: 'Question',
   views: 'View',
   rules: 'Rule',
+  actions: 'Action',
 };
 
 const WRITE_TEXT_KEY_WORDS: Record<string, string> = {
@@ -120,10 +121,15 @@ const WRITE_TEXT_KEY_WORDS: Record<string, string> = {
   label: 'label',
   value: 'value',
   query: 'query',
+  freq: 'frequency',
+  weekdays: 'weekday',
 };
 
 function writeTextWord(key: string): string {
-  return WRITE_TEXT_KEY_WORDS[key] ?? key.replaceAll(/([A-Z])/g, ' $1').toLowerCase();
+  return (
+    (Object.hasOwn(WRITE_TEXT_KEY_WORDS, key) ? WRITE_TEXT_KEY_WORDS[key] : undefined) ??
+    key.replaceAll(/([A-Z])/g, ' $1').toLowerCase()
+  );
 }
 
 /** The `label`/`title`/`field`/`heading` a spec array item names itself by, so a nested string
@@ -160,13 +166,17 @@ function collectWriteText(
     return;
   }
   if (Array.isArray(value)) {
-    const noun = key !== undefined ? WRITE_TEXT_ARRAY_NOUNS[key] : undefined;
+    const noun =
+      key !== undefined && Object.hasOwn(WRITE_TEXT_ARRAY_NOUNS, key)
+        ? WRITE_TEXT_ARRAY_NOUNS[key]
+        : undefined;
     value.forEach((item) => {
       const name =
         item !== null && typeof item === 'object' && !Array.isArray(item)
           ? writeTextItemName(item as Record<string, unknown>)
           : undefined;
-      collectWriteText(item, undefined, noun, name, out);
+      // Strings inside a list still need their property label and the external-link check.
+      collectWriteText(item, key, noun, name, out);
     });
     return;
   }
@@ -228,11 +238,12 @@ export function writeTextItems(args: WorkspaceToolArgs): WriteTextItem[] {
   return out;
 }
 
-/** Writes whose run refuses without the fingerprint the owner's preview produced (`runWorkspaceTool`),
- * so an automatic approval that carries none can only fail; it waits for the owner's card instead. */
+/** Automatic approvals for these operations must supply the fresh preview fingerprint.
+ * Without one the write waits for the owner’s card. */
 export const FENCED_OPERATIONS: ReadonlySet<WorkspaceToolArgs['operation']> = new Set<
   WorkspaceToolArgs['operation']
 >([
+  'set_properties',
   'create_structured',
   'add_view',
   'create_entries',

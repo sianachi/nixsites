@@ -30,6 +30,7 @@ export const approvalLabels = {
   remove_view: 'Remove view',
   set_recurrence: 'Update recurrence',
   build_blueprint: 'Build draft',
+  workspace_link: 'Find workspace link',
   read_calendar: 'Read calendar',
   complete_task: 'Update task',
   remember: 'Save memory',
@@ -38,3 +39,11 @@ export const approvalLabels = {
   web_search: 'Search the web',
   web_read: 'Read the page',
 } satisfies Record<WorkspaceToolArgs['operation'], string>;
+
+export function approvalLabel(args: WorkspaceToolArgs): string {
+  if (args.operation === 'run_action') {
+    if (args.query.trim() === 'CreateAutomation') return 'Save automation';
+    if (args.query.trim() === 'UpdateAutomation') return 'Update automation';
+  }
+  return approvalLabels[args.operation];
+}

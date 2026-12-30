@@ -31,6 +31,7 @@ export type QueryValue = string | number | boolean;
 
 export interface HttpRequest {
   readonly method: HttpMethod;
+  readonly redirect?: 'error' | undefined;
   readonly timeoutMs?: number | undefined;
   /** Path relative to the configured base URL; must start with `/`. */
   readonly path: string;
@@ -172,6 +173,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
       try {
         const response = await instance.request({
           timeout: requestTimeoutMs,
+          ...(request.redirect ? { fetchOptions: { redirect: request.redirect } } : {}),
           method: request.method,
           url: request.path,
           params: toParams(request.query),

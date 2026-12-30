@@ -1,4 +1,11 @@
-import { locks, type NixClient } from '@nix/api-client';
+import { checkedSelection, useSelectedViewId } from '../selected-view';
+import {
+  assistArguments,
+  callDestinationAllowed,
+  destinationLabels as destinations,
+  destinationPath,
+} from '@nix/companion/call-shortcuts';
+import { locks, workspaces, type NixClient } from '@nix/api-client';
 import type { CompanionCanvas, CompanionPorts, StructureFingerprint } from '@nix/companion';
 import {
   isReadCall,
@@ -7,6 +14,7 @@ import {
   type WorkspaceToolArgs,
 } from '@nix/companion/tool-args';
 import { Button, Icon, Text, cn, focusRing } from '@nix/ui';
+import { useRouteDialog } from '@nix/web-foundation/layout/route-dialog-context';
 import { activateVoiceControl } from '@nix/web-foundation/lib/voice-control';
 import { notifyItemChildrenChanged } from '@nix/web-foundation/lib/item-children-changed';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
@@ -40,7 +48,7 @@ import { REVISION_FEEDBACK_PREFIX } from '../work-tools/receipts';
 import { ChatReview } from './chat-review';
 import { createCallCanvas } from './canvas-port';
 import type { CallLaunch } from './media-host';
-import { itemNavigation } from './open-item';
+import { eventNavigation, itemNavigation } from './open-item';
 import { VerbalDecision } from './verbal-decision';
 import type { Outcome, Request, Voice } from './voice';
 import {
@@ -54,65 +62,25 @@ import {
   type WriteAssignment,
 } from './workspace-actions';
 
-const destinations = {
-  home: 'Homebase',
-  'my-day': 'My Day',
-  daily: 'Daily notes',
-  calendar: 'Calendar',
-  habits: 'Habits',
-  graph: 'Graph',
-  bookmarks: 'Bookmarks',
-  chats: 'Chats',
-  settings: 'Settings',
-  attachments: 'Attachments',
-} as const;
-const destination = z.enum([
-  ...(Object.keys(destinations) as (keyof typeof destinations)[]),
-  'none',
-]);
-const schema = z.strictObject({
-  action: z.enum([
-    'navigate',
-    'current_item',
-    'open_item',
-    'click',
-    'highlight',
-    'create_note',
-    'add_task',
-    'remember',
-    'review_in_chat',
-  ]),
-  destination,
-  title: z.string().trim().max(240),
-  text: z.string().max(6000),
-});
-
-type Action = z.infer<typeof schema>;
+type Action = z.infer<typeof assistArguments>;
 type Destination = Action['destination'];
 
 export function parseAssist(raw: string): Action | null {
-  if (raw.length > 40_000) return null;
+  if (raw.length > 40_000 || raw.includes('\\u0000')) return null;
   try {
-    const parsed = schema.parse(JSON.parse(raw));
+    const input: unknown = JSON.parse(raw);
+    // Older calls can supply a draft. Only the caller's own transcript may
+    // populate the composer, so discard provider text before validation.
     if (
-      parsed.action === 'current_item' &&
-      (parsed.destination !== 'none' || parsed.title || parsed.text)
+      input &&
+      typeof input === 'object' &&
+      'action' in input &&
+      input.action === 'review_in_chat' &&
+      'text' in input &&
+      typeof input.text === 'string'
     )
-      return null;
-    if (parsed.action === 'click') {
-      parsed.text = parsed.text.trim();
-      if (parsed.destination !== 'none' || !parsed.title || parsed.text.length > 240) return null;
-    }
-    if (parsed.action === 'open_item') {
-      parsed.text = parsed.text.trim();
-      if (
-        parsed.destination !== 'none' ||
-        (!parsed.title && !parsed.text) ||
-        parsed.text.length > 240
-      )
-        return null;
-    }
-    return parsed;
+      input.text = '';
+    return assistArguments.parse(input);
   } catch {
     return null;
   }
@@ -142,28 +110,6 @@ export function proposedWrite(
   });
 }
 
-const createdNote = z.object({
-  id: z.uuid(),
-  created: z.literal(true),
-  contentConfirmed: z.literal(true),
-});
-const createdTask = z.object({
-  created: z.array(z.object({ index: z.literal(0), id: z.uuid() })).length(1),
-  failed: z.never().optional(),
-  notAttempted: z.tuple([]),
-  contentConfirmed: z.literal(true).optional(),
-});
-
-export function confirmedWrite(operation: string, text: string): boolean {
-  try {
-    const result: unknown = JSON.parse(text);
-    if (operation === 'create_note') return createdNote.safeParse(result).success;
-    return operation === 'create_entries' && createdTask.safeParse(result).success;
-  } catch {
-    return false;
-  }
-}
-
 async function workspaceTools(client: NixClient, signal: AbortSignal, canvas?: CompanionCanvas) {
   const tools = await import('@nix/companion');
   signal.throwIfAborted();
@@ -177,11 +123,6 @@ async function workspaceTools(client: NixClient, signal: AbortSignal, canvas?: C
     ...(canvas === undefined ? {} : { canvas }),
   };
   return { tools, ports };
-}
-
-function destinationPath(name: Exclude<Destination, 'none'>, workspaceId: string): string {
-  const root = '/w/' + encodeURIComponent(workspaceId);
-  return name === 'home' ? root : root + '/' + name;
 }
 
 function visibleTarget(name: Destination, workspaceId: string): DOMRect | null {
@@ -333,17 +274,27 @@ function AssistRequest({
 }: AssistProps): ReactNode {
   const client = useApiClient();
   const navigate = useNavigate();
-  const location = useLocation();
+  // Desktop keeps the editor mounted at its old address under workspace dialogs.
+  // Confirm where the caller arrived and resolve “this item” from the visible screen.
+  const work = useLocation();
+  const location = useRouteDialog()?.location ?? work;
   const root = destinationPath('home', workspaceId);
   const inWorkspace = location.pathname === root || location.pathname.startsWith(root + '/');
-  const { panes } = parsePanes(new URLSearchParams(location.search));
+  const params = new URLSearchParams(location.search);
+  const { panes } = parsePanes(params);
   const primary = panes.length === 1 ? panes[0] : undefined;
   const currentParent =
     (location.pathname === root || location.pathname === root + '/') && !primary?.chat
       ? (primary?.itemId ?? null)
       : null;
+  const selected = useSelectedViewId(
+    workspaceId,
+    !launch.scope || launch.scope.rootItemId === currentParent ? currentParent : null,
+    params,
+  );
   const selection = JSON.stringify([
     location.pathname,
+    selected,
     panes.map((pane) => [pane.itemId, pane.chat]),
   ]);
   const scopeRoot = launch.scope?.rootItemId;
@@ -397,7 +348,15 @@ function AssistRequest({
       selection !== initialSelection);
   const workspaceAllowed = launch.workspaceAccess && !stale;
   const writeAllowed = workspaceAllowed && !scopeReadOnly;
-  const requiresReview = held || launch.held || heldCalls.has(voice) || review?.held === true;
+  // Visiting Daily notes can create today's note, even when the tool only requested navigation.
+  const opensDailyNote = action?.action === 'navigate' && action.destination === 'daily';
+  const requiresReview =
+    opensDailyNote ||
+    (action?.action === 'navigate' && action.destination === 'workspaces') ||
+    held ||
+    launch.held ||
+    heldCalls.has(voice) ||
+    review?.held === true;
   const canApplyAutomatically = request.automatic && automatic && !manual;
   const noPrompts = request.allowEverything === true && launch.workspaceAccess;
   const automaticRead = reading && request.automaticRead === true && !isWebRead(canonical);
@@ -410,13 +369,23 @@ function AssistRequest({
         (canonical !== null && isWebRead(canonical)) ||
         (action?.action === 'add_task' && !!error)));
   const autoAuthorized = writeAllowed && canApplyAutomatically && !requiresReview;
-  const opening = action?.action === 'open_item';
+  const opening = action?.action === 'open_item' || action?.action === 'open_event';
   const clicking = action?.action === 'click';
   const guide =
     clicking || opening || action?.action === 'highlight' || action?.action === 'navigate';
   const name = action?.destination ?? 'none';
   const canGuide =
-    guide && !stale && !scopeRoot && (opening || clicking ? workspaceAllowed : name !== 'none');
+    guide &&
+    !stale &&
+    !scopeRoot &&
+    (opening || clicking
+      ? workspaceAllowed
+      : name !== 'none' &&
+        callDestinationAllowed(name, {
+          workspaceAccess: workspaceAllowed,
+          readOnly: scopeReadOnly,
+          rootItemId: scopeRoot ?? '',
+        }));
   // Leave the call compact while work runs. Expanding it steals focus from workspace menus.
   // Write previews signal separately once they know whether the owner actually has to decide.
   const needsReview =
@@ -461,7 +430,9 @@ function AssistRequest({
       if (outcome === 'confirmed' || outcome === 'uncertain') voice.receipt(message);
       onDone(message);
       if (
-        (action?.action === 'navigate' || action?.action === 'open_item') &&
+        (action?.action === 'navigate' ||
+          action?.action === 'open_item' ||
+          action?.action === 'open_event') &&
         outcome === 'confirmed'
       )
         onGuided?.();
@@ -594,14 +565,29 @@ function AssistRequest({
     }
     let path: string;
     if (opening) {
-      const search = await itemNavigation(
-        client,
-        workspaceId,
-        action.title,
-        action.text,
-        currentParent,
-        location.search,
-        signal,
+      const search = await (
+        action.action === 'open_event'
+          ? workspaceTools(client, signal).then(({ tools, ports }) =>
+              eventNavigation(
+                ports,
+                tools.readView,
+                workspaceId,
+                action.title,
+                action.text,
+                currentParent,
+                location.search,
+                signal,
+              ),
+            )
+          : itemNavigation(
+              client,
+              workspaceId,
+              action.title,
+              action.text,
+              currentParent,
+              location.search,
+              signal,
+            )
       ).catch(() => null);
       if (signal.aborted || finished.current) return;
       if (!explicit && liveHold.current) {
@@ -610,12 +596,35 @@ function AssistRequest({
         return;
       }
       if (!search) {
-        done('declined', 'Could not open a unique, available item or view. Try the exact name.');
+        done(
+          'declined',
+          action.action === 'open_event'
+            ? 'Open the event’s calendar and try a unique, visible event title.'
+            : 'Could not open a unique, available item or view. Try the exact name.',
+        );
         return;
       }
       path = root + search;
     } else {
       if (name === 'none') return;
+      if (opensDailyNote) {
+        const current = await client
+          .query(workspaces.workspaceById(workspaceId), { signal, forceRefresh: true })
+          .catch(() => undefined);
+        if (signal.aborted || finished.current) return;
+        if (
+          !explicit ||
+          current?.id !== workspaceId ||
+          current.lifecycleState !== 'active' ||
+          !current.canUseDailyNotes
+        ) {
+          done(
+            'declined',
+            'Daily notes are unavailable here. Open your personal workspace and try again.',
+          );
+          return;
+        }
+      }
       path = destinationPath(name, workspaceId);
     }
     setArrival(path);
@@ -676,10 +685,20 @@ function AssistRequest({
         },
       );
       signal.throwIfAborted();
-      if (outcome.lockedContent || outcome.unboundedSourceProvenance || web) markHeld();
+      if (
+        outcome.lockedContent ||
+        outcome.unboundedSourceProvenance ||
+        web ||
+        args.operation === 'run_action'
+      )
+        markHeld();
       const readScopedItem = scope
         ? (id: string) => tools.checkNoteScopedItem(ports, workspaceId, id, signal, scope)
         : undefined;
+      const currentView =
+        action?.action === 'current_item' && selected && !outcome.lockedContent
+          ? await checkedSelection(client, workspaceId, canonical.itemId, selected, signal)
+          : undefined;
       if (!(await canShareRead(client, workspaceId, args, outcome, signal, readScopedItem))) {
         markHeld();
         done(
@@ -692,7 +711,10 @@ function AssistRequest({
       signal.throwIfAborted();
       const result =
         action?.action === 'current_item'
-          ? JSON.stringify({ itemId: canonical.itemId })
+          ? JSON.stringify({
+              itemId: canonical.itemId,
+              ...(currentView ? { currentViewId: currentView.id } : {}),
+            })
           : outcome.image
             ? outcome.text +
               '\nAn image is available in Nix. This call tool result contains text only.'
@@ -812,7 +834,7 @@ function AssistRequest({
   useEffect(() => {
     if (!arrival) return;
     if (location.pathname + location.search === arrival && !location.hash) {
-      navigationResult('confirmed', `Opened ${label}.`);
+      navigationResult('confirmed', opensDailyNote ? 'Opening Daily notes.' : `Opened ${label}.`);
       return;
     }
     const timeout = setTimeout(() => {
@@ -821,7 +843,7 @@ function AssistRequest({
     return () => {
       clearTimeout(timeout);
     };
-  }, [arrival, location, label]);
+  }, [arrival, location, label, opensDailyNote]);
 
   async function decide(decision: WriteDecision) {
     const signal = operationSignal();
@@ -886,25 +908,36 @@ function AssistRequest({
       );
       afterWrite(client, workspaceId, args, outcome);
       signal.throwIfAborted();
+      const receipt = workspaceWriteReceipt(
+        args,
+        outcome,
+        canonical
+          ? decision.ownerEdited === true
+          : JSON.stringify(args) !== JSON.stringify(review.args),
+      );
+      if (outcome.lockedContent || outcome.unboundedSourceProvenance) markHeld();
       if (canonical) {
-        const receipt = workspaceWriteReceipt(args, outcome, decision.ownerEdited === true);
-        if (outcome.lockedContent || outcome.unboundedSourceProvenance) markHeld();
         if (receipt.outcome === 'confirmed') rememberAssignment(previous, intent, args);
         const message =
-          receipt.outcome === 'confirmed'
+          receipt.progress ??
+          (receipt.outcome === 'confirmed'
             ? 'Change applied.'
             : receipt.outcome === 'declined'
               ? 'No change was made.'
-              : checkDestination;
-        done(receipt.outcome, message, outcome.lockedContent ? undefined : receipt.result);
-      } else if (!outcome.readOnly && confirmedWrite(args.operation, outcome.text))
+              : checkDestination);
+        const response =
+          receipt.result ?? (receipt.outcome === 'uncertain' ? checkDestination : undefined);
+        done(receipt.outcome, message, outcome.lockedContent ? undefined : response);
+      } else if (
+        receipt.outcome === 'confirmed' &&
+        (args.operation === 'create_entries' || args.operation === 'create_note')
+      ) {
         done(
           'confirmed',
           args.operation === 'create_entries' ? 'Task added.' : 'Note created.',
-          workspaceWriteReceipt(args, outcome, JSON.stringify(args) !== JSON.stringify(review.args))
-            .result,
+          outcome.lockedContent ? undefined : receipt.result,
         );
-      else done('uncertain', checkDestination);
+      } else done('uncertain', receipt.progress ?? checkDestination);
     } catch (reason) {
       if (reason instanceof WorkspaceToolRefusal) {
         previous.delete(intent);
@@ -939,8 +972,15 @@ function AssistRequest({
   if (canGuide && requiresReview && !arrival) {
     return (
       <div className="flex flex-wrap gap-2">
+        {opensDailyNote && (
+          <Text>Opening Daily notes creates today’s note if it does not exist.</Text>
+        )}
         {voiceApproval?.(
-          clicking ? 'Activate a control' : 'Workspace navigation',
+          opensDailyNote
+            ? 'Open or create today’s note'
+            : clicking
+              ? 'Activate a control'
+              : 'Workspace navigation',
           () => {
             void guideToDestination(true);
           },

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { createServer, type Server } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -51,13 +52,21 @@ const fetchImpl: FetchImpl = (input, init) => {
       }),
     );
   }
-  if (url.pathname.endsWith('/api/v1/items/11111111-1111-4111-8111-111111111111')) {
+  const itemPath = '/api/v1/items/11111111-1111-4111-8111-111111111111';
+  if (url.pathname === itemPath + '/lock')
+    return Promise.resolve(
+      Response.json({ locked: false, unlockedUntil: null, lockItemId: null, selfLocked: false }),
+    );
+  const write = url.pathname === itemPath + '/properties' && init?.method === 'PATCH';
+  if (url.pathname === itemPath || write) {
     return Promise.resolve(
       Response.json({
         id: '11111111-1111-4111-8111-111111111111',
         workspaceId: '22222222-2222-4222-8222-222222222222',
         parentId: null,
         type: 'note',
+        settings: { withholdFromPets: false },
+        withheldFromPets: false,
         title:
           headers.get('authorization') === 'Bearer jwt-for-other'
             ? 'Other principal note'
@@ -65,7 +74,7 @@ const fetchImpl: FetchImpl = (input, init) => {
         seq: 1,
         hasChildren: false,
         lifecycleState: 'active',
-        properties: {},
+        properties: write ? { reminder: '2099-05-01T08:15:00+01:00[Europe/London]' } : {},
         createdAt: '2026-01-01T00:00:00Z',
         updatedAt: '2026-01-01T00:00:00Z',
       }),
@@ -233,6 +242,102 @@ describe('nixctl mcp over HTTP', () => {
       });
     }
     expect(toolCalls().filter((call) => call.path.startsWith('/api/'))).toEqual([]);
+  });
+
+  it.each([undefined, 'https://public.example'])(
+    'only builds shared item URLs from a trusted origin (%s)',
+    async (publicOrigin) => {
+      const url = await listen(publicOrigin);
+      const workspaceId = '22222222-2222-4222-8222-222222222222';
+      const itemId = '11111111-1111-4111-8111-111111111111';
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer nixpat_remote_owner',
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          'x-forwarded-host': 'other.example',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'nix_read_item', arguments: { workspaceId, itemId } },
+        }),
+      });
+      const { result } = z
+        .object({
+          result: z.object({
+            isError: z.boolean().optional(),
+            content: z.tuple([z.object({ text: z.string() })]),
+          }),
+        })
+        .parse(await response.json());
+      expect(result.isError).not.toBe(true);
+      const href = '/w/' + workspaceId + '?item=' + itemId;
+      const parsed = z
+        .object({ href: z.string(), url: z.string().optional() })
+        .parse(JSON.parse(result.content[0].text));
+      expect(parsed.href).toEqual(href);
+      expect(parsed.url).toEqual(publicOrigin ? publicOrigin + href : undefined);
+      expect(result.content[0].text).not.toMatch(/core\.test|other\.example/);
+    },
+    25000,
+  );
+
+  it('carries one review across HTTP requests only for the credential that previewed it', async () => {
+    const url = await listen();
+    const call = async (token: string, review?: string) => {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + token,
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: {
+            name: 'nix_set_properties',
+            arguments: {
+              workspaceId: '22222222-2222-4222-8222-222222222222',
+              itemId: '11111111-1111-4111-8111-111111111111',
+              properties: { reminder: '2099-05-01T08:15[Europe/London]' },
+              ...(review ? { confirm: true, previewId: review } : {}),
+            },
+          },
+        }),
+      });
+      const { result } = z
+        .object({
+          result: z.object({
+            isError: z.boolean().optional(),
+            content: z.tuple([z.object({ text: z.string() })]),
+          }),
+        })
+        .parse(await response.json());
+      return result;
+    };
+    const owner = 'nixpat_remote_owner';
+    const initial = await call(owner);
+    expect(initial.isError, initial.content[0].text).not.toBe(true);
+    const { previewId, changes } = z
+      .object({
+        status: z.literal('needs_confirmation'),
+        previewId: z.uuid(),
+        changes: z.object({ properties: z.object({ reminder: z.string() }) }),
+      })
+      .parse(JSON.parse(initial.content[0].text));
+    expect(changes.properties.reminder).toBe('2099-05-01T08:15:00+01:00[Europe/London]');
+    const writes = () => toolCalls().filter((entry) => entry.path.endsWith('/properties'));
+    expect((await call('nixpat_remote_other', previewId)).isError).toBe(true);
+    expect(writes()).toHaveLength(0);
+    const applied = await call(owner, previewId);
+    expect(applied.isError, applied.content[0].text).not.toBe(true);
+    expect((await call(owner, previewId)).isError).toBe(true);
+    expect(writes()).toHaveLength(1);
   });
 
   it('checks Core again for a repeated read after the personal access token is revoked', async () => {

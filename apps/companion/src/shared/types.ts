@@ -48,6 +48,7 @@ export interface Request {
   instructions: string;
   itemId: string;
   itemTitle: string;
+  currentViewId: string;
   sharedText: string;
   model: string;
   mode: string;
@@ -112,6 +113,7 @@ export function emptyRequest(): Request {
     instructions: '',
     itemId: '',
     itemTitle: '',
+    currentViewId: '',
     sharedText: '',
     model: '',
     mode: '',

@@ -74,6 +74,7 @@ import {
   adoptPlanToolsSchema,
   cancelPlanToolsSchema,
   inspectPlanToolsSchema,
+  inactivePlanResponse,
   planToolBindingSchema,
   resolvePlanToolSchema,
   supersedePlanToolsSchema,
@@ -112,7 +113,7 @@ import { toolNamesChat } from '../tools/catalog.ts';
 
 /** Older provider threads restart on their next send to receive the current catalog and rules.
  * The replacement thread receives the visible history and inherits its protected-read hold. */
-export const TOOL_VERSION = 47;
+export const TOOL_VERSION = 48;
 export const MAX_CONCURRENT_WATCHERS = 4;
 export const MIN_WATCH_DWELL_MS = 120;
 export const MAX_CONVERSATIONS_PER_ACCOUNT = 128;
@@ -125,6 +126,11 @@ const MAX_FILE_BYTES = 4 << 20;
 export class ReplaceTargetError extends Error {
   constructor() {
     super('replace target is not a user message');
+  }
+}
+export class HistoryFullError extends Error {
+  constructor() {
+    super('conversation history is full');
   }
 }
 export class TurnBusyError extends Error {
@@ -304,6 +310,15 @@ function readJsonFile(path: string): unknown {
   return JSON.parse(raw.toString('utf8')) as unknown;
 }
 
+/** A restarted provider has no live RPC to answer. Read the private, scoped
+ * cache without starting a provider or updating history. Only an interrupted
+ * or replaced request can return a negative acknowledgement. */
+export function inactivePlanReply(home: string, r: Request): unknown {
+  if (r.operation !== 'plan_tools_cancel' && r.operation !== 'plan_tools_resolve')
+    throw new Error('The planned turn is not active.');
+  return inactivePlanResponse(r, readJsonFile(join(home, conversationKey(r) + '.json')));
+}
+
 /** turnPrompt is the JSON object one user turn sends the model. */
 export function turnPrompt(
   r: Request,
@@ -325,6 +340,7 @@ export function turnPrompt(
     prompt.sourceWorkspaceIds = r.sourceWorkspaceIds;
     prompt.readOnly = true;
   }
+  if (r.currentViewId) prompt.currentViewId = r.currentViewId;
   if (r.appOrigin !== '') prompt.appOrigin = r.appOrigin;
   if (r.budgetLine !== '') prompt.budget = r.budgetLine;
   if (r.items.length > 1) prompt.sharedItems = r.items;
@@ -1926,14 +1942,15 @@ export class Account {
     const key = conversationKey(r);
     this.load(key);
     const c = this.conversations.get(key);
-    if (
-      c?.requestId !== r.requestId ||
-      c.actor.tenantId !== r.tenantId ||
-      c.actor.principalId !== r.principalId ||
-      c.actor.workspaceId !== r.workspaceId ||
-      c.actor.petId !== r.petId ||
-      c.actor.consentMode !== 'plan'
-    )
+    if (c === undefined || !r.requestId) throw new Error('The planned turn is not active.');
+    const sameActor =
+      c.actor.tenantId === r.tenantId &&
+      c.actor.principalId === r.principalId &&
+      c.actor.workspaceId === r.workspaceId &&
+      c.actor.petId === r.petId;
+    if (!c.actor.requestId || (c.requestId !== r.requestId && sameActor))
+      return inactivePlanReply(this.home, r);
+    if (c.requestId !== r.requestId || !sameActor || c.actor.consentMode !== 'plan')
       throw new Error('The planned turn is not active.');
     const payload: unknown = JSON.parse(r.planPayload);
     if (r.operation === 'plan_tools_inspect') {
@@ -2302,11 +2319,7 @@ export class Account {
     if (c === undefined || c.messages.length === 0) return;
     const dir = this.historyDir(key);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    if (readdirSync(dir).length >= MAX_HISTORY_ENTRIES) {
-      throw new Error(
-        'conversation history is full; export and remove an archived conversation first',
-      );
-    }
+    if (readdirSync(dir).length >= MAX_HISTORY_ENTRIES) throw new HistoryFullError();
     writeArchive(dir, c);
   }
 

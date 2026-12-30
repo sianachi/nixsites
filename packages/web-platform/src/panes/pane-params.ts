@@ -168,6 +168,7 @@ export function focusPane(index: number): void {
 // both build on panes without panes reaching back up to them.
 
 export const VIEW_PARAM = 'view';
+export const EVENT_PARAM = 'event';
 export const MODE_PARAM = 'mode';
 export const SORT_PARAM = 'sort';
 export const DIRECTION_PARAM = 'dir';
@@ -192,6 +193,7 @@ export const SEARCH_PARAM = 'search';
  */
 export function clearViewState(params: URLSearchParams, pane = 0): void {
   params.delete(paneParam(VIEW_PARAM, pane));
+  params.delete(paneParam(EVENT_PARAM, pane));
   params.delete(paneParam(MODE_PARAM, pane));
   params.delete(paneParam(SORT_PARAM, pane));
   params.delete(paneParam(DIRECTION_PARAM, pane));

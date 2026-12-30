@@ -20,14 +20,9 @@ export interface ConversationJobEntry {
   readonly content: ReactNode;
 }
 
-export interface ConversationJobDraft {
+export interface ConversationJobMessage {
   readonly text: string;
   readonly onStarted: () => void;
-  /** Fills an empty box; `replaces` lists texts that may be overwritten too. */
-  readonly restore?: ((text: string, replaces?: readonly string[]) => void) | undefined;
-}
-
-export interface ConversationJobMessage extends ConversationJobDraft {
   readonly afterMessageId: string | undefined;
   readonly focusComposer: () => void;
 }
@@ -40,7 +35,7 @@ export interface ConversationJobs {
   readonly canSubmit: (text: string) => boolean;
   /** `force` starts a job whatever the wording; the person chose it. */
   readonly submit: (message: ConversationJobMessage, force?: boolean) => boolean;
-  readonly panel: (draft: ConversationJobDraft) => ReactNode;
+  readonly panel: () => ReactNode;
   readonly timeline: readonly ConversationJobEntry[];
   /** A new conversation begins: finished work so far leaves the timeline. */
   readonly startFresh?: (() => void) | undefined;

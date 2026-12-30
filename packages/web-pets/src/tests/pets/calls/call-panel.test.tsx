@@ -8,11 +8,16 @@ import { useSessionStore } from '@nix/web-foundation/lib/session-store';
 import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-provider';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { CallSettings } from '../../../pets/calls/call-settings';
 import { afterEach, expect, it, vi } from 'vitest';
-import { MediaHost, useMediaLauncher, type CallLaunch } from '../../../pets/calls/media-host';
+import {
+  DialogCallControls,
+  MediaHost,
+  useMediaLauncher,
+  type CallLaunch,
+} from '../../../pets/calls/media-host';
 import { startVoice, type Voice } from '../../../pets/calls/voice';
 
 vi.mock('../../../pets/calls/voice', () => ({ startVoice: vi.fn() }));
@@ -183,6 +188,67 @@ it.each([
   },
 );
 
+it('keeps a single call and usable controls inside a workspace dialog and back', async () => {
+  function Workspace() {
+    const [settings, setSettings] = useState(false);
+    return (
+      <>
+        <Launcher />
+        <button
+          type="button"
+          onClick={() => {
+            setSettings(true);
+          }}
+        >
+          Settings
+        </button>
+        {settings && (
+          <dialog open aria-label="Settings">
+            <DialogCallControls />
+            <button
+              type="button"
+              onClick={() => {
+                setSettings(false);
+              }}
+            >
+              Close settings
+            </button>
+          </dialog>
+        )}
+      </>
+    );
+  }
+  stubViewport(1300, { touch: false, portrait: false });
+  const { user, adapter } = setup(<Workspace />, {
+    state: 'ready',
+    instanceAvailable: false,
+    keyHint: '4242',
+  });
+  await user.click(button('Call Sage'));
+  await waitFor(() => {
+    expect(button('Start call')).toBeEnabled();
+  });
+  await user.click(button('Start call'));
+  const attempt = vi.mocked(startVoice).mock.calls[0]?.[0];
+  if (!attempt) throw new Error('Missing voice attempt');
+  act(() => {
+    attempt.onActive(600, true);
+  });
+  await user.click(button('Minimize call'));
+  const end = button('End call');
+  await user.click(button('Settings'));
+  const dialog = screen.getByRole('dialog', { name: 'Settings' });
+  expect(within(dialog).getByRole('button', { name: 'End call' })).toBe(end);
+  await user.click(within(dialog).getByRole('button', { name: 'Mute' }));
+  expect(adapter.mute).toHaveBeenCalledWith(true);
+  await user.click(button('Close settings'));
+  expect(button('End call')).toBe(end);
+  expect(adapter.end).not.toHaveBeenCalled();
+  expect(startVoice).toHaveBeenCalledOnce();
+  await user.click(end);
+  expect(adapter.end).toHaveBeenCalledOnce();
+});
+
 it('keeps the microphone controls available while reviewing a spoken request from the compact call', async () => {
   stubViewport(320, { touch: true, portrait: true });
   const { user, commands, adapter } = setup(<Launcher />, {
@@ -213,7 +279,7 @@ it('keeps the microphone controls available while reviewing a spoken request fro
   });
   await user.click(button('Minimize call'));
   await user.click(button('Continue in chat'));
-  expect(button('End')).toBeEnabled();
+  expect(button('End call')).toBeEnabled();
   await user.click(button('Mute'));
   expect(adapter.mute).toHaveBeenCalledWith(true);
   await user.keyboard('{Escape}');
@@ -335,7 +401,7 @@ it.each([false, true])(
     await waitFor(() => {
       expect(button('Expand call')).toHaveFocus();
     });
-    expect(button('End')).toBeEnabled();
+    expect(button('End call')).toBeEnabled();
     expect(adapter.signal.aborted).toBe(false);
     expect(adapter.mute).not.toHaveBeenCalled();
     await user.click(button('Expand call'));
@@ -371,7 +437,15 @@ it('requires an explicit payer, returns focus to Audio and keeps mute and end av
   act(() => {
     options.onActive(600, true);
   });
-  for (const name of ['Mute', 'Audio', 'Camera', 'Share screen', 'Captions', 'Interrupt', 'End'])
+  for (const name of [
+    'Mute',
+    'Audio',
+    'Camera',
+    'Share screen',
+    'Captions',
+    'Interrupt',
+    'End call',
+  ])
     expect(button(name)).toBeEnabled();
   await user.click(button('Audio'));
   await user.keyboard('{Escape}');
@@ -381,7 +455,7 @@ it('requires an explicit payer, returns focus to Audio and keeps mute and end av
   await user.click(button('Call options'));
   expect(screen.getByRole('heading', { name: 'Sage' })).toBeVisible();
   expect(button('Mute')).toBeEnabled();
-  expect(button('End')).toBeEnabled();
+  expect(button('End call')).toBeEnabled();
   expect(screen.queryByRole('button', { name: 'Audio' })).toBeNull();
   const verbal = screen.getByRole('checkbox', { name: 'Allow verbal approvals' });
   expect(verbal).not.toBeChecked();
@@ -417,7 +491,7 @@ it('requires an explicit payer, returns focus to Audio and keeps mute and end av
   expect(button('Unmute')).toHaveAttribute('aria-pressed', 'true');
   await user.click(button('Interrupt'));
   expect(adapter.interrupt).toHaveBeenCalledOnce();
-  await user.click(button('End'));
+  await user.click(button('End call'));
   expect(adapter.signal.aborted).toBe(true);
   expect(await screen.findByText('Call ended')).toBeVisible();
   await expect(flushPendingWork()).rejects.toThrow('unsaved');
@@ -478,7 +552,7 @@ it('uses the current read and call choices for each request, including while min
   expect(await screen.findByRole('button', { name: 'Read and share' })).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Sage' })).toBeVisible();
   expect(button('Mute')).toBeEnabled();
-  expect(button('End')).toBeEnabled();
+  expect(button('End call')).toBeEnabled();
   expect(manual).not.toHaveBeenCalled();
   await user.click(button('Decline request'));
   expect(manual).toHaveBeenCalledExactlyOnceWith('declined');
@@ -492,7 +566,7 @@ it('uses the current read and call choices for each request, including while min
   });
   expect(prompt).not.toHaveBeenCalled();
   expect(screen.queryByRole('button', { name: 'Read and share' })).toBeNull();
-  await user.click(button('End'));
+  await user.click(button('End call'));
 });
 
 it('keeps call controls and the permission switch available throughout automatic reads', async () => {
@@ -547,7 +621,7 @@ it('keeps call controls and the permission switch available throughout automatic
   expect(respond).toHaveBeenCalledExactlyOnceWith('declined');
   expect(screen.queryByRole('button', { name: 'Read and share' })).toBeNull();
   await user.click(button('Done'));
-  await user.click(button('End'));
+  await user.click(button('End call'));
 });
 
 it('stays compact for an automatic write and expands only for a required review', async () => {
@@ -596,7 +670,7 @@ it('stays compact for an automatic write and expands only for a required review'
   await user.click(await screen.findByRole('button', { name: 'Decline request' }));
   expect(linked.claim).not.toHaveBeenCalled();
   expect(linked.respond).toHaveBeenCalledExactlyOnceWith('declined');
-  await user.click(button('End'));
+  await user.click(button('End call'));
 });
 
 it('retains automatic reads when the browser picker is cancelled before any visual input', async () => {
@@ -628,7 +702,7 @@ it('retains automatic reads when the browser picker is cancelled before any visu
     expect(respond).toHaveBeenCalledExactlyOnceWith('confirmed', expect.any(String));
   });
   expect(screen.queryByRole('button', { name: 'Read and share' })).toBeNull();
-  await user.click(button('End'));
+  await user.click(button('End call'));
 });
 
 it('can stop a visual source while an approval covers the main controls', async () => {
@@ -663,7 +737,7 @@ it('can stop a visual source while an approval covers the main controls', async 
   await user.click(stop);
   expect(adapter.stopVisual).toHaveBeenCalledOnce();
   expect(respond).not.toHaveBeenCalled();
-  await user.click(button('End'));
+  await user.click(button('End call'));
   expect(screen.getByText('Call ended')).toBeVisible();
   expect(respond).not.toHaveBeenCalled();
 });

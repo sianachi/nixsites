@@ -20,6 +20,7 @@ async function run(
   token: string,
   reply: (res: Parameters<Parameters<typeof startServer>[0]>[1]) => void,
   call: Record<string, string> = { operation: 'read_note', itemId: ITEM },
+  write = false,
 ) {
   server = await startServer((_seen, res) => {
     reply(res);
@@ -29,7 +30,7 @@ async function run(
       NIX_COMPANION_DATA_DIR: '/data',
       NIX_COMPANION_INTERNAL_SECRET: 's',
       NIX_COMPANION_API_URL: server.url,
-      NIX_COMPANION_SERVER_TOOLS: 'reads',
+      NIX_COMPANION_SERVER_TOOLS: write ? 'all' : 'reads',
       NIX_COMPANION_COLLAB_URL: server.url,
     }),
   });
@@ -53,6 +54,7 @@ async function run(
       webKnownUrls: ['https://example.com/a'],
     },
     AbortSignal.timeout(5000),
+    write,
   );
   return { out, seen: server.seen };
 }
@@ -106,6 +108,50 @@ describe('helpers', () => {
     expect(ownerClock('Not/AZone').timeZone()).toBe('UTC');
     expect(ownerClock('UTC').today()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
+});
+
+describe('approved chat writes on the server', () => {
+  it.each([0, 2])(
+    'reports a property write separately from the rest of the item (saved value %d)',
+    async (points) => {
+      const { out, seen } = await run(
+        jwt(600_000),
+        (res) =>
+          jsonResponse(res, 200, {
+            id: ITEM,
+            workspaceId: WS,
+            title: 'Private calendar',
+            type: 'note',
+            parentId: null,
+            hasChildren: false,
+            seq: 1,
+            lifecycleState: 'active',
+            properties: { points, owner: 'Unrelated owner' },
+            createdAt: '2026-11-10T00:00:00Z',
+            updatedAt: '2026-11-10T00:00:00Z',
+            isDeleted: false,
+          }),
+        {
+          operation: 'set_properties',
+          itemId: ITEM,
+          propertiesJson: JSON.stringify({ points: 0 }),
+        },
+        true,
+      );
+      expect(seen.filter((req) => req.url.endsWith('/properties'))).toHaveLength(1);
+      if (out.kind !== 'result') throw new Error('Approved tools must settle once.');
+      expect(out.success).toBe(true);
+      expect(out.text).not.toContain('Private calendar');
+      expect(out.text).not.toContain('Unrelated owner');
+      expect(out.text).toContain('nix_read_item');
+      expect(JSON.parse(out.text)).toMatchObject({
+        operation: 'set_properties',
+        itemId: ITEM,
+        outcome: points === 0 ? 'confirmed' : 'uncertain',
+      });
+      if (points !== 0) expect(out.text).toContain('Do not repeat');
+    },
+  );
 });
 
 describe('server-run reads', () => {

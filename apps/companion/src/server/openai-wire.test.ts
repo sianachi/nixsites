@@ -187,7 +187,12 @@ describe('OpenAI Responses', () => {
     expect(approvals).toHaveBeenCalledExactlyOnceWith(
       pending,
       'item/tool/call',
-      { arguments: { itemId: 'visible' }, callId: 'call_approved', threadId: id, tool: TOOL.name },
+      {
+        arguments: { itemId: 'visible' },
+        callId: expect.stringMatching(/^[0-9a-f-]{36}$/) as string,
+        threadId: id,
+        tool: TOOL.name,
+      },
       expect.any(Number),
     );
     expect(fetcher).toHaveBeenCalledTimes(2);

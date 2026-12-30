@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
 import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -135,6 +137,71 @@ describe('the calendar view', () => {
       'aria-expanded',
       'true',
     );
+  });
+
+  it('opens the current date of a linked event and still lets the reader browse', async () => {
+    const id = '77777777-7777-4777-8777-777777777777';
+    renderCalendar(
+      { children: [itemOf(id, 'Review', { due: '2026-06-20' })] },
+      { url: '/?view=' + VIEW.id + '&event=' + id },
+    );
+    expect(screen.getByRole('heading', { name: 'June 2026' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Review' })).toBeVisible();
+    await user().click(screen.getByRole('button', { name: 'Previous month' }));
+    expect(screen.getByRole('heading', { name: 'May 2026' })).toBeVisible();
+  });
+
+  it('returns to a linked event after browsing and following the same link again', async () => {
+    const id = '77777777-7777-4777-8777-777777777777';
+    const url = '/?view=' + VIEW.id + '&event=' + id;
+    const data = containerOf({ children: [itemOf(id, 'Review', { due: '2026-06-20' })] });
+    renderAt(
+      <>
+        <Link to={url}>Open event</Link>
+        <CalendarView container={data} view={VIEW} onOpen={vi.fn()} />
+      </>,
+      url,
+    );
+    const person = user();
+    await person.click(screen.getByRole('button', { name: 'Previous month' }));
+    expect(screen.getByRole('heading', { name: 'May 2026' })).toBeVisible();
+    await person.click(screen.getByRole('link', { name: 'Open event' }));
+    expect(screen.getByRole('heading', { name: 'June 2026' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Review' })).toBeVisible();
+  });
+
+  it('follows a linked row to its new month when the saved event moves', async () => {
+    const id = '77777777-7777-4777-8777-777777777777';
+    function MovingEvent() {
+      const [due, setDue] = useState('2026-06-20');
+      const data = containerOf({ children: [itemOf(id, 'Review', { due })] });
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              setDue('2026-09-10');
+            }}
+          >
+            Reschedule event
+          </button>
+          <CalendarView container={data} view={VIEW} onOpen={vi.fn()} />
+        </>
+      );
+    }
+    renderAt(<MovingEvent />, '/?view=' + VIEW.id + '&event=' + id);
+    expect(screen.getByRole('heading', { name: 'June 2026' })).toBeVisible();
+    await user().click(screen.getByRole('button', { name: 'Reschedule event' }));
+    expect(screen.getByRole('heading', { name: 'September 2026' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Review' })).toBeVisible();
+  });
+
+  it('stays on today for missing or out-of-view event links', () => {
+    renderCalendar(
+      { children: [KICKOFF] },
+      { url: '/?view=' + VIEW.id + '&event=77777777-7777-4777-8777-777777777777' },
+    );
+    expect(screen.getByRole('heading', { name: 'March 2026' })).toBeVisible();
   });
 
   it('moves to the next month and back again', async () => {

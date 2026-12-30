@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ChatFollowUp } from '@nix/api-client';
 import { item, STUB_WORKSPACE_ID, stubCoreApi } from '@nix/web-foundation/testing/api-stub';
-import { stubAutomations } from '@nix/web-foundation/testing/api-stub/automations';
 import { json } from '@nix/web-foundation/testing/json-response';
 import { requestUrl } from '@nix/web-foundation/testing/request-url';
 import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
@@ -83,7 +82,6 @@ function setup({
         ]
       : [],
   });
-  stubAutomations();
   const core = globalThis.fetch;
   const changes: unknown[] = [];
   const creates: unknown[] = [];

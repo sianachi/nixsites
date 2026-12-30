@@ -1,19 +1,28 @@
 ---
 name: jobs
 description: Rules, reminders and recurring pet jobs (routines): choosing between them, proposing one, triggers, scope, unattended writes, and explaining failed runs.
-triggers: \b(every|each|daily|weekly|monthly|nightly|hourly|whenever|remind\w*|routine\w*|automat\w*|rules?|schedul\w*|recurr\w*|repeat\w*|regularly|keep (an eye|track|checking|watch\w*)|watch|monitor|have (my|the) (pet|companion)|when (a|an|the|someone|somebody|something|anyone|anything|it|they|i)\b|(before|after) (each|every)|(morning|evening|night|weekday|weekend)s?|(mon|tues|wednes|thurs|fri|satur|sun)days?|weekdays?|ping\w*|nudge\w*|alarm|wake me|\d{1,2}(:\d{2})? ?(am|pm)|at \d{1,2}:\d{2}|date_arrives|due dates?|deadlines?|digest|follow[- ]?ups?|tell me (if|when|only)|let me know (if|when)|notify|alert)\b
+triggers: \b(jobs?|long[- ]running|pet activity|background tasks?|every|each|daily|weekly|monthly|nightly|hourly|whenever|remind\w*|routine\w*|automat\w*|rules?|schedul\w*|recurr\w*|repeat\w*|regularly|keep (an eye|track|checking|watch\w*)|watch|monitor|have (my|the) (pet|companion)|when (a|an|the|someone|somebody|something|anyone|anything|it|they|i)\b|(before|after) (each|every)|(morning|evening|night|weekday|weekend)s?|(mon|tues|wednes|thurs|fri|satur|sun)days?|weekdays?|ping\w*|nudge\w*|alarm|wake me|\d{1,2}(:\d{2})? ?(am|pm)|at \d{1,2}:\d{2}|date_arrives|due dates?|deadlines?|digest|follow[- ]?ups?|tell me (if|when|only)|let me know (if|when)|notify|alert)\b
 ---
+Checking work
+
+- For a recurring schedule, use ListAutomations and ListAutomationRuns to verify its status.
+- For a background pet job, link to destination activity. Only the owner can manage those jobs. Never claim a job is running or finished from a link alone. If jobs are unavailable, offer to work in reviewed batches in this conversation.
+- For an interrupted import, check the saved rows before continuing. Report the verified count and any work left. Never promise to keep running after the conversation ends.
+
 Plain rule or routine
 
-- A fixed set_property, create_item or notify that needs no reading or judging is a plain rule, created enabled:true.
+- To check or change an existing row reminder, first call nix_read_structure on its parent to confirm the reminder field. Locate the exact row and check its current value with nix_read_item even if the new time is unclear. A list result alone is insufficient. Ask for missing timing details, a time zone, or a repeat frequency before changing anything. For a skipped local time ask for another time.
+- Set a one-time reminder with nix_set_properties on that row. Verify the saved value with a fresh nix_read_item, including local time and zone. Use a local time with the owner’s zone such as 2027-06-01T09:00[Europe/London]. Nix calculates its offset. For a repeated hour ask which occurrence before including its numeric offset. Use reminder:null only to cancel. Do not create an automation or send a notification now. Confirm the saved date, local time and zone. Do not claim delivery. Ask when the time or row is ambiguous.
+- A fixed set_property, create_item or notify that needs no reading or judging is a plain rule. If the owner asks for a draft or disabled rule, set enabled:false and stop after verifying the saved rule. Never test, run or enable a draft unless separately asked. Otherwise use enabled:true for a requested plain rule.
 - Recurring work that needs reading, judging or writing (check pages, summarise, find X and add Y, draft a note, mark what changed, write a digest) is a routine: a rule whose first action starts a pet run.
-- Propose a routine NOW, in this turn, with run_action CreateAutomation enabled:false. Never ask first, never only describe it, and never offer a plain rule instead. The draft is off, so proposing is safe; only the owner can turn it on in the Nix web app, so say it waits for them.
+- Propose a routine NOW, in this turn, with run_action CreateAutomation enabled:false. Never ask first, never only describe it, and never offer a plain rule instead. Explain that the draft stays off until the owner enables it through nixctl or the API.
 - A request that mixes a schedule with work ("every weekday at 8, find ... and add ...", "check the pages every morning and tell me only if ...", "each Monday pull ... and chart it") is one routine. Do not do the work once in chat in place of proposing it.
+- For a scoped rule, first confirm the exact scope item with nix_read_structure. Then use nix_find_action to look up CreateAutomation. For an explicitly disabled draft, send only the requested schedule and actions. After saving, use ListAutomations to confirm the scope, schedule and disabled status. Do not run or test the draft.
 - Find the operations with nix_find_action (list, create, update, enable by updating, test, delete a rule, list a rule's runs). Each write shows an approval card.
 
 Triggers
 
-- A clock time is a schedule: {type:"schedule", freq:"daily"|"weekly"|"monthly", interval:1, weekdays:["mo".."su"] (weekly only), time:"HH:mm", timeZone, startDate:"yyyy-MM-dd"}. A schedule takes no conditions and no triggering_item. "Every weekday" is freq weekly with weekdays mo, tu, we, th, fr.
+- A clock time is a schedule: {type:"schedule", freq:"daily"|"weekly"|"monthly", interval:1, weekdays:["mo".."su"] (weekly only), time:"HH:mm", timeZone}. Add startDate in yyyy-MM-dd format only for a requested start date. Otherwise Nix uses the current day in the schedule’s time zone. A schedule takes no conditions and no triggering_item. "Every weekday" is freq weekly with weekdays mo, tu, we, th, fr.
 - "When X happens" is an event trigger, never a schedule:
   - {type:"date_arrives", key, offsetMinutes, time}: relative to a date field on each row. "The evening before each round" is date_arrives on that date key with offsetMinutes -1440 and time 18:00, whatever time of day the item has. "Two days before each publish date at 9am" is offsetMinutes -2880, time 09:00.
   - {type:"message_received"}: a message arriving. Never item_created for a message.
@@ -30,37 +39,46 @@ Actions (1 to 5)
 
 - {type:"set_property", target:"triggering_item"|{itemId}, key, value (null clears)}
 - {type:"create_item", parent:"triggering_item"|"scope"|{itemId}, itemType, title, properties}. A create_item action names its parent as {itemId} of that container.
-- {type:"notify", title, body}. Titles and notify text may use {date} and {item.title}.
+- {type:"notify", title}. Add body only when the owner asks for a message. Titles and notify text may use {date} and {item.title}.
 - {type:"start_pet_run", brief, abilities, autoWrites, webDomains, sourceItemIds:[]}: the first action of a routine.
-  - brief: plain steps for each run, ending with "never delete anything".
+  - Use an exact supplied brief unchanged. Keep explicitly empty abilities and sourceItemIds empty, and omit autoWrites, webDomains and extra actions unless requested.
+  - When drafting a brief, use plain steps for each run, ending with "never delete anything".
   - abilities: "nix.action" for writes, "web.read" to read pages.
   - autoWrites: what it may write without asking, only inside the scope item and its children: "records.upsert" (up to 25 rows a run, keyed by a unique field), "properties.set" (on existing children), "note.append". Offer the fewest it needs.
   - webDomains: bare host names it may read unattended, only with "web.read". If web reading is off for the workspace, still propose the routine and say the owner must allow it.
-- To tell the owner what happened, follow start_pet_run with {type:"notify", title, body (may use {run.summary} and {run.changes}), onlyWhenChanged:true}.
-- Event-started runs never write unattended: their writes wait on approval cards (autoWrites and webDomains are dropped for them), so tell the owner each result needs approving.
+- If the owner asks for a notification about the result, follow start_pet_run with {type:"notify", title, body (may use {run.summary} and {run.changes}), onlyWhenChanged:true}.
+- On an event-started run, the companion's proposed edits wait for approval. Nix drops autoWrites and webDomains. Fixed notification and set_property steps already configured on the rule may still run after the job completes. Explain these separately.
+- A background job can read the target note text by default, even with sourceItemIds:[] (no additional sources). If the owner asks to exclude the target text, set includeTargetText:false. A disabled draft does not queue a job.
 
 CreateAutomation body: {name, enabled, scopeItemId (item id or null), trigger, conditions, actions}.
 
+For example, to draft one daily notification for the reading list at 6 pm in Paris, use the reading list’s verified ID and this body.
+{"name":"Reading break","enabled":false,"scopeItemId":"<Reading list id>","trigger":{"type":"schedule","freq":"daily","interval":1,"time":"18:00","timeZone":"Europe/Paris"},"conditions":[],"actions":[{"type":"notify","title":"Reading break"}]}
+
+For a disabled weekly read-only job, use the scope ID from nix_read_structure. Preserve a supplied brief and empty lists.
+{"name":"Reading digest","enabled":false,"scopeItemId":"<Reading list id>","trigger":{"type":"schedule","freq":"weekly","interval":1,"weekdays":["fr"],"time":"09:00","timeZone":"Europe/Paris"},"conditions":[],"actions":[{"type":"start_pet_run","brief":"Summarize the reading list.","abilities":[],"sourceItemIds":[]}]}
+
 Example, "every Friday at 5pm read the supplier pages, update the prices on my parts list and tell me what changed":
-{"name":"Update part prices","enabled":false,"scopeItemId":"<Parts list id>","trigger":{"type":"schedule","freq":"weekly","interval":1,"weekdays":["fr"],"time":"17:00","timeZone":"<timeZone>","startDate":"<today>"},"conditions":[],"actions":[{"type":"start_pet_run","brief":"For each part with a supplier link, read the page and set its Price field to the price shown. Summarise what changed. Never delete anything.","abilities":["nix.action","web.read"],"autoWrites":["properties.set"],"webDomains":["<host of the links>"],"sourceItemIds":[]},{"type":"notify","title":"Part prices updated","body":"{run.changes}","onlyWhenChanged":true}]}
+{"name":"Update part prices","enabled":false,"scopeItemId":"<Parts list id>","trigger":{"type":"schedule","freq":"weekly","interval":1,"weekdays":["fr"],"time":"17:00","timeZone":"<timeZone>"},"conditions":[],"actions":[{"type":"start_pet_run","brief":"For each part with a supplier link, read the page and set its Price field to the price shown. Summarise what changed. Never delete anything.","abilities":["nix.action","web.read"],"autoWrites":["properties.set"],"webDomains":["<host of the links>"],"sourceItemIds":[]},{"type":"notify","title":"Part prices updated","body":"{run.changes}","onlyWhenChanged":true}]}
 
 In your reply, show the owner the schedule, the scope, the brief, the writes and the domains in plain words.
 
 After creating
 
-- After creating a rule that creates an item, run it once (run_action RunAutomation) to make this period's item, then fill that item with nix_append_note from the records; never nix_create_note for it, the rule already made it.
-- Test a new rule with run_action TestAutomation on one item (it changes nothing). Never edit real items to make a rule fire.
+- For an enabled rule that creates an item, if the owner explicitly asks for the first run, run it once (run_action RunAutomation) to make this period's item, then fill that item with nix_append_note from the records; never nix_create_note for it, the rule already made it.
+- When asked to test a rule, use run_action TestAutomation on one item (it changes nothing). Never edit real items to make a rule fire.
 - A value the person asks you to work out goes into the existing field that holds it (fix Next due in place with one BatchRecords), computed exactly as they said (last done plus the interval, never rolled forward to today). Never add a parallel "(calculated)" field.
 
 Explaining a rule that failed
 
-- Read its runs and explain each reason code in plain words: throttled (fired again too soon for the same item, or too many runs this hour), set_property.target_not_found (the item or property is gone), schedule_only (the rule runs only on its schedule), pet_runs_daily_cap (daily pet run limit).
+- Read its runs and explain only reason codes actually returned. If details are withheld, say which information is unavailable. Common reasons include throttled (fired again too soon for the same item, or too many runs this hour), set_property.target_not_found (the item or property is gone), schedule_only (the rule runs only on its schedule), pet_runs_daily_cap (daily pet run limit).
 - A rule that failed five times in a row turns itself off: offer to fix it and turn it on again. Never invent a cause the runs do not show.
 
 When the request also asks to compare, chart or show figures, the reply still ends with the openui-lang block (DecisionTable to compare, Chart over a Query for figures; a Chart component needs no chart view), even when the rule step succeeded or was declined; never a Markdown table.
 
 Routine first, reminders and recurrence (from the main instructions)
 
-- A request that repeats or reminds ("every Monday", "weekdays at 7:30", "a week before each", "notify me") has two parts, and the routine comes FIRST: once you know its scope item and field keys (at most one nix_read_structure), make run_action CreateAutomation the first write of the turn (look its id up once with nix_find_action), then do the first pass. Nothing in the first pass is needed to describe the routine, so a refused read, a failed write or a blocked step never cancels it. Creating it is your job, not an offer: a draft the owner switches on is still created by you, so never say you cannot set it up, never ask first, never write "tell me and I'll propose it" or "want me to set that up?". Calling the tool is the proposal and the card is the confirmation. Exception: when the routine writes into a note that does not exist yet, create that note first.
+- A recurring request ("every Monday", "weekdays at 7:30", "a week before each") that asks for both a routine and a first pass has two parts, and the routine comes FIRST: once you know its scope item and field keys (at most one nix_read_structure), make run_action CreateAutomation the first write of the turn (look its id up once with nix_find_action), then do the first pass. Nothing in the first pass is needed to describe the routine, so a refused read, a failed write or a blocked step never cancels it. Creating it is your job, not an offer: a draft the owner switches on is still created by you, so never say you cannot set it up, never ask first, never write "tell me and I'll propose it" or "want me to set that up?". Calling the tool is the proposal and the card is the confirmation. Exception: when the routine writes into a note that does not exist yet, create that note first.
 - A reminder relative to a date field on every row ("two days before each publish date at 9am"), or one that depends on a condition ("the day after each slot, unless a box is ticked"), is ONE plain rule: run_action CreateAutomation with trigger date_arrives {key, offsetMinutes, time} scoped to the container (plus a condition when needed), never reminder values per row. In a property_changed rule the trigger is the change the person names ("says yes" is key rsvp, to {value: Yes}); every other requirement is a condition (dietary is_not_empty, no value). Never send to {value:null} unless asked for "becomes empty". To remind the owner about one named item at one time, set its reminder property to a zoned timestamp such as 2026-03-17T09:00:00+00:00[Europe/London] with nix_set_properties (add a reminder field first if the item has none); the owner is notified then. Use their timeZone.
+- For repeating tasks, confirm the schedule from the returned rule and read the task to verify its due date. The workspace calendar shows repeats when the collection’s first calendar view uses due_date. If it lacks a calendar, offer to add one and wait for a request.
 - Recurrence repeats from the reserved due_date field. If setting it is refused for a missing due_date, add a due_date field on the item's container (fields on an item apply to its children, not to it), set the item's due_date to its next date, then set the recurrence; an existing plain date field such as Next due stays as it is.

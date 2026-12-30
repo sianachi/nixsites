@@ -82,26 +82,6 @@ function run(id: string, brief: string, status: string, updatedAt: string, extra
   };
 }
 
-function rule(overrides: Record<string, unknown>) {
-  return {
-    id: RULE,
-    workspaceId: WS,
-    name: 'Rule',
-    enabled: true,
-    scopeItemId: null,
-    trigger: { type: 'item_created' },
-    conditions: [],
-    actions: [{ type: 'notify', title: 'Hello' }],
-    revision: 1,
-    consecutiveFailures: 0,
-    disabledReason: null,
-    lastRunAt: null,
-    createdAt: '2026-12-01T00:00:00Z',
-    updatedAt: '2026-12-01T00:00:00Z',
-    ...overrides,
-  };
-}
-
 const directConversation = {
   id: DIRECT,
   otherId: JANE,
@@ -114,9 +94,6 @@ const directConversation = {
 
 const state = {
   direct: [] as (typeof directConversation)[],
-  rules: [] as ReturnType<typeof rule>[],
-  runs: { items: [] as unknown[], nextCursor: null as string | null },
-  moreRuns: { items: [] as unknown[], nextCursor: null as string | null },
 };
 
 function Where() {
@@ -153,10 +130,7 @@ beforeEach(() => {
   mock.pets.enabled = true;
   mock.pets.activePetId = PET;
   mock.pets.profiles = [{ id: PET, name: 'Pip' }];
-  state.rules = [];
-  state.runs = { items: [], nextCursor: null };
-  state.moreRuns = { items: [], nextCursor: null };
-  mock.query.mockImplementation((endpoint: { operation: string; query?: { cursor?: string } }) => {
+  mock.query.mockImplementation((endpoint: { operation: string }) => {
     switch (endpoint.operation) {
       case 'conversations.chats':
         return Promise.resolve({
@@ -244,10 +218,6 @@ beforeEach(() => {
           ],
           before: null,
         });
-      case 'automations.list':
-        return Promise.resolve({ items: state.rules });
-      case 'automations.runs':
-        return Promise.resolve(endpoint.query?.cursor ? state.moreRuns : state.runs);
       case 'items.get':
         return Promise.resolve({ id: SCOPE, title: 'Weekly review' });
       default:
@@ -300,7 +270,6 @@ function executed(operation: string) {
 
 describe('the Conversations tab', () => {
   it('merges every kind, newest first, with what needs you on top', async () => {
-    state.rules = [rule({ name: 'Morning prep' })];
     open();
 
     const needs = within(await screen.findByRole('region', { name: 'Needs you' }));
@@ -326,12 +295,16 @@ describe('the Conversations tab', () => {
     ]);
   });
 
-  it('says a job came from a routine, by name', async () => {
-    state.rules = [rule({ name: 'Morning prep' })];
-    open();
-    await userEvent.setup().click(await screen.findByRole('button', { name: /Threads and jobs/ }));
-    const job = (await screen.findByText(/Morning check/)).closest('li');
-    expect(job).toHaveTextContent('Started by routine Morning prep');
+  it('opens a bookmarked tab as Chats without loading rules or losing chat filters', async () => {
+    open('?tab=automations&q=launch');
+    expect(await screen.findByRole('searchbox', { name: 'Search chats' })).toHaveValue('launch');
+    expect(await screen.findByText('Launch crew')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Automations' })).toBeNull();
+    expect(screen.queryByRole('searchbox', { name: 'Search automations' })).toBeNull();
+    expect(mock.query).not.toHaveBeenCalledWith(
+      expect.objectContaining({ operation: 'automations.list' }),
+      expect.anything(),
+    );
   });
 
   it('opens a direct conversation and renders its link and private file', async () => {
@@ -907,343 +880,5 @@ describe('the Conversations tab with AI not configured', () => {
     await user.click(screen.getByRole('button', { name: 'New chat' }));
     expect(screen.getByRole('menuitem', { name: 'Chat note' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'AI conversation' })).toBeInTheDocument();
-  });
-});
-
-describe('the Automations tab explanation', () => {
-  it('points at the pet dialog only while AI is configured', async () => {
-    state.rules = [rule({ name: 'Morning prep' })];
-    open('?tab=automations');
-    expect(await screen.findByText(/Create or change a pet routine/)).toBeInTheDocument();
-  });
-
-  it('leaves the pet out of it while AI is not configured', async () => {
-    mock.pets.activePetId = '';
-    mock.pets.profiles = [];
-    state.rules = [rule({ name: 'Morning prep' })];
-    open('?tab=automations');
-    expect(await screen.findByRole('heading', { name: 'Morning prep' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Find a task' })).toBeNull();
-    expect(screen.queryByText(/pet routine/)).not.toBeInTheDocument();
-  });
-});
-
-describe('the Automations tab', () => {
-  it('keeps the chat list, search and current draft while managing automations', async () => {
-    const user = userEvent.setup();
-    state.direct = [directConversation];
-    open(`?direct=${DIRECT}&q=Maya`);
-    await user.type(await screen.findByRole('textbox', { name: 'Message' }), 'Meet at noon');
-    await user.click(screen.getByRole('button', { name: 'Automations' }));
-    await screen.findByRole('heading', { name: 'No automations yet' });
-    expect(screen.getByRole('button', { name: 'Automations', pressed: true })).toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: 'Search chats' })).toHaveValue('Maya');
-    expect(screen.getByRole('button', { name: 'Find a task' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Back to chats' }));
-    expect(await screen.findByRole('textbox', { name: 'Message' })).toHaveValue('Meet at noon');
-    expect(screen.getByLabelText('address')).toHaveTextContent(`/chats?direct=${DIRECT}&q=Maya`);
-  });
-
-  it('filters automation names, triggers and actions independently of chat search', async () => {
-    const user = userEvent.setup();
-    state.rules = [
-      rule({ name: 'Daily review', trigger: { type: 'schedule', freq: 'daily', time: '09:00' } }),
-      rule({
-        id: 'off',
-        name: 'Uploads',
-        enabled: false,
-        trigger: { type: 'file_uploaded' },
-        actions: [{ type: 'notify', title: 'New document' }],
-      }),
-    ];
-    open('?tab=automations&q=launch');
-    const search = await screen.findByRole('searchbox', { name: 'Search automations' });
-    expect(screen.getByText('1 of 2 active')).toBeInTheDocument();
-    await user.type(search, 'document');
-    expect(screen.queryByRole('heading', { name: 'Daily review' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Uploads' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Active' }));
-    expect(screen.getByText('No matching automations')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(search).toHaveValue('');
-    await user.type(search, '09:00');
-    expect(screen.getByRole('heading', { name: 'Daily review' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Uploads' })).toBeNull();
-    expect(screen.getByRole('searchbox', { name: 'Search chats' })).toHaveValue('launch');
-  });
-
-  it('does not offer a manual run for an event-triggered pet or a rule that needs an item', async () => {
-    state.rules = [
-      rule({
-        name: 'Ask when uploaded',
-        trigger: { type: 'file_uploaded' },
-        actions: [{ type: 'start_pet_run', brief: 'Read it' }],
-      }),
-      rule({ id: 'item', name: 'For each item', conditions: [{ key: 'type', value: 'note' }] }),
-    ];
-    open('?tab=automations');
-    await screen.findByRole('heading', { name: 'Ask when uploaded' });
-    expect(screen.queryByRole('button', { name: /Run .* now/ })).toBeNull();
-    expect(screen.getAllByRole('button', { name: /Show runs/ })).toHaveLength(2);
-  });
-
-  it('refreshes run history after a manual run without keeping stale older pages', async () => {
-    const user = userEvent.setup();
-    state.rules = [rule({ name: 'Morning prep' })];
-    const run = {
-      id: 'entry',
-      createdAt: '2026-12-04T08:30:00Z',
-      status: 'succeeded',
-      origin: 'manual',
-      reason: null,
-    };
-    state.runs = { items: [{ ...run, id: 'first', origin: 'schedule' }], nextCursor: 'older' };
-    state.moreRuns = { items: [{ ...run, id: 'earlier', origin: 'date' }], nextCursor: null };
-    open('?tab=automations');
-    await user.click(await screen.findByRole('button', { name: /Show runs/ }));
-    await user.click(await screen.findByRole('button', { name: 'Show more' }));
-    await screen.findByText(/A date arrived/);
-    state.runs = { items: [run], nextCursor: 'first' };
-    mock.execute.mockResolvedValue(run);
-    await user.click(screen.getByRole('button', { name: 'Run Morning prep now' }));
-    await screen.findByText(/You ran it/);
-    expect(screen.queryByText(/A date arrived/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Show more' })).toBeInTheDocument();
-    expect(executed('automations.run')).toHaveLength(1);
-    state.runs = { items: [{ ...run, id: 'latest', origin: 'date' }], nextCursor: null };
-    await user.click(screen.getByRole('button', { name: 'Refresh automations' }));
-    expect(await screen.findByText(/A date arrived/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
-  });
-
-  it('words every trigger and action in plain language', async () => {
-    state.rules = [
-      rule({
-        id: RULE,
-        name: 'A',
-        trigger: {
-          type: 'schedule',
-          freq: 'weekly',
-          interval: 1,
-          weekdays: ['mo', 'tu', 'we', 'th', 'fr'],
-          time: '07:30',
-        },
-        actions: [{ type: 'start_pet_run', brief: 'x' }],
-        scopeItemId: SCOPE,
-      }),
-      rule({
-        id: 'a1',
-        name: 'B',
-        trigger: { type: 'date_arrives', key: 'due_date', offsetMinutes: 0 },
-      }),
-      rule({
-        id: 'a2',
-        name: 'C',
-        trigger: { type: 'property_changed', key: 'status', to: { value: 'done' } },
-        actions: [
-          { type: 'set_property', target: 'triggering_item', key: 'archived', value: true },
-        ],
-      }),
-      rule({
-        id: 'a3',
-        name: 'D',
-        trigger: { type: 'item_created' },
-        scopeItemId: SCOPE,
-        actions: [
-          {
-            type: 'create_item',
-            parent: 'triggering_item',
-            itemType: 'note',
-            title: 'Follow up',
-          },
-        ],
-      }),
-      rule({ id: 'a4', name: 'E', trigger: { type: 'comment_added' } }),
-      rule({ id: 'a5', name: 'F', trigger: { type: 'file_uploaded' } }),
-      rule({ id: 'a6', name: 'G', trigger: { type: 'message_received' } }),
-      rule({
-        id: 'a7',
-        name: 'H',
-        trigger: { type: 'schedule', freq: 'daily', interval: 1, time: '09:00' },
-      }),
-    ];
-    open('?tab=automations');
-    const list = within(await screen.findByRole('list', { name: 'Automations' }));
-    await list.findAllByRole('link', { name: 'Weekly review' });
-    const text = (await screen.findAllByRole('heading', { level: 3 })).map(
-      (h) => h.closest('li')?.textContent ?? '',
-    );
-    expect(list.getByRole('button', { name: 'Run A now' })).toBeEnabled();
-    expect(list.queryByRole('button', { name: 'Run C now' })).toBeNull();
-    expect(list.queryByRole('button', { name: 'Run D now' })).toBeNull();
-    expect(text[0]).toContain('Every weekday at 07:30');
-    expect(text[0]).toContain('Starts Pip on Weekly review');
-    expect(list.getAllByRole('link', { name: 'Weekly review' })[0]).toHaveAttribute(
-      'href',
-      `/w/${WS}?item=${SCOPE}`,
-    );
-    expect(text[1]).toContain('When the due date arrives');
-    expect(text[2]).toContain('When status changes to done');
-    expect(text[2]).toContain('Sets archived to true');
-    expect(text[3]).toContain('When an item is created under Weekly review');
-    expect(text[3]).toContain('Creates an item called Follow up');
-    expect(text[4]).toContain('When a comment is added in this workspace');
-    expect(text[5]).toContain('When a file is uploaded in this workspace');
-    expect(text[6]).toContain('When you receive a message in this workspace');
-    expect(text[7]).toContain('Every day at 09:00');
-    expect(text[7]).toContain('Sends a notification: Hello');
-  });
-
-  it('shows a paused and a failing rule plainly', async () => {
-    state.rules = [
-      rule({ disabledReason: 'repeated_failures', enabled: false, consecutiveFailures: 3 }),
-      rule({ id: 'failing', name: 'Report', consecutiveFailures: 2 }),
-    ];
-    open('?tab=automations');
-    expect(
-      await screen.findByText('Paused by Nix after 3 consecutive failures.'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Failed 2 times in a row.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Run Rule now' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Run Report now' })).toBeEnabled();
-  });
-
-  it('shows recent runs with the reason in words and pages them', async () => {
-    const user = userEvent.setup();
-    state.rules = [rule({ name: 'Nightly' })];
-    state.runs = {
-      items: [
-        {
-          id: 'r1',
-          ruleId: RULE,
-          itemId: null,
-          origin: 'schedule',
-          depth: 0,
-          status: 'throttled',
-          reason: 'pet_runs_daily_cap',
-          createdAt: '2026-12-03T07:00:00Z',
-        },
-        {
-          id: 'r2',
-          ruleId: RULE,
-          itemId: null,
-          origin: 'manual',
-          depth: 0,
-          status: 'failed',
-          reason: 'set_property.target_locked',
-          createdAt: '2026-12-02T07:00:00Z',
-        },
-      ],
-      nextCursor: 'next',
-    };
-    state.moreRuns = {
-      items: [
-        {
-          id: 'r3',
-          ruleId: RULE,
-          itemId: null,
-          origin: 'mystery',
-          depth: 0,
-          status: 'skipped',
-          reason: 'brand_new_code',
-          createdAt: '2026-12-01T07:00:00Z',
-        },
-      ],
-      nextCursor: null,
-    };
-    open('?tab=automations');
-    await user.click(await screen.findByRole('button', { name: /Show runs/ }));
-    const runs = within(await screen.findByRole('list', { name: 'Recent runs' }));
-    expect(runs.getByText(/Held back/)).toBeInTheDocument();
-    expect(runs.getByText(/The pet reached its daily limit/)).toBeInTheDocument();
-    expect(runs.getByText(/You ran it/)).toBeInTheDocument();
-    expect(runs.getByText(/The item to change is locked/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Show more' }));
-    expect(await screen.findByText('brand_new_code')).toBeInTheDocument();
-    expect(screen.getByText(/mystery/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
-  });
-
-  it('turns a rule off and offers undo, and asks before deleting', async () => {
-    const user = userEvent.setup();
-    state.rules = [rule({ name: 'Nightly' })];
-    mock.execute.mockResolvedValue(rule({ name: 'Nightly', enabled: false, revision: 2 }));
-    open('?tab=automations');
-    await user.click(await screen.findByRole('button', { name: 'Turn off Nightly' }));
-    expect(mock.execute).toHaveBeenCalledWith(
-      expect.objectContaining({
-        operation: 'automations.update',
-        body: { expectedRevision: 1, rule: expect.any(Object) as object },
-      }),
-    );
-    expect(await screen.findByRole('button', { name: 'Turn on Nightly' })).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Delete Nightly' }));
-    expect(mock.execute).not.toHaveBeenCalledWith(
-      expect.objectContaining({ operation: 'automations.remove' }),
-    );
-    // The question takes the keyboard to the safe answer, and keeping returns it to Delete.
-    expect(screen.getByRole('button', { name: 'Keep it' })).toHaveFocus();
-    await user.keyboard('{Enter}');
-    expect(screen.getByRole('button', { name: 'Delete Nightly' })).toHaveFocus();
-    expect(screen.queryByRole('button', { name: 'Keep it' })).toBeNull();
-
-    await user.click(screen.getByRole('button', { name: 'Delete Nightly' }));
-    await user.keyboard('{Tab}{Escape}');
-    expect(screen.getByRole('button', { name: 'Delete Nightly' })).toHaveFocus();
-    expect(executed('automations.remove')).toHaveLength(0);
-
-    await user.click(screen.getByRole('button', { name: 'Delete Nightly' }));
-    await user.click(screen.getByRole('button', { name: 'Delete Nightly' }));
-    expect(mock.execute).toHaveBeenCalledWith(
-      expect.objectContaining({ operation: 'automations.remove' }),
-    );
-  });
-
-  it('turns read-only when Core refuses a change', async () => {
-    const user = userEvent.setup();
-    state.rules = [rule({ name: 'Nightly' })];
-    const { NixApiError, NixErrorKind } = await import('@nix/api-client');
-    mock.execute.mockRejectedValue(
-      new NixApiError({
-        kind: NixErrorKind.Problem,
-        code: 'forbidden',
-        status: 403,
-        message: 'no',
-      }),
-    );
-    open('?tab=automations');
-    await user.click(await screen.findByRole('button', { name: 'Turn off Nightly' }));
-    expect(
-      await screen.findByText(/You can see these automations but not change them/),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Turn off Nightly' })).toBeNull();
-    expect(screen.getByRole('button', { name: /Show runs/ })).toBeInTheDocument();
-  });
-
-  it('says plainly when the person may not see automations', async () => {
-    const { NixApiError, NixErrorKind } = await import('@nix/api-client');
-    mock.query.mockImplementation((endpoint: { operation: string }) =>
-      endpoint.operation === 'automations.list'
-        ? Promise.reject(
-            new NixApiError({
-              kind: NixErrorKind.Problem,
-              code: 'automation.not_found',
-              status: 404,
-              message: 'no',
-            }),
-          )
-        : Promise.resolve({
-            items: [],
-            nextCursor: null,
-            enabled: false,
-            abilities: [],
-            runs: [],
-            unread: 0,
-            revision: 0,
-          }),
-    );
-    open('?tab=automations');
-    expect(await screen.findByText('Automations are not available to you')).toBeInTheDocument();
   });
 });

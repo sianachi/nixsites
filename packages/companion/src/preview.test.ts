@@ -584,12 +584,121 @@ describe('describeToolCall - run_action', () => {
 });
 
 describe('CreateAutomation by a pet', () => {
+  it.each(['CreateAutomation', 'UpdateAutomation'])(
+    'shows the saved state and schedule before approving %s',
+    (query) => {
+      const workspace = '11111111-1111-4111-8111-111111111111';
+      const scopeItemId = '22222222-2222-4222-8222-222222222222';
+      const rule = {
+        name: 'Weekly review',
+        scopeItemId,
+        enabled: false,
+        trigger: {
+          type: 'schedule',
+          freq: 'weekly',
+          weekdays: ['mo', 'fr'],
+          interval: 1,
+          time: '09:15',
+          timeZone: 'Europe/Paris',
+        },
+        actions: [{ type: 'start_pet_run', brief: 'Check the queue' }],
+      };
+      const specJson = JSON.stringify(
+        query === 'CreateAutomation'
+          ? { body: rule }
+          : { path: { ruleId: scopeItemId }, body: { rule, expectedRevision: 2 } },
+      );
+      const run = parseActionRun(query, specJson, workspace);
+      const model = describeToolCall(
+        args({ operation: 'run_action', query, specJson }),
+        context({ actionRun: run }),
+      );
+      expect(model.headline).toContain('“Weekly review”');
+      expect(model.headline).toContain('disabled');
+      expect(model.notes).toContain('Every Monday and Friday at 09:15 Europe/Paris.');
+      expect(model.notes.join(' ')).toContain('is disabled and will not run');
+      expect(model.notes.join(' ')).toContain('Check the queue');
+      const withStart = JSON.stringify({
+        body: { ...rule, trigger: { ...rule.trigger, startDate: '2045-01-01' } },
+      });
+      const withStartModel = describeToolCall(
+        args({ operation: 'run_action', query: 'CreateAutomation', specJson: withStart }),
+        context({ actionRun: parseActionRun('CreateAutomation', withStart, workspace) }),
+      );
+      expect(withStartModel.notes).not.toContain('Every Monday and Friday at 09:15 Europe/Paris.');
+      expect(withStartModel.notes.join(' ')).toContain('2045-01-01');
+      expect(model.notes.join(' ')).toContain(scopeItemId);
+      expect(model.notes.join(' ')).toContain(query === 'CreateAutomation' ? 'POST' : 'PUT');
+    },
+  );
+
+  it('makes enabled notifications explicit and escapes misleading names', () => {
+    const specJson = JSON.stringify({
+      body: {
+        name: 'Audit\u202E report',
+        enabled: true,
+        trigger: { type: 'schedule', freq: 'daily', time: '08:30', interval: 1, timeZone: 'UTC' },
+        actions: [{ type: 'notify', title: 'Morning' }],
+      },
+    });
+    const run = parseActionRun(
+      'CreateAutomation',
+      specJson,
+      '11111111-1111-4111-8111-111111111111',
+    );
+    const model = describeToolCall(
+      args({ operation: 'run_action', query: 'CreateAutomation', specJson }),
+      context({ actionRun: run }),
+    );
+    expect(model.headline).toContain('enabled');
+    expect(model.headline).not.toContain('\u202E');
+    expect(model.notes).toContain('Every day at 08:30 UTC.');
+    expect(model.notes.join(' ')).not.toContain('turn it on');
+  });
+
+  it('refuses to enable a pet routine through either the flat or nested action', () => {
+    const workspace = '11111111-1111-4111-8111-111111111111';
+    const action = {
+      type: 'start_pet_run',
+      brief: 'Review the board',
+      autoWrites: ['records.upsert'],
+      webDomains: ['example.test'],
+    };
+    const rule = {
+      name: 'Review',
+      enabled: true,
+      trigger: { type: 'message_received' },
+      actions: [action],
+    };
+    const update = (value: object) =>
+      parseActionRun(
+        'UpdateAutomation',
+        JSON.stringify({
+          path: { ruleId: '22222222-2222-4222-8222-222222222222' },
+          body: { expectedRevision: 4, rule: value },
+        }),
+        workspace,
+      );
+    expect(() =>
+      parseActionRun('CreateAutomation', JSON.stringify({ body: rule }), workspace),
+    ).toThrow(/disabled draft/);
+    expect(() => update(rule)).toThrow(/disabled draft/);
+    const paused = update({ ...rule, enabled: false });
+    expect(paused.call.body).toEqual({
+      expectedRevision: 4,
+      rule: { ...rule, enabled: false, actions: [{ type: action.type, brief: action.brief }] },
+    });
+    expect(
+      update({ ...rule, actions: [{ type: 'notify', title: 'Ready' }] }).call.body,
+    ).toMatchObject({ rule: { enabled: true } });
+  });
   it('drops unattended writes and web domains from an event-started pet run only', () => {
     const run = (trigger: object) =>
       parseActionRun(
         'CreateAutomation',
         JSON.stringify({
           body: {
+            enabled: false,
             trigger,
             actions: [
               {

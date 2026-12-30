@@ -60,6 +60,65 @@ describe('authoritative direct-chat plan adoption', () => {
     ).rejects.toThrow();
   });
 
+  it.each([false, true])(
+    'reports an inactive source after reset without resolving against a replacement turn (%s)',
+    async (replace) => {
+      const app = await planned();
+      await app.rpc('plan_tools_adopt', { bindings: [binding] });
+      await app.account.handle(app.signal, { ...app.start, operation: 'interrupt' });
+      app.notify('turn/completed', {
+        threadId: 'provider-thread',
+        turn: { status: 'interrupted' },
+      });
+      await app.account.handle(app.signal, { ...app.start, operation: 'reset' });
+      if (replace) {
+        await app.account.handle(app.signal, { ...app.start, requestId: randomUUID() });
+        app.transport.toolCall(2, 'call-one', 'nix_rename_item', {
+          itemId: IDS.item,
+          title: 'Replacement',
+        });
+      }
+      const before = app.account.snapshot(keyOf(app.start));
+      const replies = app.transport.replies.length;
+      const receipt = { binding, success: false, result: 'Cancelled', lockedContent: false };
+      await expect(app.rpc('plan_tools_resolve', receipt)).resolves.toEqual({
+        resolved: false,
+        sourceInactive: true,
+      });
+      await expect(
+        app.rpc('plan_tools_cancel', { toolIds: ['call-one'], runId: binding.runId }),
+      ).resolves.toEqual({ cancelled: false, sourceInactive: true });
+      await expect(app.rpc('plan_tools_resolve', { ...receipt, success: true })).rejects.toThrow(
+        'not active',
+      );
+      await expect(app.rpc('plan_tools_adopt', { bindings: [binding] })).rejects.toThrow(
+        'not active',
+      );
+      expect(app.account.snapshot(keyOf(app.start))).toEqual(before);
+      expect(app.transport.replies).toHaveLength(replies);
+    },
+  );
+
+  it('refuses an inactive report for a different principal or a mismatched live binding', async () => {
+    const app = await planned();
+    await app.rpc('plan_tools_adopt', { bindings: [binding] });
+    const payload = { binding, success: false, result: 'Cancelled', lockedContent: false };
+    await expect(
+      app.account.handlePlanTools({
+        ...app.start,
+        principalId: randomUUID(),
+        requestId: randomUUID(),
+        operation: 'plan_tools_resolve',
+        planPayload: JSON.stringify(payload),
+      }),
+    ).rejects.toThrow('not active');
+    await expect(
+      app.rpc('plan_tools_resolve', { ...payload, binding: { ...binding, planVersion: 2 } }),
+    ).rejects.toThrow('does not match');
+    expect(app.transport.replies).toHaveLength(0);
+    expect(app.account.snapshot(keyOf(app.start)).tools[0]?.status).toBe('adopted');
+  });
+
   it('resolves an exact Core receipt once and refuses changed terminal results', async () => {
     const app = await planned();
     await app.rpc('plan_tools_adopt', { bindings: [binding] });

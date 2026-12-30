@@ -80,6 +80,22 @@ public sealed class FindFreeSlotsTests
     }
 
     [Fact]
+    public async Task Source_ids_are_opt_in_unique_and_complete_or_omitted()
+    {
+        var row = Entry("2026-10-01T09:00:00+00:00[UTC]");
+        var query = new FindFreeSlots(Workspace, "2026-10-01", "2026-10-01", 30, "09:00", "17:00");
+        var now = Instant.FromUtc(2026, 10, 1, 7, 0);
+        var handler = Handler([row, row], "UTC", now);
+        Assert.Null((await handler.HandleAsync(query, Cancellation)).Value.SourceItemIds);
+        var requested = query with { IncludeSourceIds = true };
+        var read = await handler.HandleAsync(requested, Cancellation);
+        Assert.Equal([row.ItemId.Value, row.ContainerId.Value], read.Value.SourceItemIds);
+        Assert.Empty((await Handler([], "UTC", now).HandleAsync(requested, Cancellation)).Value.SourceItemIds!);
+        var many = Handler([.. Enumerable.Range(0, 13).Select(_ => Entry(row.Value))], "UTC", now);
+        Assert.Null((await many.HandleAsync(requested, Cancellation)).Value.SourceItemIds);
+    }
+
+    [Fact]
     public async Task A_daily_break_is_left_free()
     {
         var handler = Handler([], "UTC", Instant.FromUtc(2026, 10, 1, 7, 0));

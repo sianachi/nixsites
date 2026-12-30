@@ -90,6 +90,8 @@ describe('instructions', () => {
     expect(text).toContain('Each user turn has a limit of 20 distinct tool calls');
     expect(text).toContain('Honor a smaller allowance in the request.');
     expect(text).toContain('call nix_search_note on it');
+    expect(text).toContain('confirm the fact with nix_read_note on that note');
+    expect(text).toContain('verify currentViewId with nix_read_structure');
     expect(text.endsWith(openUiCatalog())).toBe(true);
     expect(text).toContain(`Nix capabilities: ${chatCatalog()}`);
   });

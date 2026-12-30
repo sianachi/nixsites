@@ -3,6 +3,7 @@ import { READ_ONLY_OPERATIONS } from '@nix/companion/tool-args';
 
 const receipt = z.object({
   complete: z.boolean().optional(),
+  outcome: z.unknown().optional(),
   contentConfirmed: z.boolean().optional(),
   truncated: z.boolean().optional(),
 });
@@ -21,8 +22,11 @@ export function workspacePlanOutcome(
   const parsed = receipt.safeParse(value);
   if (!parsed.success) return 'unknown';
   if (Array.from(READ_ONLY_OPERATIONS).some((read) => read === operation)) return 'completed';
-  if (parsed.data.truncated === true) return 'unknown';
-  if (operation === 'build_blueprint' && parsed.data.complete !== true)
+  if (parsed.data.truncated === true || parsed.data.outcome === 'uncertain') return 'unknown';
+  if (
+    (operation === 'create_entries' || operation === 'build_blueprint') &&
+    parsed.data.complete !== true
+  )
     return parsed.data.complete === false ? 'partial' : 'unknown';
   if (operation === 'create_note' && parsed.data.contentConfirmed === false) return 'unknown';
   return 'completed';

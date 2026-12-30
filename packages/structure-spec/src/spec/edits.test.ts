@@ -58,6 +58,17 @@ describe('Phase B edit schemas', () => {
       recurrenceSpecSchema.safeParse({ frequency: 'weekly', interval: 2, weekdays: [1, 1] })
         .success,
     ).toBe(false);
+    expect(
+      recurrenceSpecSchema.safeParse({ frequency: 'monthly', interval: 1, weekdays: [7] }).success,
+    ).toBe(false);
+    expect(
+      recurrenceSpecSchema.safeParse({ frequency: 'weekly', interval: 1, until: '2099-02-29' })
+        .success,
+    ).toBe(false);
+    expect(
+      recurrenceSpecSchema.safeParse({ frequency: 'weekly', interval: 1, until: '2096-02-29' })
+        .success,
+    ).toBe(true);
     expect(recurrenceSpecSchema.safeParse({ frequency: 'daily', interval: 367 }).success).toBe(
       false,
     );

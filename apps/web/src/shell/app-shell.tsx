@@ -349,10 +349,7 @@ function WorkspaceShell({
     location.pathname === `/w/${workspaceId}/chats` ||
     location.pathname === `/w/${workspaceId}/chats/`;
   const panelOpen = chatPanel?.open === true && workspace.pendingInvitationId === null;
-  const panelWithPet =
-    panelOpen &&
-    chatPanel.params.get('pet') === '1' &&
-    chatPanel.params.get('tab') !== 'automations';
+  const panelWithPet = panelOpen && chatPanel.params.get('pet') === '1';
   const nativeSidebar = useSidebar(narrow);
   const iconStrip = useIconStripPreference((state) => state.enabled);
   const statusBarOn = useStatusBarPreference((state) => state.enabled);
@@ -379,8 +376,7 @@ function WorkspaceShell({
     chatPage &&
     chatSearch.get('pet') === '1' &&
     !chatSearch.has('direct') &&
-    !chatSearch.has('group') &&
-    chatSearch.get('tab') !== 'automations';
+    !chatSearch.has('group');
   const chatOwnsScreen = narrow && (chatPage || /^\/w\/[^/]+\/pet\/?$/.test(location.pathname));
   const visibleHeight = useVisualViewportHeight((chatOwnsScreen || inStudio) && keyboardVisible);
   // The installed app's Search shortcut lands here with a request to open search over whatever
@@ -406,17 +402,14 @@ function WorkspaceShell({
   const layout = useLayoutKind();
   const phone = layout === 'phone';
   const drawerOpen = narrow && sidebar.visible && !zen;
-  // Phone conversations and Automations have their own header and Back button. The workspace controls
+  // Phone conversations have their own header and Back button. The workspace controls
   // return on the list, leaving both the keyboard and the composer room to open.
   const phoneConversation =
     phone &&
     chatPage &&
     !drawerOpen &&
     workspace.pendingInvitationId === null &&
-    (chatSearch.get('tab') === 'automations' ||
-      chatSearch.has('direct') ||
-      chatSearch.has('group') ||
-      petInChats);
+    (chatSearch.has('direct') || chatSearch.has('group') || petInChats);
   const [phoneNavHidden, setPhoneNavHidden] = useState(false);
   const routeDialogOpen = routeDialog !== null;
   const [tabsOpen, setTabsOpen] = useState(false);

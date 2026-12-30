@@ -75,6 +75,29 @@ describe('describeSteps', () => {
     );
   });
 
+  it('names both views and identifies the calendar field before a multi-view approval', () => {
+    const steps = compileAddView(
+      {
+        fields: [{ label: 'Due', type: 'date', key: 'due' }],
+        views: [
+          { kind: 'sheet', name: 'Logistics', columns: ['title', 'due'] },
+          { kind: 'calendar', name: 'Open day schedule', date: 'due' },
+        ],
+      },
+      { itemId: 'project', existing: { declared: [], effective: [], views: [] } },
+    );
+    const model = describeSteps(
+      steps,
+      context({ destination: { title: 'Open day', path: ['Open day'] } }),
+    );
+    expect(model.headline).toContain('add 2 views to Open day');
+    expect(model.headline).toContain('“Logistics” and “Open day schedule”');
+    expect(model.tree[0]?.children).toMatchObject([
+      { label: 'Sheet view', detail: ['Logistics'] },
+      { label: 'Calendar view', detail: ['Open day schedule', 'Date field is Due'] },
+    ]);
+  });
+
   it('describes create_entries as one node per entry, with counts matching the steps', () => {
     const steps = compileEntries(
       {

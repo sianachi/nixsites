@@ -100,7 +100,9 @@ internal static class CalendarEndpoints
                 + "block: an entry without an end lasts an hour, and all-day entries do not block. "
                 + "Repeating series block only their stored occurrence, and entries starting more than a day before 'from' are missed. "
                 + "Slots start no earlier than the next half hour and are given as RFC 9557 "
-                + "timestamps, the form items store.")
+                + "timestamps, the form items store. With 'includeSourceIds=true', 'sourceItemIds' "
+                + "identifies contributors to a complete read of up to 25 distinct items and containers. "
+                + "If missing, the sources cannot be verified.")
             .Produces<FreeSlotResults>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound);

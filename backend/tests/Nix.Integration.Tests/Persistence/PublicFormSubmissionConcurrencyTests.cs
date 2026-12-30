@@ -59,7 +59,9 @@ public sealed class PublicFormSubmissionConcurrencyTests(NixPostgresFixture fixt
             await setup.CommitAsync(Cancellation);
         }
 
-        using var response = await SubmitAsync(link, new SubmissionLockInterceptor(pauseAfterLock: false), Cancellation);
+        await using var factory = Host(new SubmissionLockInterceptor(pauseAfterLock: false));
+        using var client = factory.CreateClient();
+        using var response = await SubmitAsync(client, link, Cancellation);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         await using var work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
         var saved = await work.DbContext.Items.SingleAsync(item => item.ParentId == link.ItemId, Cancellation);
@@ -71,18 +73,20 @@ public sealed class PublicFormSubmissionConcurrencyTests(NixPostgresFixture fixt
     public async Task A_submission_waits_for_an_in_flight_mode_change_and_does_not_save_a_temporary_form()
     {
         var link = await CreatePublishedFormAsync();
+        var observer = new SubmissionLockInterceptor(pauseAfterLock: false);
+        await using var factory = Host(observer);
+        using var client = factory.CreateClient();
+        await AssertPublishedAsync(client, link);
+
         await using var editor = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
         Assert.True((await editor.Resolve<NixDispatcher>().SendAsync<SetContainerViews, ImmutableArray<ViewDefinition>>(
             new(link.ItemId, [Form("temporary")], "form"), Cancellation)).IsSuccess);
 
-        var observer = new SubmissionLockInterceptor(pauseAfterLock: false);
-        using var submitCancellation = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
-        var submit = SubmitAsync(link, observer, submitCancellation.Token);
-        try
+        await WithSubmissionAsync(client, link, observer, async submit =>
         {
             try
             {
-                await observer.Arrived.Task.WaitAsync(TimeSpan.FromSeconds(20), Cancellation);
+                await WaitForLockAsync(observer.Arrived.Task, submit);
                 await WaitForBlockedBackendAsync(observer.BackendPid);
                 Assert.False(submit.IsCompleted);
             }
@@ -94,18 +98,7 @@ public sealed class PublicFormSubmissionConcurrencyTests(NixPostgresFixture fixt
 
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
             await AssertSavedResponsesAsync(link.ItemId, 0);
-        }
-        finally
-        {
-            await submitCancellation.CancelAsync();
-            try
-            {
-                using var response = await submit;
-            }
-            catch (OperationCanceledException)
-            {
-            }
-        }
+        });
     }
 
     [Fact]
@@ -113,11 +106,13 @@ public sealed class PublicFormSubmissionConcurrencyTests(NixPostgresFixture fixt
     {
         var link = await CreatePublishedFormAsync();
         var observer = new SubmissionLockInterceptor(pauseAfterLock: true);
-        using var submitCancellation = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
-        var submit = SubmitAsync(link, observer, submitCancellation.Token);
-        try
+        await using var factory = Host(observer);
+        using var client = factory.CreateClient();
+        await AssertPublishedAsync(client, link);
+
+        await WithSubmissionAsync(client, link, observer, async submit =>
         {
-            await observer.Locked.Task.WaitAsync(TimeSpan.FromSeconds(20), Cancellation);
+            await WaitForLockAsync(observer.Locked.Task, submit);
             await using var editor = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
             var connection = Assert.IsType<NpgsqlConnection>(editor.DbContext.Database.GetDbConnection());
             var change = editor.Resolve<NixDispatcher>().SendAsync<SetContainerViews, ImmutableArray<ViewDefinition>>(
@@ -142,19 +137,7 @@ public sealed class PublicFormSubmissionConcurrencyTests(NixPostgresFixture fixt
             await using var verify = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
             var item = await verify.Resolve<IItemTree>().FindAsync(link.ItemId, Cancellation);
             Assert.Equal("temporary", ViewDefinitionsJson.Read(Assert.IsType<Item>(item).Views).Views[0].Mode);
-        }
-        finally
-        {
-            observer.Release.TrySetResult();
-            await submitCancellation.CancelAsync();
-            try
-            {
-                using var response = await submit;
-            }
-            catch (OperationCanceledException)
-            {
-            }
-        }
+        });
     }
 
     [Fact]
@@ -171,8 +154,7 @@ public sealed class PublicFormSubmissionConcurrencyTests(NixPostgresFixture fixt
         using var client = factory.CreateClient();
         using var read = await client.GetAsync(FormPath(link), Cancellation);
         Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
-        using var content = new StringContent("""{"answers":{}}""", Encoding.UTF8, "application/json");
-        using var submit = await client.PostAsync(FormPath(link), content, Cancellation);
+        using var submit = await SubmitAsync(client, link, Cancellation);
         Assert.Equal(HttpStatusCode.NotFound, submit.StatusCode);
     }
 
@@ -255,10 +237,48 @@ public sealed class PublicFormSubmissionConcurrencyTests(NixPostgresFixture fixt
         return new Uri($"/public/v1/forms/{tokens.Create(link.TenantId, link.Id, link.SubmissionPrincipalId, link.Nonce)}", UriKind.Relative);
     }
 
-    private async Task<HttpResponseMessage> SubmitAsync(PublicFormLink link, SubmissionLockInterceptor observer, CancellationToken cancellation)
+    private static async Task AssertPublishedAsync(HttpClient client, PublicFormLink link)
     {
-        await using var factory = Host(observer);
-        using var client = factory.CreateClient();
+        // Start the host and exercise the public route before either transaction holds a lock.
+        using var read = await client.GetAsync(FormPath(link), Cancellation);
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+    }
+
+    // The client must outlive the in-flight request, even if a lock assertion fails.
+    private static async Task WithSubmissionAsync(
+        HttpClient client, PublicFormLink link, SubmissionLockInterceptor observer, Func<Task<HttpResponseMessage>, Task> check)
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        var submit = SubmitAsync(client, link, cancellation.Token);
+        try
+        {
+            await check(submit);
+        }
+        finally
+        {
+            observer.Release.TrySetResult();
+            await cancellation.CancelAsync();
+            try
+            {
+                using var response = await submit;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+    }
+
+    private static async Task WaitForLockAsync(Task signal, Task<HttpResponseMessage> submit)
+    {
+        if (await Task.WhenAny(signal, submit).WaitAsync(TimeSpan.FromSeconds(20), Cancellation) == submit)
+        {
+            var response = await submit;
+            Assert.Fail($"Submission returned HTTP {(int)response.StatusCode} before reaching the expected lock.");
+        }
+    }
+
+    private static async Task<HttpResponseMessage> SubmitAsync(HttpClient client, PublicFormLink link, CancellationToken cancellation)
+    {
         using var content = new StringContent("""{"answers":{}}""", Encoding.UTF8, "application/json");
         return await client.PostAsync(FormPath(link), content, cancellation);
     }

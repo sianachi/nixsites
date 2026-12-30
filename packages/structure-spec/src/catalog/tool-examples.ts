@@ -97,6 +97,7 @@ export const TOOL_EXAMPLES: Readonly<
   },
   set_recurrence: { itemId: EXAMPLE_ITEM_ID, spec: { frequency: 'weekly', interval: 1 } },
   build_blueprint: { blueprint: EXAMPLE_BLUEPRINT, parentId: '' },
+  workspace_link: { destination: 'calendar' },
   read_calendar: { from: '2026-10-05', to: '2026-10-11' },
   complete_task: { itemId: EXAMPLE_ITEM_ID, completed: true },
   remember: { fact: 'Prefers metric units.' },
@@ -174,6 +175,7 @@ export function flattenToolExample(
           throw new Error('query must be text or an object.');
         flat.query = typeof value === 'object' ? JSON.stringify(value) : value;
         break;
+      case 'destination':
       case 'heading':
       case 'find':
       case 'actionId':

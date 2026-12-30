@@ -135,4 +135,15 @@ internal sealed record PropertyDefinitionRequest(
 /// <b>A merge, not a replacement.</b> A board dragging a card between columns sends one property;
 /// replacing the bag would drop every other property the item carries, which is most of them.
 /// </remarks>
-internal sealed record SetPropertiesRequest(JsonObject Properties, bool? Strict = null);
+internal sealed record SetPropertiesRequest(
+    JsonObject Properties,
+    bool? Strict = null,
+    PropertyWriteReview? CompanionReview = null);
+
+/// <summary>Optional preconditions from a companion review. These can only narrow an already permitted edit.</summary>
+internal sealed record PropertyWriteReview(
+    Guid WorkspaceId,
+    Guid? ParentId,
+    DateTimeOffset UpdatedAt,
+    string? ViewId = null,
+    string? ViewVersion = null);

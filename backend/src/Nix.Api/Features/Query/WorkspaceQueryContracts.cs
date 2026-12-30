@@ -12,7 +12,13 @@ namespace Nix.Features.Query;
 /// True (the default) for everything beneath the container, at any depth; false for its direct
 /// children only.
 /// </param>
-internal sealed record QueryScopeContract(Guid? ParentId, bool? Descendants);
+/// <param name="RowId">An optional direct child to match before limiting. Requires a parent and descendants false.</param>
+/// <param name="RowTitle">An exact direct child title, ignoring case and repeated whitespace. Use instead of RowId.</param>
+internal sealed record QueryScopeContract(
+    Guid? ParentId,
+    bool? Descendants,
+    Guid? RowId = null,
+    string? RowTitle = null);
 
 /// <summary>How an ad-hoc query's rows are ordered.</summary>
 /// <param name="Property">

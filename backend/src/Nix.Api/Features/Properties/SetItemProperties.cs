@@ -4,6 +4,7 @@ using Nix.Abstractions;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
 using Nix.Domain.Properties;
+using Nix.Domain.Views;
 using Nix.Features.Items;
 using Nix.Features.Records;
 using Nix.Messaging;
@@ -46,6 +47,8 @@ public sealed record SetItemProperties(ItemId ItemId, string Changes) : ICommand
 
     /// <summary>Refuse undeclared keys (built-ins aside) among the ones this write sets.</summary>
     public bool Strict { get; init; }
+
+    internal PropertyWriteReview? CompanionReview { get; init; }
 }
 
 /// <summary>Handles <see cref="SetItemProperties"/>.</summary>
@@ -106,6 +109,13 @@ public sealed class SetItemPropertiesHandler(
         }
 
         var item = lookup.Value;
+        if (command.CompanionReview is { } expected
+            && (expected.WorkspaceId != item.WorkspaceId.Value || expected.ParentId != item.ParentId?.Value
+                || expected.UpdatedAt != item.LastModifiedAt))
+        {
+            return Result.Failure<Item>(ItemErrors.PropertiesChanged());
+        }
+
         if (item.Type == MessageItem.Type)
         {
             return Result.Failure<Item>(MessageItem.Immutable);
@@ -176,6 +186,34 @@ public sealed class SetItemPropertiesHandler(
         if (recordKeys is not null && await recordKeys.CheckAsync(collection, itemId, claims, cancellationToken).ConfigureAwait(false) is { } conflict)
         {
             return Result.Failure<Item>(conflict);
+        }
+
+        // The preview and the PATCH are separate requests. After record-key coordination,
+        // pin the container before the child and compare only fresh reads under the pins.
+        if (command.CompanionReview is { } review)
+        {
+            if (review.ViewId is not null || review.ViewVersion is not null)
+            {
+                if (item.ParentId is not { } owner || string.IsNullOrEmpty(review.ViewId)
+                    || string.IsNullOrEmpty(review.ViewVersion)
+                    || (await visible.FindAsync(owner, ItemAccess.Read, cancellationToken).ConfigureAwait(false)).IsFailure
+                    || await tree.ReadPetRevisionAsync(item.WorkspaceId, owner, true, cancellationToken).ConfigureAwait(false) is null
+                    || await tree.FindAsync(owner, cancellationToken).ConfigureAwait(false) is not { } container
+                    || ViewConfigurationVersion.FromStored(container.Views) != review.ViewVersion
+                    || !ViewDefinitionsJson.Read(container.Views).Views.Any(view => view.Id == review.ViewId))
+                {
+                    return Result.Failure<Item>(PropertyErrors.ViewVersionConflict());
+                }
+            }
+
+            if (await tree.ReadPetRevisionAsync(item.WorkspaceId, itemId, true, cancellationToken).ConfigureAwait(false) is null
+                || await tree.FindAsync(itemId, cancellationToken).ConfigureAwait(false) is not { } current
+                || current.WorkspaceId != item.WorkspaceId || current.ParentId != item.ParentId
+                || current.LastModifiedAt != review.UpdatedAt
+                || await tree.IsWithheldFromPetsAsync(itemId, cancellationToken).ConfigureAwait(false))
+            {
+                return Result.Failure<Item>(ItemErrors.PropertiesChanged());
+            }
         }
 
         // The one point this write's scheduled values, if any, are attributed - see
@@ -287,7 +325,11 @@ internal static class SetItemPropertiesEndpoint
     {
         var result = await dispatcher
             .SendAsync<SetItemProperties, Item>(
-                new SetItemProperties(ItemId.From(itemId), request.Properties.ToJsonString()) { Strict = request.Strict == true },
+                new SetItemProperties(ItemId.From(itemId), request.Properties.ToJsonString())
+                {
+                    Strict = request.Strict == true,
+                    CompanionReview = request.CompanionReview,
+                },
                 httpContext.RequestAborted)
             .ConfigureAwait(false);
 

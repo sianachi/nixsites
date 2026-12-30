@@ -128,6 +128,8 @@ public sealed record PetWorkspaceMapEntry(Guid Id, string Title, string Type, IR
 /// the owner saw, <c>EditedArguments</c> and <c>EditNote</c> when the owner changed the request, and
 /// <c>Automatic</c> when "Apply without asking" sent it. Core mints the write token only for this operation.
 /// <c>ThinkHarder</c> (send only) runs this one message on the provider's larger model, over the pet's own pick.
+/// <c>CurrentViewId</c> identifies a saved view selected on the one page shared with this turn.
+/// A selection never grants access to that item or the rows displayed in the view.
 /// <c>MaxToolCalls</c> (send only) lowers the workspace tool call limit for this turn; it defaults to 20.
 /// <c>MessageId</c> names a chat message: a pet's turn in that message's thread is its own conversation, with the same tools and approvals as a pet chat. From the app only <c>read</c>, <c>tool_claim</c>, <c>tool_result</c> and <c>tool_approve</c> take it; Core starts the turns itself.
 /// </remarks>
@@ -139,7 +141,7 @@ public sealed record PetRuntimeRequest(string Operation, Guid? WorkspaceId = nul
     IReadOnlyList<Guid>? ItemIds = null, Guid? ReplaceFromMessageId = null, string ToolImage = "",
     bool ReadWithoutAsking = false, string Fingerprint = "", string EditedArguments = "", string EditNote = "",
     bool Automatic = false, string ApprovedOperation = "", string ConsentMode = "", bool ThinkHarder = false, Guid? MessageId = null,
-    [property: Range(1, 20)] int? MaxToolCalls = null);
+    [property: Range(1, 20)] int? MaxToolCalls = null, [property: StringLength(128)] string? CurrentViewId = null);
 
 /// <summary>Opens a chat event stream: the conversation is the workspace, the pet and, for a note chat, the note.</summary>
 public sealed record PetStreamRequest(Guid WorkspaceId, Guid PetId, string Mode = "", Guid? RootItemId = null);
@@ -182,7 +184,8 @@ internal sealed record PetWorkerRequest(string TenantId, string PrincipalId, str
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MessageId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxToolCalls = null,
     // The address people open this install at, so a pet writes real links instead of a made-up host.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AppOrigin = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AppOrigin = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CurrentViewId = null);
 
 /// <summary>One inline writing request from the editor: the person's selection and what to do with it.</summary>
 /// <param name="WorkspaceId">The workspace the item is in.</param>

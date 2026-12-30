@@ -109,7 +109,9 @@ internal static class StructureEndpoints
                 + "that property, and anything not mentioned is left alone. This is what a board "
                 + "drag and a calendar drag both perform - the change is to the item, so it is "
                 + "visible in every view. Fails with 'properties.invalid' when a value does not "
-                + "fit the schema in force.")
+                + "fit the schema in force. Optional 'companionReview' binds a reviewed edit to the row's "
+                + "workspace, parent and updatedAt, and optionally a viewId and viewVersion from its parent. "
+                + "A stale review returns 409 without applying the edit.")
             .Produces<ItemResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)

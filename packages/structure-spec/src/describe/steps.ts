@@ -108,12 +108,20 @@ function fieldBlockLabels(form: StructureForm, properties: readonly StructurePro
   return labels;
 }
 
+function viewNames(views: readonly StructureView[]): string {
+  return formatList(views.map((entry) => `“${entry.name || viewKindLabel(entry.kind)}”`));
+}
+
 function describeView(
   view: StructureView,
   properties: readonly StructureProperty[],
   defaultViewId: string | undefined,
 ): PreviewNode {
   const detail: string[] = [];
+  if (view.name && view.name !== viewKindLabel(view.kind)) detail.push(view.name);
+  if (view.kind === 'calendar' && view.dateProperty) {
+    detail.push(`Date field is ${lookupLabel(view.dateProperty, properties)}`);
+  }
   if (view.groupBy !== null) {
     detail.push(`Grouped by ${lookupLabel(view.groupBy, properties)}`);
   }
@@ -355,7 +363,11 @@ function describeCreateStructured(
             : ''
         }`
       : '';
-  const headline = `I will create the ${noun} ${step.title} ${destinationPhrase}${fieldsClause}${viewClause}.`;
+  const views =
+    step.views.length > 1
+      ? ` and ${String(step.views.length)} views (${viewNames(step.views)})`
+      : viewClause;
+  const headline = `I will create the ${noun} ${step.title} ${destinationPhrase}${fieldsClause}${views}.`;
 
   const node: PreviewNode = {
     label: step.title,
@@ -379,8 +391,12 @@ function describeAppendView(step: AppendViewSetupStep, context: DescribeContext)
   const view = step.views[0];
   const allFields = [...step.properties, ...(context.existing?.effective ?? [])];
   const viewLabel = view !== undefined ? viewKindLabel(view.kind) : 'new';
-  let headline = `I will add a ${viewLabel} view to ${context.destination.title}.`;
+  let headline =
+    step.views.length > 1
+      ? `I will add ${String(step.views.length)} views to ${context.destination.title} (${viewNames(step.views)}).`
+      : `I will add a ${viewLabel} view to ${context.destination.title}.`;
   if (
+    step.views.length === 1 &&
     view?.kind === 'interactive_form' &&
     view.interactiveForm !== null &&
     view.interactiveForm !== undefined

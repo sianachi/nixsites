@@ -9,6 +9,8 @@ import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 import { expect, it, vi } from 'vitest';
 import { App } from '../../app';
 import { petJobHref } from '../../pages/editor/pet-job-routing';
+// Collect the lazy panel before starting the interaction timeout.
+import '@nix/web-pets/pets/conversation/conversation';
 
 const task = item({ id: '11fa1d13-ce45-47d4-bd7c-51a4dd47e4ab', title: 'Review the estimate' });
 const source = item({
@@ -22,8 +24,6 @@ const proposalId = '55fa1d13-ce45-47d4-bd7c-51a4dd47e4ab';
 const route = `/api/v1/items/${task.id}/pet-runs`;
 const chatRoute = '/api/v1/me/pets/runtime/note';
 const workspaceChatRoute = '/api/v1/me/pets/runtime';
-const routinesRoute = `/api/v1/workspaces/${task.workspaceId}/automations`;
-const routineId = '66fa1d13-ce45-47d4-bd7c-51a4dd47e4ab';
 const petId = '77fa1d13-ce45-47d4-bd7c-51a4dd47e4ab';
 const brief = 'Draft a comment on the estimate after reviewing it.';
 const dialogLoad = { timeout: 5_000 };
@@ -111,7 +111,6 @@ function showTask(
   const inner = globalThis.fetch;
   const calls: { readonly path: string; readonly body: unknown }[] = [];
   let run = initial;
-  let routine: Record<string, unknown> | null = null;
   const renameProposal = initial?.proposals.find((entry) => entry.capability === rename.id);
   let persistedTitle = task.title;
   let conversation = {
@@ -271,31 +270,6 @@ function showTask(
       run = { ...run, failure: null, revision: run.revision + 1, status: 'queued' };
       return json(run);
     }
-    if (pathname === routinesRoute && method === 'POST') {
-      const body = await readBody(input, init);
-      calls.push({ path: pathname, body });
-      if (typeof body !== 'object' || body === null) return json({ title: 'Invalid routine' }, 400);
-      routine = {
-        ...body,
-        id: routineId,
-        workspaceId: task.workspaceId,
-        revision: 1,
-        consecutiveFailures: 0,
-        disabledReason: null,
-        lastRunAt: null,
-        createdAt: firstRun.createdAt,
-        updatedAt: firstRun.updatedAt,
-      };
-      return json(routine);
-    }
-    if (pathname === routinesRoute && method === 'GET') {
-      return json({ items: routine === null ? [] : [routine] });
-    }
-    if (pathname === `/api/v1/automations/${routineId}` && method === 'PUT' && routine !== null) {
-      calls.push({ path: pathname, body: await readBody(input, init) });
-      routine = { ...routine, enabled: false, revision: 2 };
-      return json(routine);
-    }
     return inner(input, init);
   });
   renderAt(
@@ -308,6 +282,20 @@ function showTask(
   );
   return calls;
 }
+
+it('keeps call controls inside the active note dialog', async () => {
+  showTask(null);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  const dialog = within(
+    await screen.findByRole('dialog', { name: 'Chat about this note' }, dialogLoad),
+  );
+  await user.click(await dialog.findByRole('button', { name: 'Call companion' }, dialogLoad));
+  const close = await dialog.findByRole('button', { name: 'Close call setup' }, dialogLoad);
+  expect(close).toBeEnabled();
+  await user.click(close);
+  expect(await dialog.findByRole('button', { name: 'Call companion' }, dialogLoad)).toBeVisible();
+});
 
 it('starts a job from the message box with the current item only', async () => {
   const calls = showTask(null);
@@ -962,183 +950,19 @@ it('opens a run outside the activity list and focuses its brief when the questio
   expect(dialog.queryByRole('button', { name: 'Answer' })).toBeNull();
 });
 
-it('saves a named routine with an exact task rename, then pauses that same rule', async () => {
+it('keeps manual job options and the chat draft without exposing scheduling controls', async () => {
   const calls = showTask(null);
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   const work = within(await dialog.findByRole('region', { name: 'Pet work' }));
-  await user.click(await dialog.findByRole('textbox', { name: 'Message Owl' }));
-  await user.paste('Set the next review title.');
+  const composer = await dialog.findByRole('textbox', { name: 'Message Owl' });
+  await user.click(composer);
+  await user.paste('Review this note.');
   await user.click(work.getByText('Job options'));
-  await user.click(await work.findByRole('checkbox', { name: 'Schedule this job daily' }));
-  expect(work.getByRole('checkbox', { name: 'Include note text in each run' })).not.toBeChecked();
-  await user.click(work.getByRole('checkbox', { name: rename.name }));
-  await user.type(work.getByRole('textbox', { name: 'Routine name' }), 'Daily review');
-  await user.click(
-    work.getByRole('checkbox', { name: 'Allow this exact title change without review' }),
-  );
-  expect(work.getByRole('textbox', { name: 'Current title' })).toHaveValue('Review the estimate');
-  await user.type(work.getByRole('textbox', { name: 'New title' }), 'Estimate reviewed');
-  await user.click(work.getByRole('button', { name: 'Save routine' }));
-  expect(await work.findByText('Saved routine “Daily review”.')).toBeVisible();
-
-  const rule = {
-    name: 'Daily review',
-    enabled: true,
-    scopeItemId: task.id,
-    trigger: { type: 'schedule', freq: 'daily', time: '09:00', interval: 1 },
-    conditions: [],
-    actions: [
-      {
-        type: 'start_pet_run',
-        brief: 'Set the next review title.',
-        sourceItemIds: [],
-        includeTargetText: false,
-        abilities: ['task.rename'],
-        autoRename: { from: 'Review the estimate', to: 'Estimate reviewed' },
-      },
-      { type: 'notify', title: 'Done: {item.title}', body: '{run.summary}' },
-    ],
-  };
-  expect(calls[0]).toEqual({ path: routinesRoute, body: rule });
-  await user.click(work.getByText('Scheduled routines'));
-  await user.click(await work.findByRole('button', { name: 'Pause Daily review' }));
-  expect(await work.findByText('Daily review · Paused')).toBeVisible();
-  expect(calls[1]).toEqual({
-    path: `/api/v1/automations/${routineId}`,
-    body: { expectedRevision: 1, rule: { ...rule, enabled: false } },
-  });
-}, 30_000);
-
-it('saves a routine that runs when a comment is added and asks for no property', async () => {
-  const calls = showTask(null);
-  const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
-  const dialog = within(await screen.findByRole('dialog'));
-  const work = within(await dialog.findByRole('region', { name: 'Pet work' }));
-  await user.click(await dialog.findByRole('textbox', { name: 'Message Owl' }));
-  await user.paste('Summarise the new comment.');
-  await user.click(work.getByText('Job options'));
-  await user.click(await work.findByRole('checkbox', { name: 'Schedule this job daily' }));
-  await user.click(work.getByRole('checkbox', { name: rename.name }));
-  await user.type(work.getByRole('textbox', { name: 'Routine name' }), 'Comment digest');
-
-  await user.selectOptions(work.getByRole('combobox', { name: 'Run' }), 'comment_added');
-  expect(work.queryByRole('textbox', { name: 'Property' })).toBeNull();
-  await user.click(work.getByRole('button', { name: 'Save routine' }));
-  expect(await work.findByText('Saved routine “Comment digest”.')).toBeVisible();
-
-  expect(calls[0]?.body).toMatchObject({ trigger: { type: 'comment_added' } });
-}, 30_000);
-
-it('saves a routine with a notice and a property to set after the job finishes', async () => {
-  const calls = showTask(null);
-  const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
-  const dialog = within(await screen.findByRole('dialog'));
-  const work = within(await dialog.findByRole('region', { name: 'Pet work' }));
-  await user.click(await dialog.findByRole('textbox', { name: 'Message Owl' }));
-  await user.paste('Summarise the new comment.');
-  await user.click(work.getByText('Job options'));
-  await user.click(await work.findByRole('checkbox', { name: 'Schedule this job daily' }));
-  await user.click(work.getByRole('checkbox', { name: rename.name }));
-  await user.type(work.getByRole('textbox', { name: 'Routine name' }), 'Comment digest');
-  await user.selectOptions(work.getByRole('combobox', { name: 'Run' }), 'comment_added');
-  expect(work.getByRole('checkbox', { name: 'Tell me when it is done' })).toBeChecked();
-  await user.type(work.getByRole('textbox', { name: 'When it finishes, set property' }), 'status');
-  await user.type(work.getByRole('textbox', { name: 'Value' }), 'summarised');
-  await user.click(work.getByRole('button', { name: 'Save routine' }));
-  expect(await work.findByText('Saved routine “Comment digest”.')).toBeVisible();
-
-  const actions = (calls[0]?.body as { actions: Record<string, unknown>[] }).actions;
-  expect(actions.map((action) => action.type)).toEqual(['start_pet_run', 'set_property', 'notify']);
-  expect(actions[1]).toEqual({
-    type: 'set_property',
-    target: 'triggering_item',
-    key: 'status',
-    value: 'summarised',
-  });
-}, 30_000);
-
-it('saves a routine that runs when a date arrives and offers no automatic rename there', async () => {
-  const calls = showTask(null);
-  const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
-  const dialog = within(await screen.findByRole('dialog'));
-  const work = within(await dialog.findByRole('region', { name: 'Pet work' }));
-  await user.click(await dialog.findByRole('textbox', { name: 'Message Owl' }));
-  await user.paste('Prepare for the meeting.');
-  await user.click(work.getByText('Job options'));
-  await user.click(await work.findByRole('checkbox', { name: 'Schedule this job daily' }));
-  await user.click(work.getByRole('checkbox', { name: rename.name }));
-  await user.type(work.getByRole('textbox', { name: 'Routine name' }), 'Meeting prep');
-  expect(
-    work.getByRole('checkbox', { name: 'Allow this exact title change without review' }),
-  ).toBeVisible();
-
-  await user.selectOptions(work.getByRole('combobox', { name: 'Run' }), 'date_arrives');
-  expect(
-    work.queryByRole('checkbox', { name: 'Allow this exact title change without review' }),
-  ).toBeNull();
-  expect(work.getByRole('button', { name: 'Save routine' })).toBeDisabled();
-  await user.type(work.getByRole('textbox', { name: 'Date property' }), 'start');
-  await user.clear(work.getByRole('spinbutton', { name: 'Minutes before' }));
-  await user.type(work.getByRole('spinbutton', { name: 'Minutes before' }), '30');
-  await user.click(work.getByRole('button', { name: 'Save routine' }));
-  expect(await work.findByText('Saved routine “Meeting prep”.')).toBeVisible();
-
-  expect(calls[0]).toEqual({
-    path: routinesRoute,
-    body: {
-      name: 'Meeting prep',
-      enabled: true,
-      scopeItemId: task.id,
-      trigger: { type: 'date_arrives', key: 'start', offsetMinutes: -30 },
-      conditions: [],
-      actions: [
-        {
-          type: 'start_pet_run',
-          brief: 'Prepare for the meeting.',
-          sourceItemIds: [],
-          includeTargetText: false,
-          abilities: ['task.rename'],
-        },
-        { type: 'notify', title: 'Done: {item.title}', body: '{run.summary}' },
-      ],
-    },
-  });
-}, 30_000);
-
-it('fills the routine form from a meeting preset and keeps it editable', async () => {
-  const calls = showTask(null);
-  const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
-  const dialog = within(await screen.findByRole('dialog'));
-  const work = within(await dialog.findByRole('region', { name: 'Pet work' }));
-  await user.click(work.getByText('Job options'));
-  await user.click(await work.findByRole('checkbox', { name: 'Schedule this job daily' }));
-  await user.click(work.getByRole('button', { name: 'Prepare me before a meeting' }));
-
-  expect(work.getByRole('combobox', { name: 'Run' })).toHaveValue('date_arrives');
-  expect(work.getByRole('textbox', { name: 'Date property' })).toHaveValue('start');
-  expect(work.getByRole('spinbutton', { name: 'Minutes before' })).toHaveValue(30);
-  expect(dialog.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message Owl' }).value).toContain(
-    'open questions',
-  );
-  await user.click(work.getByRole('button', { name: 'Check what is missing before a due date' }));
-  expect(work.getByRole('textbox', { name: 'Date property' })).toHaveValue('due_date');
-  expect(work.getByRole('spinbutton', { name: 'Minutes before' })).toHaveValue(1440);
-  expect(dialog.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message Owl' }).value).toContain(
-    'still missing',
-  );
-
-  await user.click(work.getByRole('button', { name: 'Save routine' }));
-  expect(await work.findByText('Saved routine “Due date check”.')).toBeVisible();
-  expect(calls[0]?.body).toMatchObject({
-    trigger: { type: 'date_arrives', key: 'due_date', offsetMinutes: -1440 },
-  });
-  expect(calls[0]?.body).toMatchObject({
-    actions: [{ brief: expect.stringContaining('still missing') as string }, { type: 'notify' }],
-  });
-}, 30_000);
+  expect(await work.findByRole('checkbox', { name: 'Include note text' })).not.toBeChecked();
+  expect(work.queryByRole('checkbox', { name: /Schedule this job/i })).toBeNull();
+  expect(work.queryByText(/Scheduled routines/i)).toBeNull();
+  expect(composer).toHaveValue('Review this note.');
+  expect(calls).toHaveLength(0);
+});

@@ -1003,6 +1003,40 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
         new(http, Configuration(), Session(), Dispatcher(unreadableItem: unreadable, lockedItem: locked, itemTitle: title), new StubPermissions(), new KeyedCredentials(), Protector, disclosure: new GrantedDisclosure());
 
     [Fact]
+    public async Task A_selected_view_is_resolved_only_on_the_one_open_page()
+    {
+        using var handler = new RecordingWorker();
+        using var http = new HttpClient(handler);
+        var gateway = SendGateway(http);
+        var request = new PetRuntimeRequest("send", WorkspaceGuid, PetGuid, Guid.NewGuid(), "Read this view",
+            ItemId: ItemA, WorkspaceAccess: true, CurrentViewId: "today");
+
+        Assert.True((await gateway.ExecuteAsync(request, Cancellation)).IsSuccess);
+        using var body = JsonDocument.Parse(handler.Body);
+        Assert.Equal("today", body.RootElement.GetProperty("currentViewId").GetString());
+        Assert.DoesNotContain("Untrusted view name", handler.Body, StringComparison.Ordinal);
+        foreach (var invalid in new[]
+        {
+            request with { Operation = "read" }, request with { ItemId = null }, request with { ItemId = ItemB },
+            request with { ItemIds = [ItemB] }, request with { WorkspaceAccess = false },
+            request with { RootItemId = ItemB }, request with { ConsentMode = "plan" },
+            request with { CurrentViewId = "document" }, request with { CurrentViewId = "missing" },
+            request with { CurrentViewId = "today&other=1" }, request with { CurrentViewId = new string('a', 129) },
+        })
+        {
+            Assert.True((await gateway.ExecuteAsync(invalid, Cancellation)).IsFailure);
+        }
+        Assert.True((await SendGateway(http, locked: ItemA).ExecuteAsync(request, Cancellation)).IsFailure);
+        Assert.Equal(1, handler.Calls);
+        var scoped = await gateway.ExecuteAsync(request with { RootItemId = ItemA, ReadOnly = true }, Cancellation);
+        Assert.True(scoped.IsSuccess);
+        using var note = JsonDocument.Parse(handler.Body);
+        Assert.Equal("today", note.RootElement.GetProperty("currentViewId").GetString());
+        Assert.True(note.RootElement.GetProperty("readOnly").GetBoolean());
+        Assert.Equal(2, handler.Calls);
+    }
+
+    [Fact]
     public async Task Several_attached_items_are_deduplicated_and_forwarded_with_the_first_as_the_current_item()
     {
         using var handler = new RecordingWorker();
@@ -1309,6 +1343,25 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[33 * 1024 * 1024]) { Headers = { ContentType = new("text/event-stream") } } });
     }
 
+    [Theory]
+    [InlineData("reset", "pets.history_full")]
+    [InlineData("read", "pets.unavailable")]
+    public async Task Only_a_reset_can_signal_that_the_conversation_archive_is_full(string operation, string code)
+    {
+        using var handler = new StatusWorker(HttpStatusCode.UnprocessableEntity);
+        using var http = new HttpClient(handler);
+        var gateway = new PetWorkerClient(http, Configuration(), Session(), Dispatcher(), new StubPermissions(), new KeyedCredentials(), Protector, disclosure: new GrantedDisclosure());
+
+        var result = await gateway.ExecuteAsync(new(operation, WorkspaceGuid, PetGuid), Cancellation);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(code, result.Error.Code);
+        if (operation == "reset")
+        {
+            Assert.Contains("Past conversations", result.Error.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task A_409_from_the_worker_is_mapped_to_pets_busy_and_HTTP_409()
     {
@@ -1556,6 +1609,9 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
             : ValueTask.FromResult(Result.Success(new Item
             {
                 Id = query.ItemId,
+                Views = query.ItemId.Value == ItemA
+                    ? """{"views":[{"id":"today","name":"Untrusted view name","kind":"list"}]}"""
+                    : null,
                 TenantId = TenantId.Create(),
                 WorkspaceId = new(WorkspaceGuid),
                 Type = type,

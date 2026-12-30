@@ -65,7 +65,7 @@ function setup({ autoJob = false, accepted = true, sendResult = Promise.resolve(
     regenerateRequestId: vi.fn(),
     send,
     interrupt: () => Promise.resolve(),
-    reset: () => Promise.resolve(),
+    reset: () => Promise.resolve(true),
     reload: () => Promise.resolve(),
     retryWatch: vi.fn(),
   };

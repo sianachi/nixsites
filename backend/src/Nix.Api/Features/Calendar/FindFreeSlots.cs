@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Nix.Abstractions;
@@ -19,6 +20,7 @@ namespace Nix.Features.Calendar;
 /// <param name="DayStart">The working day's start, as <c>HH:mm</c>.</param>
 /// <param name="DayEnd">The working day's end, as <c>HH:mm</c>.</param>
 /// <param name="Breaks">Daily breaks to keep free of slots, as comma-separated <c>HH:mm-HH:mm</c> windows (at most 5).</param>
+/// <param name="IncludeSourceIds">Request the calendar contributors for a bounded disclosure check.</param>
 public sealed record FindFreeSlots(
     WorkspaceId WorkspaceId,
     string From,
@@ -26,7 +28,8 @@ public sealed record FindFreeSlots(
     int DurationMinutes,
     string DayStart,
     string DayEnd,
-    string? Breaks = null) : IQuery<Result<FreeSlotResults>>;
+    string? Breaks = null,
+    bool IncludeSourceIds = false) : IQuery<Result<FreeSlotResults>>;
 
 /// <summary>One free stretch, as RFC 9557 timestamps in the owner's zone (the form items store).</summary>
 public sealed record FreeSlot(string Start, string End);
@@ -37,11 +40,14 @@ public sealed record FreeSlot(string Start, string End);
 /// <param name="EntriesTruncated">
 /// Whether the calendar read hit its entry ceiling, so some busy time may be missing.
 /// </param>
+/// <param name="SourceItemIds">All visible item and container IDs for this read, only on request
+/// and when the complete set fits the disclosure limit. Missing means unverifiable.</param>
 public sealed record FreeSlotResults(
     string TimeZone,
     int DurationMinutes,
     IReadOnlyList<FreeSlot> Slots,
-    bool EntriesTruncated);
+    bool EntriesTruncated,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? SourceItemIds = null);
 
 /// <summary>
 /// The free-slot rules, ported from the calendar view's <c>schedule-slot.ts</c> so both agree; a
@@ -276,11 +282,29 @@ public sealed class FindFreeSlotsHandler(
             Instant.FromDateTimeOffset(clock.GetUtcNow()),
             breaks);
 
+        // Use the same permission-filtered rows as the computation. A later calendar read
+        // could omit an entry that changed, moved or became protected in between.
+        Guid[]? sources = null;
+        if (query.IncludeSourceIds && !read.Value.EntriesTruncated && !read.Value.SeriesTruncated)
+        {
+            const int maximumSources = 25;
+            var distinct = read.Value.Entries
+                .SelectMany(row => new[] { row.Entry.ItemId.Value, row.Entry.ContainerId.Value })
+                .Distinct()
+                .Take(maximumSources + 1)
+                .ToArray();
+            if (distinct.Length <= maximumSources)
+            {
+                sources = distinct;
+            }
+        }
+
         return Result.Success(new FreeSlotResults(
             zone.Id,
             query.DurationMinutes,
             [.. slots.Select(slot => new FreeSlot(FreeSlotFinder.Format(slot.Start, zone), FreeSlotFinder.Format(slot.End, zone)))],
-            read.Value.EntriesTruncated));
+            read.Value.EntriesTruncated,
+            sources));
     }
 
     /// <summary>The most daily breaks one search takes.</summary>
@@ -333,6 +357,7 @@ internal static class FindFreeSlotsEndpoint
         string? dayStart,
         string? dayEnd,
         string? breaks,
+        bool? includeSourceIds,
         HttpContext httpContext,
         [FromServices] NixDispatcher dispatcher)
     {
@@ -352,7 +377,8 @@ internal static class FindFreeSlotsEndpoint
                     durationMinutes ?? 60,
                     dayStart ?? "09:00",
                     dayEnd ?? "17:00",
-                    breaks),
+                    breaks,
+                    includeSourceIds == true),
                 httpContext.RequestAborted)
             .ConfigureAwait(false);
 

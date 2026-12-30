@@ -224,6 +224,9 @@ describe('OpenAI Live call signaling', () => {
       'create_entries',
       'set_properties',
       'add_view',
+      'update_view',
+      'remove_view',
+      'read_view',
       'read_structure',
       'read_note',
       'replace_section',
@@ -231,6 +234,15 @@ describe('OpenAI Live call signaling', () => {
     ]) {
       expect(instructions).toContain('nix_' + operation);
     }
+    expect(instructions).toContain('kind:"sheet" for a table');
+    expect(instructions).not.toContain('A table is a list view');
+    expect(instructions).toMatch(/nix_update_view.*addColumns.*removeColumns/);
+    expect(instructions).toMatch(/nix_remove_view.*nix_read_structure.*nix_read_view/);
+    expect(instructions).toMatch(
+      /reminder.*nix_read_structure.*nix_read_item.*nix_set_properties.*nix_read_item/,
+    );
+    expect(instructions).toMatch(/rowId.*nix_set_properties.*nix_read_item/);
+    expect(instructions).toMatch(/To reschedule.*nix_set_properties.*nix_read_item/);
     expect(instructions).not.toContain('For multi-step plans');
     expect(instructions).toContain('"date":"due_date"');
     expect(instructions).toContain(

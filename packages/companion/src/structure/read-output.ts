@@ -29,6 +29,8 @@ const priority = [
   'identityRole',
 ];
 const references = new Set([
+  'href',
+  'eventHref',
   'id',
   'itemId',
   'workspaceId',
@@ -131,6 +133,7 @@ export function boundedStructureRead(
   // A pathological wide schema or form needs an explicit summary. Preserve the source decisions,
   // field types and all bounded view identities before spending room on long field options/text.
   const metadataKeys = [
+    'href',
     'item',
     'source',
     'today',

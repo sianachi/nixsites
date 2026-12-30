@@ -2325,6 +2325,7 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
       { name: 'dayStart', required: false, type: 'string' },
       { name: 'dayEnd', required: false, type: 'string' },
       { name: 'breaks', required: false, type: 'string' },
+      { name: 'includeSourceIds', required: false, type: 'boolean' },
     ],
   },
   {
@@ -3288,6 +3289,7 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
         thinkHarder: { type: 'boolean' },
         messageId: { type: ['null', 'string'], format: 'uuid' },
         maxToolCalls: { type: ['null', 'integer', 'string'] },
+        currentViewId: { type: ['null', 'string'], maxLength: 128 },
       },
     },
   },
@@ -3341,6 +3343,7 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
         thinkHarder: { type: 'boolean' },
         messageId: { type: ['null', 'string'], format: 'uuid' },
         maxToolCalls: { type: ['null', 'integer', 'string'] },
+        currentViewId: { type: ['null', 'string'], maxLength: 128 },
       },
     },
   },
@@ -4603,7 +4606,16 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
     body: {
       type: 'object',
       required: ['properties'],
-      properties: { properties: { type: 'object' }, strict: { type: ['null', 'boolean'] } },
+      properties: {
+        properties: { type: 'object' },
+        strict: { type: ['null', 'boolean'] },
+        companionReview: {
+          oneOf: [
+            { type: 'null' },
+            { type: 'object', required: ['workspaceId', 'parentId', 'updatedAt'] },
+          ],
+        },
+      },
     },
   },
   {

@@ -3,12 +3,17 @@ import { Menu } from '@nix/ui';
 import { clearPetDrafts, usePetDraft } from '@nix/web-foundation/lib/pet-drafts';
 import { petSettingsSchema } from '@nix/api-client';
 import { WorkspaceToolRefusal } from '@nix/companion/tool-args';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useReportDisplayedView } from '@nix/web-platform/panes/displayed-view';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
-import { Link, MemoryRouter, useLocation } from 'react-router';
+import { Link, MemoryRouter, NavigationType, useLocation } from 'react-router';
+import {
+  RouteDialogContext,
+  type RouteDialogKind,
+} from '@nix/web-foundation/layout/route-dialog-context';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Assist, Pointer, confirmedWrite, parseAssist } from '../../../pets/calls/assist';
+import { Assist, Pointer, parseAssist } from '../../../pets/calls/assist';
 import type { CallLaunch } from '../../../pets/calls/media-host';
 import type { Voice } from '../../../pets/calls/voice';
 import {
@@ -20,6 +25,7 @@ import {
 const mocks = vi.hoisted(() => ({
   client: { query: vi.fn(), invalidate: vi.fn() },
   loadContext: vi.fn(),
+  readView: vi.fn(),
   checkScopedItem: vi.fn(),
   preview: vi.fn(),
   run: vi.fn(),
@@ -42,6 +48,7 @@ vi.mock('@nix/companion', () => ({
   defaultClock: () => ({}),
   defaultIds: () => ({}),
   loadPreviewContext: mocks.loadContext,
+  readView: mocks.readView,
   checkNoteScopedItem: mocks.checkScopedItem,
   runWorkspaceTool: mocks.run,
 }));
@@ -148,10 +155,16 @@ function renderAssist(
   args: Record<string, string>,
   {
     entry = root,
+    dialog,
     rail,
     allowEverything = false,
     ...overrides
-  }: Partial<Props> & { entry?: string; rail?: ReactNode; allowEverything?: boolean } = {},
+  }: Partial<Props> & {
+    entry?: string;
+    dialog?: RouteDialogKind;
+    rail?: ReactNode;
+    allowEverything?: boolean;
+  } = {},
 ) {
   const respond = vi.fn();
   const prompt = vi.fn();
@@ -186,7 +199,26 @@ function renderAssist(
       <Link to={root + '?item=' + other}>Switch project</Link>
       <Location />
       {rail}
-      <Assist {...next} />
+      <RouteDialogContext.Provider
+        value={
+          dialog
+            ? {
+                kind: dialog,
+                location: {
+                  pathname: root + '/' + dialog,
+                  search: '',
+                  hash: '',
+                  key: 'modal',
+                  state: null,
+                },
+                navigationType: NavigationType.Push,
+                close: vi.fn(),
+              }
+            : null
+        }
+      >
+        <Assist {...next} />
+      </RouteDialogContext.Provider>
     </MemoryRouter>
   );
   const result = render(view(base));
@@ -354,7 +386,14 @@ describe('call tool proposals', () => {
     await waitFor(() => {
       expect(call.respond).toHaveBeenCalledExactlyOnceWith(
         'confirmed',
-        JSON.stringify({ operation: 'create_entries', created: [{ index: 0, id: created }] }),
+        JSON.stringify({
+          operation: 'create_entries',
+          created: [{ index: 0, id: created }],
+          notAttempted: [],
+          complete: true,
+          instruction:
+            'Do not recreate the confirmed entries. Check the final rows with nix_list_items.',
+        }),
       );
     });
     expect(mocks.run).toHaveBeenCalledTimes(1);
@@ -365,6 +404,23 @@ describe('call tool proposals', () => {
       specJson: JSON.stringify({
         entries: [{ title: task.title, values: { deadline: task.text } }],
       }),
+    });
+  });
+
+  it('never describes a truncated task result as confirmed', async () => {
+    mocks.run.mockResolvedValue({
+      text: JSON.stringify({
+        created: [{ index: 0, id: created }],
+        notAttempted: [],
+        truncated: true,
+      }),
+      readOnly: false,
+      touchedParents: [project],
+    });
+    const call = renderAssist(task, { entry: root + '?item=' + project, automatic: false });
+    fireEvent.click(await enabledButton('Add task'));
+    await waitFor(() => {
+      expect(call.respond).toHaveBeenCalledExactlyOnceWith('uncertain');
     });
   });
 
@@ -517,16 +573,24 @@ describe('call tool proposals', () => {
 });
 
 describe('spoken decisions', () => {
-  it('uses the current code once and rejects a correction or an old code', async () => {
+  async function spokenNote() {
     const voice = createVoice();
     const call = renderAssist(note, { voice, verbal: true, automatic: false });
     await enabledButton('Create note');
+    // The button can be enabled before the effect installs the listener.
+    // Wait for the actual spoken prompt before injecting a transcript.
+    await waitFor(() => {
+      expect(call.prompt).toHaveBeenCalledOnce();
+    });
     const code = /\d{3}/u.exec(screen.getByText(/Say “Approve/).textContent)?.[0];
     const hear = vi.mocked(voice.listen).mock.calls.at(-1)?.[0];
     if (!code || !hear) throw new Error('Missing prompt');
-    await waitFor(() => {
-      expect(call.prompt).toHaveBeenCalledExactlyOnceWith(code);
-    });
+    expect(call.prompt).toHaveBeenCalledExactlyOnceWith(code);
+    return { call, code, hear };
+  }
+
+  it('uses the current code once and rejects a correction or an old code', async () => {
+    const { call, code, hear } = await spokenNote();
     vi.useFakeTimers();
     try {
       await act(async () => {
@@ -573,11 +637,7 @@ describe('spoken decisions', () => {
   });
 
   it('declines without claiming or executing the proposed action', async () => {
-    const voice = createVoice();
-    const call = renderAssist(note, { voice, verbal: true, automatic: false });
-    await enabledButton('Create note');
-    const hear = vi.mocked(voice.listen).mock.calls.at(-1)?.[0];
-    if (!hear) throw new Error('Missing listener');
+    const { call, hear } = await spokenNote();
     vi.useFakeTimers();
     try {
       await act(async () => {
@@ -701,6 +761,54 @@ describe('hands-free navigation', () => {
     expect(mocks.run).not.toHaveBeenCalled();
   });
 
+  it.each(['visible', 'filtered', 'undated', 'ambiguous', 'truncated', 'moved', 'locked'] as const)(
+    'opens only a unique event on its saved calendar (%s)',
+    async (status) => {
+      const calendar = { id: 'dates', kind: 'calendar', name: 'Dates', dateProperty: 'start' };
+      const event = {
+        ...item,
+        id: other,
+        title: 'Pack samples',
+        containerId: project,
+        parentId: status === 'moved' ? other : project,
+        properties: status === 'undated' ? {} : { start: '2099-05-08' },
+      };
+      resolveItem();
+      mocks.client.query
+        .mockResolvedValueOnce({ views: [calendar], unrenderable: [] })
+        .mockResolvedValueOnce(event)
+        .mockResolvedValueOnce({ locked: status === 'locked' });
+      mocks.readView.mockResolvedValue({
+        view: calendar,
+        appliedViewRules: true,
+        results: status === 'filtered' ? [] : status === 'ambiguous' ? [event, event] : [event],
+        truncated: status === 'truncated',
+      });
+      const start = root + '?item=' + project + '&sort=prior';
+      const call = renderAssist(
+        { ...open, action: 'open_event', title: event.title, text: 'Dates' },
+        { entry: start },
+      );
+      await waitFor(() => {
+        expect(call.respond).toHaveBeenCalledExactlyOnceWith(
+          status === 'visible' ? 'confirmed' : 'declined',
+        );
+      });
+      expect(screen.getByLabelText('Current workspace page').textContent).toBe(
+        status === 'visible' ? root + '?item=' + project + '&view=dates&event=' + other : start,
+      );
+      expect(mocks.readView).toHaveBeenCalledWith(
+        expect.anything(),
+        workspace,
+        project,
+        JSON.stringify({ viewId: 'dates', rowTitle: event.title }),
+        expect.any(AbortSignal),
+        true,
+      );
+      expect(mocks.run).not.toHaveBeenCalled();
+    },
+  );
+
   it('switches the current item by view name and clears the previous sort', async () => {
     resolveItem();
     mocks.client.query.mockResolvedValueOnce({ views: [board], unrenderable: [] });
@@ -788,6 +896,62 @@ describe('hands-free navigation', () => {
 });
 
 describe('visible call guidance', () => {
+  it('does not share the item or view behind a desktop workspace dialog', async () => {
+    const call = renderAssist(
+      { action: 'current_item', destination: 'none', title: '', text: '' },
+      {
+        entry: root + '?item=' + project + '&view=planning',
+        dialog: 'settings',
+        allowEverything: true,
+      },
+    );
+    await waitFor(() => {
+      expect(call.respond).toHaveBeenCalledExactlyOnceWith('declined');
+    });
+    expect(mocks.client.query).not.toHaveBeenCalled();
+    expect(mocks.run).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    'reviews the possible creation before navigating to Daily notes (eligible=%s)',
+    async (eligible) => {
+      mocks.client.query.mockResolvedValueOnce({
+        id: workspace,
+        lifecycleState: 'active',
+        canUseDailyNotes: eligible,
+      });
+      const call = renderAssist({ ...navigation, destination: 'daily' }, { entry: root });
+      const page = screen.getByLabelText('Current workspace page');
+      expect(await screen.findByText(/Opening Daily notes creates/)).toBeVisible();
+      expect(page).not.toHaveTextContent('/daily');
+      expect(call.claim).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Open Daily notes' }));
+      await waitFor(() => {
+        expect(call.respond).toHaveBeenCalledExactlyOnceWith(eligible ? 'confirmed' : 'declined');
+      });
+      expect(page.textContent).toEqual(eligible ? root + '/daily' : root);
+    },
+  );
+
+  it.each([
+    ['activity', 'Pet activity', '/pet/activity'],
+    ['companion', 'Companion', '/pet'],
+    ['workspaces', 'Workspaces', '/workspaces'],
+  ] as const)(
+    'opens only the canonical %s destination on approval',
+    async (destination, name, path) => {
+      const call = renderAssist({ ...navigation, destination }, { held: true, entry: root });
+      const page = screen.getByLabelText('Current workspace page');
+      expect(page.textContent).toBe(root);
+      expect(call.respond).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Open ' + name }));
+      await waitFor(() => {
+        expect(call.respond).toHaveBeenCalledExactlyOnceWith('confirmed');
+      });
+      expect(page.textContent).toBe(root + path);
+    },
+  );
+
   it('holds a navigation request after media was shared and confirms only after arrival', async () => {
     const call = renderAssist(navigation, { held: true, entry: root + '?item=' + project });
     const page = screen.getByLabelText('Current workspace page');
@@ -858,35 +1022,37 @@ describe('visible call guidance', () => {
 });
 
 it('requires a complete create receipt for the exact requested operation', () => {
-  expect(
-    confirmedWrite(
-      'create_note',
-      JSON.stringify({
-        id: created,
-        created: true,
-        contentConfirmed: false,
-      }),
-    ),
-  ).toBe(false);
-  expect(
-    confirmedWrite(
+  for (const [operation, raw] of [
+    ['create_note', { id: created, created: true, contentConfirmed: false }],
+    [
       'create_entries',
-      JSON.stringify({
-        created: [{ index: 0, id: created }],
-        notAttempted: [],
-        contentConfirmed: false,
-      }),
-    ),
-  ).toBe(false);
-  expect(
-    confirmedWrite(
-      'create_entries',
-      JSON.stringify({
-        created: [{ index: 1, id: created }],
-        notAttempted: [],
-      }),
-    ),
-  ).toBe(false);
+      { created: [{ index: 0, id: created }], notAttempted: [], contentConfirmed: false },
+    ],
+    ['create_entries', { created: [{ index: 1, id: created }], notAttempted: [] }],
+  ] as const) {
+    const args = parseWorkspaceCall(
+      JSON.stringify(
+        workspaceArgs(operation, {
+          parentId: project,
+          specJson: operation === 'create_entries' ? '{"entries":[{"title":"Milk"}]}' : '',
+          title: operation === 'create_note' ? 'Milk' : '',
+        }),
+      ),
+    );
+    if (!args) throw new Error('Invalid test request');
+    expect(
+      workspaceWriteReceipt(
+        args,
+        {
+          text: JSON.stringify(raw),
+          readOnly: false,
+          lockedContent: false,
+          touchedParents: [project],
+        },
+        false,
+      ).outcome,
+    ).toBe('uncertain');
+  }
 });
 
 function workspaceArgs(operation: string, fields: Record<string, string> = {}) {
@@ -980,6 +1146,81 @@ describe('calls with Allow everything enabled', () => {
       expect(call.prompt).not.toHaveBeenCalled();
       expect(mocks.run).not.toHaveBeenCalled();
       expect(call.onHeld).toHaveBeenCalledTimes(locked ? 1 : 0);
+    },
+  );
+
+  it('checks the displayed default before sharing it on a call with no view in the address', async () => {
+    renderHook(() => {
+      useReportDisplayedView(workspace, project, 0, 'planning');
+    });
+    mockRead();
+    mocks.client.query.mockResolvedValueOnce({
+      views: [{ id: 'planning', name: 'Private board name', kind: 'board' }],
+      unrenderable: [],
+    });
+    const call = renderAssist(
+      { action: 'current_item', destination: 'none', title: '', text: '' },
+      { entry: root + '?item=' + project + '&f.owner=Private', allowEverything: true },
+    );
+    await waitFor(() => {
+      expect(call.respond).toHaveBeenCalledExactlyOnceWith(
+        'confirmed',
+        JSON.stringify({ itemId: project, currentViewId: 'planning' }),
+      );
+    });
+    expect(JSON.stringify(call.respond.mock.calls)).not.toContain('Private');
+  });
+
+  it.each(['planning', 'no-longer-there'])(
+    'returns only an available saved view ID on current_item (%s)',
+    async (id) => {
+      mockRead();
+      mocks.client.query.mockResolvedValueOnce({
+        views: [{ id: 'planning', name: 'Private board name', kind: 'board' }],
+        unrenderable: [],
+      });
+      const call = renderAssist(
+        { action: 'current_item', destination: 'none', title: '', text: '' },
+        {
+          entry: root + '?item=' + project + '&view=' + id + '&f.owner=Private',
+          allowEverything: true,
+        },
+      );
+      await waitFor(() => {
+        expect(call.respond).toHaveBeenCalledExactlyOnceWith(
+          'confirmed',
+          JSON.stringify({ itemId: project, ...(id === 'planning' ? { currentViewId: id } : {}) }),
+        );
+      });
+      expect(JSON.stringify(call.respond.mock.calls)).not.toContain('Private');
+    },
+  );
+
+  it.each([project, '77777777-7777-4777-8777-777777777777'])(
+    'shares the selected view only for a matching note root (%s)',
+    async (displayed) => {
+      mockRead();
+      mocks.client.query.mockResolvedValueOnce({
+        views: [{ id: 'planning', name: 'Board', kind: 'board' }],
+        unrenderable: [],
+      });
+      const call = renderAssist(
+        { action: 'current_item', destination: 'none', title: '', text: '' },
+        {
+          launch: { ...workspaceLaunch, scope: { rootItemId: project, readOnly: true } },
+          entry: root + '?item=' + displayed + '&view=planning',
+          allowEverything: true,
+        },
+      );
+      await waitFor(() => {
+        expect(call.respond).toHaveBeenCalledExactlyOnceWith(
+          'confirmed',
+          JSON.stringify({
+            itemId: project,
+            ...(displayed === project ? { currentViewId: 'planning' } : {}),
+          }),
+        );
+      });
     },
   );
 

@@ -2,6 +2,7 @@ import { structure, views, type NixClient } from '@nix/api-client';
 import {
   compileRemoveView,
   compileUpdateView,
+  removeViewSpecSchema,
   updateViewSpecSchema,
   validateSpec,
   type RemoveViewSpec,
@@ -54,6 +55,26 @@ export async function patchViewNow(
   spec: unknown,
   signal: AbortSignal,
 ): Promise<unknown> {
+  return changeViewNow(core, itemId, 'update_view', spec, signal);
+}
+
+/** Legacy MCP callers have the same last-view rule, default and version checks as chat. */
+export function removeViewNow(
+  core: NixClient,
+  itemId: string,
+  viewId: string,
+  signal: AbortSignal,
+): Promise<unknown> {
+  return changeViewNow(core, itemId, 'remove_view', { viewId }, signal);
+}
+
+async function changeViewNow(
+  core: NixClient,
+  itemId: string,
+  operation: 'update_view' | 'remove_view',
+  spec: unknown,
+  signal: AbortSignal,
+): Promise<unknown> {
   const options = { signal, forceRefresh: true };
   const [schema, set] = await Promise.all([
     core.query(structure.effectiveSchema(itemId), options),
@@ -69,7 +90,7 @@ export async function patchViewNow(
     hideDocument: set.hideDocument,
     ...(set.version === null ? {} : { version: set.version }),
   };
-  const report = validateSpec('update_view', spec, {
+  const report = validateSpec(operation, spec, {
     inheritedFields: schema.properties.filter((field) => !declared.has(field.key)),
     existing,
     today: '',
@@ -79,7 +100,11 @@ export async function patchViewNow(
     throw new WorkspaceToolRefusal(
       report.problems.map((problem) => `${problem.path}: ${problem.message}`).join('\n'),
     );
-  return execute({ core }, compile(updateViewSpecSchema.parse(spec), { itemId, existing }), signal);
+  const steps =
+    operation === 'remove_view'
+      ? compileRemove(removeViewSpecSchema.parse(spec), { itemId, existing })
+      : compile(updateViewSpecSchema.parse(spec), { itemId, existing });
+  return execute({ core }, steps, signal);
 }
 
 export async function execute(

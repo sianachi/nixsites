@@ -56,14 +56,19 @@ export function registerAutomationTools(server: McpServer, { session }: McpToolD
     },
     ({ workspaceId, name, enabled, scopeItemId, trigger, conditions, actions }) =>
       toolResult(async () => {
-        return executeCreateAutomation(await session(), workspaceId, {
-          name,
-          enabled,
-          scopeItemId,
-          trigger,
-          conditions: conditions ?? [],
-          actions,
-        });
+        return executeCreateAutomation(
+          await session(),
+          workspaceId,
+          {
+            name,
+            enabled,
+            scopeItemId,
+            trigger,
+            conditions: conditions ?? [],
+            actions,
+          },
+          'assistant',
+        );
       }),
   );
 
@@ -91,7 +96,13 @@ export function registerAutomationTools(server: McpServer, { session }: McpToolD
         if (members.conditions !== undefined) patch.conditions = members.conditions;
         if (members.actions !== undefined) patch.actions = members.actions;
         if (Object.keys(patch).length === 0) throw new Error('Nothing to change.');
-        return executeUpdateAutomation(await session(), ruleId, patch, expectedRevision);
+        return executeUpdateAutomation(
+          await session(),
+          ruleId,
+          patch,
+          'assistant',
+          expectedRevision,
+        );
       }),
   );
 
@@ -103,7 +114,9 @@ export function registerAutomationTools(server: McpServer, { session }: McpToolD
       inputSchema: { ruleId: identifier, enabled: z.boolean() },
     },
     ({ ruleId, enabled }) =>
-      toolResult(async () => executeSetAutomationEnabled(await session(), ruleId, enabled)),
+      toolResult(async () =>
+        executeSetAutomationEnabled(await session(), ruleId, enabled, 'assistant'),
+      ),
   );
 
   server.registerTool(

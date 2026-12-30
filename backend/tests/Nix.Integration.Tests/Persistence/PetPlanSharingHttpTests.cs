@@ -254,6 +254,46 @@ public sealed partial class PetPlanSharingHttpTests(NixPostgresFixture fixture) 
     }
 
     [Fact]
+    public async Task A_view_selection_requires_the_attached_items_saved_view_and_workspace_consent()
+    {
+        using var worker = new RecordingWorker();
+        await using var host = CreateHost(worker);
+        var browser = await SignIn(host);
+        var pet = Guid.NewGuid();
+        await Configure(host, browser, pet, "anthropic");
+        var item = M0SchemaSeed.Alpha.ItemId;
+        using var saved = await host.SendAsync(HttpMethod.Put, $"/api/v1/items/{item}/views", browser,
+            new { views = new[] { new { id = "inbox", name = "My inbox", kind = "list", columns = (string[])["title"] } }, @default = "inbox" });
+        saved.EnsureSuccessStatusCode();
+        var turn = new PetRuntimeRequest("send", Workspace, pet, Guid.NewGuid(), "Read this view",
+            ItemId: item, WorkspaceAccess: true, CurrentViewId: "inbox");
+        foreach (var refused in new[]
+        {
+            turn with { ItemId = null }, turn with { WorkspaceAccess = false },
+            turn with { CurrentViewId = "unknown" }, turn with { CurrentViewId = "inbox&hidden=1" },
+        })
+        {
+            using var denied = await host.SendAsync(HttpMethod.Post, "/api/v1/me/pets/runtime", browser, refused);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, denied.StatusCode);
+        }
+        Assert.Equal(0, worker.Calls);
+        using var sent = await host.SendAsync(HttpMethod.Post, "/api/v1/me/pets/runtime", browser, turn);
+        sent.EnsureSuccessStatusCode();
+        Assert.Equal(1, worker.Calls);
+        using var forwarded = JsonDocument.Parse(worker.Body);
+        Assert.Equal("inbox", forwarded.RootElement.GetProperty("currentViewId").GetString());
+        Assert.DoesNotContain("My inbox", worker.Body, StringComparison.Ordinal);
+        using var scoped = await host.SendAsync(HttpMethod.Post, "/api/v1/me/pets/runtime/note", browser,
+            turn with { RootItemId = item, ReadOnly = true });
+        scoped.EnsureSuccessStatusCode();
+        Assert.Equal(2, worker.Calls);
+        using var note = JsonDocument.Parse(worker.Body);
+        Assert.Equal("inbox", note.RootElement.GetProperty("currentViewId").GetString());
+        Assert.Equal(item, note.RootElement.GetProperty("rootItemId").GetGuid());
+        Assert.True(note.RootElement.GetProperty("readOnly").GetBoolean());
+    }
+
+    [Fact]
     public async Task Key_replacement_and_provider_changes_need_no_new_consent_but_a_missing_provider_key_holds_content()
     {
         using var worker = new RecordingWorker();

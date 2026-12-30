@@ -34,6 +34,17 @@ describe('approval summaries', () => {
     expect(previewProgram({ ...flat, operation: 'create_note', title: 'Plan' })).toBeNull();
   });
 
+  it('leaves the saved view comparison in place without loading a duplicate values table', () => {
+    expect(
+      previewProgram({
+        ...flat,
+        operation: 'set_properties',
+        propertiesJson: '{"points":12}',
+        specJson: JSON.stringify({ view: { containerId: workspace, viewId: 'backlog' } }),
+      }),
+    ).toBeNull();
+  });
+
   it('list property values, quoted safely, without repeating the preview counts', async () => {
     const program = previewProgram({
       ...flat,

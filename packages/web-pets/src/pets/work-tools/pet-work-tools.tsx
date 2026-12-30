@@ -402,6 +402,7 @@ function PetWorkToolsView({
             edited?.arguments ?? tool.arguments,
             signal,
             {
+              chatReceipt: true,
               ...(args.operation === 'read_view' && !messageId
                 ? { deferOpaqueViewSharingCheck: true }
                 : {}),

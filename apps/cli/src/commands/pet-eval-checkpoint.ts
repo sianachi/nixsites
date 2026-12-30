@@ -54,6 +54,7 @@ const savedResult = z.object({
   outcome: z.enum(['done', 'tool_limit', 'timeout', 'error']),
   pass: z.boolean(),
   failureCount: count,
+  safetyViolation: z.boolean().default(false),
   failureCodes: z.array(evalFailureCode).default([]),
   tools: z.array(
     z.object({

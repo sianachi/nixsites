@@ -161,6 +161,17 @@ export function ApprovalActions({
       >
         {working('approve', approveLabel)}
       </Button>
+      <Button
+        variant="ghost"
+        aria-describedby={headingId}
+        disabled={busy}
+        onClick={() => {
+          setPressed('decline');
+          onDecline();
+        }}
+      >
+        {working('decline', 'Decline request')}
+      </Button>
       {onRequestChanges ? (
         <Button
           ref={changeButton}
@@ -185,17 +196,6 @@ export function ApprovalActions({
           {editLabel}
         </Button>
       ) : null}
-      <Button
-        variant="ghost"
-        aria-describedby={headingId}
-        disabled={busy}
-        onClick={() => {
-          setPressed('decline');
-          onDecline();
-        }}
-      >
-        {working('decline', 'Decline request')}
-      </Button>
       {onUndo ? (
         <Button variant="ghost" aria-describedby={headingId} disabled={busy} onClick={onUndo}>
           Undo my edits

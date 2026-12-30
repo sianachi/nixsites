@@ -824,6 +824,28 @@ describe('usePetRuntime errorKind and retryWatch', () => {
     expect(result.current.error).not.toBe('');
   });
 
+  it('reports a full archive without confirming a new conversation', async () => {
+    client.query.mockImplementation(() => new Promise<never>(() => undefined));
+    const detail = 'Your chat history is full. Open Past conversations.';
+    client.execute.mockImplementation((endpoint: unknown) => {
+      const operation = (endpoint as { body?: { operation?: string } }).body?.operation;
+      return operation === 'reset'
+        ? Promise.reject(NixApiError.fromProblemDetails(409, { code: 'pets.history_full', detail }))
+        : Promise.resolve(connection());
+    });
+    const { result } = renderHook(() => usePetRuntime(WORKSPACE_ID, PET_ID, true));
+    await act(async () => {
+      expect(await result.current.reset()).toBe(false);
+    });
+    expect(result.current.errorKind).toBe('command');
+    expect(result.current.error).toBe(detail);
+    client.execute.mockResolvedValue(connection());
+    await act(async () => {
+      expect(await result.current.reset()).toBe(true);
+    });
+    expect(result.current.error).toBe('');
+  });
+
   it('marks a failed one-off command (reload) "command"', async () => {
     // Never resolves - see the send test above for why.
     client.query.mockImplementation(() => new Promise<never>(() => undefined));
@@ -911,6 +933,61 @@ describe('usePetRuntime errorKind and retryWatch', () => {
     expect(sendBodies[1]?.workspaceMap).toBeNull();
   });
 
+  it('forwards a selected view only on a workspace turn sharing its single item', async () => {
+    client.query.mockResolvedValue(connection());
+    const { result } = renderHook(() => usePetRuntime(WORKSPACE_ID, PET_ID, true));
+    const input = {
+      text: 'Read this view',
+      model: '',
+      itemId: WORKSPACE_ID,
+      workspaceAccess: true,
+      currentViewId: 'backlog',
+    };
+    for (const send of [
+      input,
+      { ...input, workspaceAccess: false },
+      { ...input, itemIds: [PET_ID] },
+      { ...input, consentMode: 'plan' as const },
+      { text: 'Next', model: '', workspaceAccess: true },
+    ]) {
+      await act(async () => {
+        await result.current.send(send);
+      });
+    }
+    const bodies = client.execute.mock.calls
+      .map(([endpoint]) => (endpoint as { body?: Record<string, unknown> }).body)
+      .filter((body) => body?.operation === 'send');
+    expect(bodies.map((body) => body?.currentViewId)).toEqual([
+      'backlog',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('binds a note view to that note alone, preserving read-only access', async () => {
+    client.query.mockResolvedValue(connection());
+    const root = '66666666-6666-4666-8666-666666666666';
+    const { result } = renderHook(() => usePetRuntime(WORKSPACE_ID, PET_ID, true, root));
+    for (const itemId of [root, WORKSPACE_ID]) {
+      await act(async () => {
+        await result.current.send({
+          text: 'Read this view',
+          model: '',
+          workspaceAccess: true,
+          itemId,
+          currentViewId: 'backlog',
+        });
+      });
+    }
+    const bodies = client.execute.mock.calls
+      .map(([endpoint]) => (endpoint as { body?: Record<string, unknown> }).body)
+      .filter((body) => body?.operation === 'send');
+    expect(bodies.map((body) => body?.currentViewId)).toEqual(['backlog', undefined]);
+    expect(bodies.every((body) => body?.readOnly === true && body.rootItemId === root)).toBe(true);
+  });
+
   it('ignores a setRuntime call bound to a stale generation once the pet has moved on', async () => {
     client.query.mockResolvedValue(connection());
     const { result, rerender } = renderHook(
@@ -973,6 +1050,7 @@ describe('usePetRuntime errorKind and retryWatch', () => {
       code: 'pets.busy',
       detail: 'The companion is already handling another request.',
     },
+    { status: 409, code: 'pets.history_full', detail: 'Your chat history is full.' },
     { status: 403, code: 'pets.budget_exhausted', detail: "This month's pet budget is used up." },
   ])('keeps the note chat available for retry after $code', async ({ status, code, detail }) => {
     const root = '66666666-6666-4666-8666-666666666666';

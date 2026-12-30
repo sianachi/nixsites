@@ -29,7 +29,6 @@ import {
   DayPetSpend,
 } from '../productivity/day-pet-widgets';
 import {
-  DayAutomations,
   DayCountdown,
   DayHabitStreaks,
   DayRecentFiles,
@@ -325,8 +324,6 @@ function WidgetContent({
       return <DayAskPet />;
     case 'pet-spend':
       return <DayPetSpend />;
-    case 'automations':
-      return <DayAutomations />;
     case 'recent-files':
       return <DayRecentFiles />;
     case 'saved-view':

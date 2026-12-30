@@ -77,7 +77,9 @@ public sealed record QuerySpec(ImmutableArray<FilterRule> Rules, QueryOrder Orde
 /// <see langword="true"/> for everything beneath (the closure), <see langword="false"/> for the
 /// direct children only (<c>parent_id</c>).
 /// </param>
-public sealed record QueryScope(ItemId ParentId, bool Descendants);
+/// <param name="RowId">Optional exact direct child, in addition to all other predicates.</param>
+/// <param name="RowTitle">Optional exact title, instead of an identifier.</param>
+public sealed record QueryScope(ItemId ParentId, bool Descendants, ItemId? RowId = null, string? RowTitle = null);
 
 /// <summary>How rows are grouped.</summary>
 /// <param name="Key">

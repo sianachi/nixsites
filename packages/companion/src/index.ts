@@ -30,7 +30,11 @@ export { knownWebUrls, webGateContext, webUrlKey, MAX_WEB_READS_WITHOUT_CARD } f
 export { canApplyWithoutAsking, hasExternalLink } from './auto-apply.js';
 export { loadPreviewContext, type PreviewContext } from './context.js';
 export { checkNoteScopedItem, prepareNoteScopedTool, type NoteToolScope } from './scope.js';
-export { structureFingerprint, type StructureFingerprint } from './guards.js';
+export {
+  structureFingerprint,
+  canReadOpaqueWorkspaceData,
+  type StructureFingerprint,
+} from './guards.js';
 export { readStructure, type ReadStructureResult } from './structure/read-structure.js';
 export { describeToolCall } from './preview.js';
 export type { PreviewModel, PreviewNode } from '@nix/structure-spec';

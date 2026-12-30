@@ -232,8 +232,11 @@ public sealed partial class ItemTree(
 
         if (before is { } cursor && beforeId is { } id)
         {
-            query = query.Where(item => item.LastModifiedAt < cursor
-                || (item.LastModifiedAt == cursor && item.Id.Value.CompareTo(id) < 0));
+            // Compare the same pair that orders the page. EF maps the typed id as a whole.
+            var cursorId = ItemId.From(id);
+            query = query.Where(item => EF.Functions.LessThan(
+                ValueTuple.Create(item.LastModifiedAt, item.Id),
+                ValueTuple.Create(cursor, cursorId)));
         }
 
         return await query

@@ -1,7 +1,7 @@
 ---
 name: looking
 description: Check a canvas with nix_look and inspect a saved view through its structure.
-triggers: \b(views?|boards?|kanban|calendars?|timelines?|gallery|grid|tables?|lists?|charts?|dashboards?|canvas\w*|draw\w*|drew|sketch\w*|doodl\w*|whiteboard|diagrams?|flow ?charts?|mind ?maps?|wireframes?|freehand|handwrit\w*|custom|invent\w*|nicer|prettier|prettif\w*|beautif\w*|restyle|redesign\w*|layout|look (better|good|nicer)|cards?|tabs?|home ?page|landing|tidy\w*)\b
+triggers: \b(views?|appears? in|shows? up in|visible in|boards?|kanban|calendars?|timelines?|gallery|grid|sheets?|outlines?|tables?|lists?|charts?|dashboards?|canvas\w*|draw\w*|drew|sketch\w*|doodl\w*|whiteboard|diagrams?|flow ?charts?|mind ?maps?|wireframes?|freehand|handwrit\w*|custom|invent\w*|nicer|prettier|prettif\w*|beautif\w*|restyle|redesign\w*|layout|look (better|good|nicer)|cards?|tabs?|home ?page|landing|tidy\w*)\b
 ---
 Checking a canvas or a saved view
 

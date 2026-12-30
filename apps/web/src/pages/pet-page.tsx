@@ -31,6 +31,7 @@ import { usePetRunFeed } from '../panel/use-pet-run-feed';
 import { petJobHref } from './editor/pet-job-routing';
 import { bodyNoun } from './editor/lock-copy';
 import { useActivePetItemDialog, usePetItemDialogOwner } from './editor/pet-dialog-owner';
+import { DialogCallControls } from '@nix/web-pets/pets/calls/media-host';
 import { usePetRuntime } from '@nix/web-pets/pets/use-pet-runtime';
 import { PetCompanion } from '@nix/web-pets/pets/pet-companion';
 import { usePetSettings } from '@nix/web-platform/api/use-pet-settings';
@@ -127,6 +128,7 @@ export function NoteChatDrawer({
             reviewOpen ? 'sm:ml-auto sm:w-full sm:max-w-6xl' : 'sm:ml-auto sm:w-128',
           )}
         >
+          <DialogCallControls />
           <div className="flex min-h-0 min-w-0 flex-1">
             <PetCanvasReviewPane className="flex-1 sm:border-e sm:border-divider" />
             <div

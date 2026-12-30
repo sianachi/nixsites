@@ -191,6 +191,82 @@ public sealed partial class PetRunStoreTests
         Assert.False(Assert.Single(adapter.Resolutions).GetProperty("success").GetBoolean());
     }
 
+    [Theory]
+    [Trait("Category", "PetPlanReadBatch")]
+    [InlineData(true, false, "cancelled")]
+    [InlineData(false, false, "review_required")]
+    [InlineData(true, true, "review_required")]
+    public async Task An_inactive_source_only_releases_a_cancelled_plan_that_never_started(bool inactive, bool readFirst, string expected)
+    {
+        var prepared = await CreatePreparedPairAsync();
+        using var adapter = new ReadBatchAdapter(prepared.First.Value, prepared.Second.Value, readWithoutAsking: readFirst, readOnly: true, mixed: false)
+        {
+            FailedReceipt = new { resolved = false, sourceInactive = inactive }
+        };
+        await using var host = CreateReadPlanHost(adapter);
+        adapter.Host = host;
+        var browser = await SignInAsync(host);
+        var route = await StartReadBatchAsync(host, browser, adapter, prepared.Run.State.GetProperty("petId").GetGuid());
+        var pending = await WaitForRunAsync(host, browser, route, readFirst ? "review_required" : "waiting_for_approval");
+        using var cancelled = await host.SendAsync(HttpMethod.Post, route + "/cancel", browser,
+            new { expectedRunRevision = pending.GetProperty("revision").GetInt64(), requestId = Guid.NewGuid() });
+        cancelled.EnsureSuccessStatusCode();
+        var stopped = await WaitForRunAsync(host, browser, route, expected);
+        Assert.Equal(readFirst ? "applied" : "cancelled", stopped.GetProperty("plan").GetProperty("steps")[0].GetProperty("status").GetString());
+        Assert.Equal(readFirst ? 1 : 0, adapter.ReadCalls);
+        Assert.Equal(0, adapter.WriteDispatches);
+        Assert.Equal(0, adapter.ModelCalls);
+        Assert.NotEmpty(adapter.Resolutions);
+        Assert.All(adapter.Resolutions, result => Assert.Equal(readFirst, result.GetProperty("success").GetBoolean()));
+        if (expected == "review_required")
+        {
+            Assert.Equal("pet_plans.source_unavailable", stopped.GetProperty("failure").GetProperty("code").GetString());
+        }
+        else
+        {
+            // A second device can send a fresh cancellation. A closing receipt
+            // for the reset chat must not be retried or sent to another turn.
+            var revision = stopped.GetProperty("revision").GetInt64();
+            using var repeated = await host.SendAsync(HttpMethod.Post, route + "/cancel", browser,
+                new { expectedRunRevision = revision, requestId = Guid.NewGuid() });
+            repeated.EnsureSuccessStatusCode();
+            using var saved = await SiteHttpHost.JsonAsync(repeated);
+            Assert.Equal("cancelled", saved.RootElement.GetProperty("status").GetString());
+            Assert.Equal(revision, saved.RootElement.GetProperty("revision").GetInt64());
+            Assert.Single(adapter.Resolutions);
+        }
+    }
+
+    [Theory]
+    [Trait("Category", "PetPlanReadBatch")]
+    [InlineData(true, "cancelled")]
+    [InlineData(false, "review_required")]
+    public async Task Cancelling_before_adoption_needs_a_receipt_or_an_inactive_turn(bool inactive, string expected)
+    {
+        var prepared = await CreatePreparedPairAsync();
+        using var adapter = new ReadBatchAdapter(prepared.First.Value, prepared.Second.Value, readWithoutAsking: false, readOnly: true, mixed: false, writeOnly: true)
+        {
+            FailedReceipt = new { cancelled = false, sourceInactive = inactive }
+        };
+        await using var host = CreateReadPlanHost(adapter);
+        adapter.Host = host;
+        var browser = await SignInAsync(host);
+        var route = await StartReadBatchAsync(host, browser, adapter, prepared.Run.State.GetProperty("petId").GetGuid());
+        var pending = await WaitForRunAsync(host, browser, route, "review_required");
+        Assert.Equal(JsonValueKind.Null, pending.GetProperty("plan").ValueKind);
+        using var cancelled = await host.SendAsync(HttpMethod.Post, route + "/cancel", browser,
+            new { expectedRunRevision = pending.GetProperty("revision").GetInt64(), requestId = Guid.NewGuid() });
+        cancelled.EnsureSuccessStatusCode();
+        var stopped = await WaitForRunAsync(host, browser, route, expected);
+        Assert.Equal(JsonValueKind.Null, stopped.GetProperty("plan").ValueKind);
+        Assert.Single(adapter.Cancellations);
+        Assert.Empty(adapter.Resolutions);
+        Assert.Equal(0, adapter.ReadCalls);
+        Assert.Equal(0, adapter.WriteDispatches);
+        Assert.Equal(0, adapter.ModelCalls);
+        Assert.Equal("Second prepared note", await ReadPreparedTitleAsync(prepared.Second));
+    }
+
     private SiteHttpHost CreateReadPlanHost(ReadBatchAdapter adapter) => SiteHttpHost.Create(fixture,
         new Dictionary<string, string?>
         {
@@ -237,6 +313,7 @@ public sealed partial class PetRunStoreTests
         internal ConcurrentQueue<JsonElement> Supersessions { get; } = new();
         internal Guid[] RevisedWriteTargets { get; set; } = [];
         internal string? WriteOutcome { get; set; }
+        internal object? FailedReceipt { get; init; }
         internal ConcurrentQueue<string> WrittenReceipts { get; } = new();
         internal ConcurrentQueue<JsonElement> Cancellations { get; } = new();
         internal bool HoldInspection { get; set; }
@@ -312,13 +389,13 @@ public sealed partial class PetRunStoreTests
                         {
                             Resolutions.Enqueue(payload.RootElement.Clone());
                         }
-                        return Json(new { resolved = true });
+                        return Json(FailedReceipt ?? new { resolved = true });
                     case "plan_tools_cancel":
                         using (var payload = JsonDocument.Parse(root.GetProperty("planPayload").GetString()!))
                         {
                             Cancellations.Enqueue(payload.RootElement.Clone());
                         }
-                        return Json(new { cancelled = true });
+                        return Json(FailedReceipt ?? new { cancelled = true });
                     case "plan_task_step":
                         ModelCalls++;
                         if (RevisedWriteTargets.Length > 0)

@@ -640,6 +640,56 @@ describe('nixctl mcp notification, reminder and automation tools', () => {
     }
   });
 
+  it('keeps background routines off through direct, merged and generic MCP writes', async () => {
+    const actions = [{ type: 'start_pet_run', brief: 'Check progress' }];
+    const trigger = { type: 'schedule', freq: 'daily', interval: 1, time: '08:00' };
+    const rule = {
+      name: 'Review',
+      enabled: true,
+      scopeItemId: WORKSPACE,
+      trigger,
+      conditions: [],
+      actions,
+    };
+    const { fetchImpl, calls } = stub(() =>
+      Response.json(automationRule({ ...rule, enabled: false })),
+    );
+    const connected = await connect('owner', fetchImpl);
+    try {
+      const denied = async (name: string, args: Record<string, unknown>) => {
+        const result = await connected.client.callTool({ name, arguments: args });
+        expect(result.isError, name).toBe(true);
+        expect(JSON.stringify(result.content), name).toContain('disabled draft');
+      };
+      await denied('create_automation', { workspaceId: WORKSPACE, ...rule });
+      await denied('update_automation', { ruleId: RULE, enabled: true });
+      await denied('set_automation_enabled', { ruleId: RULE, enabled: true });
+      await denied('run_nix_action', {
+        operationId: 'CreateAutomation',
+        path: { workspaceId: WORKSPACE },
+        body: rule,
+        confirm: true,
+      });
+      await denied('run_nix_action', {
+        operationId: 'UpdateAutomation',
+        path: { ruleId: RULE },
+        body: { expectedRevision: 4, rule },
+        confirm: true,
+      });
+      expect(calls.every((call) => call.method === 'GET')).toBe(true);
+      const saved = await connected.client.callTool({
+        name: 'create_automation',
+        arguments: { workspaceId: WORKSPACE, ...rule, enabled: false },
+      });
+      expect(saved.isError).toBeFalsy();
+      expect(calls.filter((call) => call.method === 'POST').map((call) => call.body)).toEqual([
+        { ...rule, enabled: false },
+      ]);
+    } finally {
+      await connected.close();
+    }
+  });
+
   it('creates a rule and updates it by merging onto the current rule behind its revision', async () => {
     const { fetchImpl, calls } = stub((method) =>
       Response.json(automationRule(method === 'PUT' ? { name: 'Evening', revision: 5 } : {}), {

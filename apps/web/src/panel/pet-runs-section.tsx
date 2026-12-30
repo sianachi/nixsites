@@ -1,17 +1,14 @@
 import {
-  automations,
   isNixApiError,
   petRuns,
   petPlans,
   search,
   type NixClient,
-  type PetRunAbility,
   type PetRunResponse,
   type SearchHit,
 } from '@nix/api-client';
 import { Button, Checkbox, Field, Input, Text, focusRing } from '@nix/ui';
 import type {
-  ConversationJobDraft,
   ConversationJobMessage,
   ConversationJobs,
   ConversationPlanBatch,
@@ -20,14 +17,6 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import { isPetJobMessage } from './pet-job-message';
 import { PetPeerSection } from './pet-peer-section';
 import { PetRunCard, PetRunStatusTag } from './pet-run-card';
-import {
-  PetRoutines,
-  RoutineFields,
-  routineDraft,
-  routineFollowUps,
-  routinePresets,
-  routineTrigger,
-} from './pet-routines';
 import { usePetRunFeed } from './use-pet-run-feed';
 import { usePetPlanFeed } from './use-pet-plan-feed';
 import { PetPlanCard } from './pet-plan-card';
@@ -346,7 +335,7 @@ export function usePetDialogJobs({
       }
     },
     ...(enabled ? { attachMessage } : {}),
-    panel: (message): ReactNode =>
+    panel: (): ReactNode =>
       client === null || (feed.status === 'loading' && error === null) ? null : (
         <section
           aria-label="Pet work"
@@ -422,23 +411,19 @@ export function usePetDialogJobs({
             </>
           )}
           {target !== null && availabilityKnown ? (
-            <>
-              <JobOptions
-                key={target.id}
-                client={client}
-                workspaceId={workspaceId}
-                target={target}
-                enabled={enabled}
-                abilities={feed.status === 'ready' ? feed.data.abilities : []}
-                scope={scope}
-                onScopeChange={(next) => {
-                  setSelectedScope({ itemId: target.id, scope: next });
-                }}
-                message={message}
-                starting={sending}
-                planMode={planEnabled}
-              />
-            </>
+            <JobOptions
+              key={target.id}
+              client={client}
+              workspaceId={workspaceId}
+              target={target}
+              enabled={enabled}
+              scope={scope}
+              onScopeChange={(next) => {
+                setSelectedScope({ itemId: target.id, scope: next });
+              }}
+              starting={sending}
+              planMode={planEnabled}
+            />
           ) : null}
         </section>
       ),
@@ -608,10 +593,8 @@ function JobOptions({
   workspaceId,
   target,
   enabled,
-  abilities,
   scope,
   onScopeChange,
-  message,
   starting,
   planMode = false,
 }: {
@@ -619,91 +602,12 @@ function JobOptions({
   readonly workspaceId: string;
   readonly target: Source;
   readonly enabled: boolean;
-  readonly abilities: readonly PetRunAbility[];
   readonly scope: JobScope;
   readonly onScopeChange: (scope: JobScope) => void;
-  readonly message: ConversationJobDraft;
   readonly starting: boolean;
   readonly planMode?: boolean;
 }): ReactElement {
   const [open, setOpen] = useState(false);
-  const [scheduled, setScheduled] = useState(false);
-  const [routine, setRoutine] = useState(() => routineDraft(target.title ?? ''));
-  const [selected, setSelected] = useState<readonly string[]>([]);
-  const [revision, setRevision] = useState(0);
-  const scheduleToggle = useRef<HTMLInputElement>(null);
-  const savingRef = useRef(false);
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const selectedAbilities = abilities.filter(({ id }) => selected.includes(id));
-  const canRename = selectedAbilities.some(({ id }) => id === 'task.rename');
-  const disabled = saving || starting;
-  const canSave =
-    !disabled &&
-    validBrief(message.text) &&
-    selectedAbilities.length > 0 &&
-    routine.name.trim().length > 0 &&
-    routineTrigger(routine) !== null &&
-    (!routine.autoRename ||
-      routine.trigger !== 'schedule' ||
-      !canRename ||
-      (routine.from.trim().length > 0 &&
-        routine.to.trim().length > 0 &&
-        routine.from !== routine.to &&
-        !/\p{Cc}/u.test(routine.from) &&
-        !/\p{Cc}/u.test(routine.to)));
-
-  function refreshRoutines(): void {
-    setRevision((prior) => prior + 1);
-  }
-
-  async function saveRoutine(): Promise<void> {
-    if (!canSave || savingRef.current) return;
-    savingRef.current = true;
-    setSaving(true);
-    setProblem(null);
-    setNotice(null);
-    try {
-      const rule = automations.petRoutineRuleInputSchema.parse({
-        name: routine.name.trim(),
-        enabled: true,
-        scopeItemId: target.id,
-        trigger: routineTrigger(routine),
-        conditions: [],
-        actions: [
-          {
-            type: 'start_pet_run',
-            brief: message.text.trim(),
-            sourceItemIds: scope.sources.map(({ id }) => id),
-            includeTargetText: scope.includeTargetText,
-            abilities: selectedAbilities.map(({ id }) => id),
-            ...(canRename && routine.trigger === 'schedule' && routine.autoRename
-              ? { autoRename: { from: routine.from, to: routine.to } }
-              : {}),
-          },
-          ...routineFollowUps(routine, target.id),
-        ],
-      });
-      await client.execute(automations.create(workspaceId, rule));
-      message.onStarted();
-      scheduleToggle.current?.focus();
-      onScopeChange(itemOnly);
-      setScheduled(false);
-      setSelected([]);
-      setRoutine(routineDraft(target.title ?? ''));
-      setNotice(`Saved routine “${rule.name}”.`);
-      refreshRoutines();
-    } catch (reason) {
-      setProblem(
-        isNixApiError(reason) ? reason.message : 'The routine could not be saved. Try again.',
-      );
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
-    }
-  }
-
   return (
     <details
       className="min-w-0"
@@ -715,145 +619,44 @@ function JobOptions({
         className={`min-h-11 cursor-pointer py-2 any-pointer-coarse:min-h-(--control-lg) ${focusRing}`}
       >
         <Text as="span" variant="bodySmall">
-          {planMode ? 'Routine options' : 'Job options'}
+          {planMode ? 'Connected tools' : 'Job options'}
         </Text>
       </summary>
       {open ? (
         <div className="mt-2 flex min-w-0 flex-col gap-2">
-          {enabled ? (
+          {enabled && !planMode ? (
             <>
-              {!planMode || scheduled ? (
-                <SourcePicker
-                  client={client}
-                  itemId={target.id}
-                  workspaceId={workspaceId}
-                  sources={scope.sources}
-                  setSources={(sources) => {
-                    onScopeChange({ ...scope, sources });
-                  }}
-                  disabled={disabled}
-                />
-              ) : null}
-              {target.type === 'note' && (!planMode || scheduled) ? (
+              <SourcePicker
+                client={client}
+                itemId={target.id}
+                workspaceId={workspaceId}
+                sources={scope.sources}
+                setSources={(sources) => {
+                  onScopeChange({ ...scope, sources });
+                }}
+                disabled={starting}
+              />
+              {target.type === 'note' ? (
                 <Checkbox
-                  label={scheduled ? 'Include note text in each run' : 'Include note text'}
+                  label="Include note text"
                   checked={scope.includeTargetText}
-                  disabled={disabled}
+                  disabled={starting}
                   onChange={(event) => {
                     onScopeChange({ ...scope, includeTargetText: event.target.checked });
                   }}
                 />
               ) : null}
-              {!scheduled && !planMode ? (
-                <Checkbox
-                  label="Use the whole workspace"
-                  checked={scope.workspaceScope}
-                  disabled={disabled}
-                  onChange={(event) => {
-                    onScopeChange({ ...scope, workspaceScope: event.target.checked });
-                  }}
-                />
-              ) : null}
-              {target.type === 'note' ? (
-                <>
-                  <Checkbox
-                    ref={scheduleToggle}
-                    label="Schedule this job daily"
-                    checked={scheduled}
-                    disabled={disabled}
-                    onChange={(event) => {
-                      setScheduled(event.target.checked);
-                      if (event.target.checked && scope.workspaceScope) {
-                        onScopeChange({ ...scope, workspaceScope: false });
-                      }
-                    }}
-                  />
-                  {scheduled ? (
-                    <>
-                      <fieldset aria-label="Abilities" className="flex min-w-0 flex-col gap-1">
-                        {abilities.map((ability) => (
-                          <Checkbox
-                            key={ability.id}
-                            label={abilityLabels.get(ability.id) ?? ability.name}
-                            checked={selected.includes(ability.id)}
-                            disabled={
-                              disabled || (selected.length >= 32 && !selected.includes(ability.id))
-                            }
-                            onChange={(event) => {
-                              const checked = event.target.checked;
-                              setSelected((prior) =>
-                                checked
-                                  ? [...prior, ability.id]
-                                  : prior.filter((id) => id !== ability.id),
-                              );
-                            }}
-                          />
-                        ))}
-                      </fieldset>
-                      <div className="flex flex-wrap gap-2">
-                        {routinePresets.map((preset) => (
-                          <Button
-                            key={preset.label}
-                            type="button"
-                            variant="secondary"
-                            disabled={disabled}
-                            onClick={() => {
-                              setRoutine({ ...routine, ...preset.draft, autoRename: false });
-                              message.restore?.(
-                                preset.brief,
-                                routinePresets.map((entry) => entry.brief),
-                              );
-                              // Both briefs ask the pet to report back, which is a comment.
-                              if (abilities.some(({ id }) => id === 'task.comment'))
-                                setSelected((prior) =>
-                                  prior.includes('task.comment')
-                                    ? prior
-                                    : [...prior, 'task.comment'],
-                                );
-                            }}
-                          >
-                            {preset.label}
-                          </Button>
-                        ))}
-                      </div>
-                      <RoutineFields
-                        draft={routine}
-                        onChange={setRoutine}
-                        disabled={disabled}
-                        canRename={canRename}
-                      />
-                      <div>
-                        <Button
-                          type="button"
-                          disabled={!canSave}
-                          onClick={() => void saveRoutine()}
-                        >
-                          {saving ? 'Saving routine…' : 'Save routine'}
-                        </Button>
-                      </div>
-                    </>
-                  ) : null}
-                </>
-              ) : null}
+              <Checkbox
+                label="Use the whole workspace"
+                checked={scope.workspaceScope}
+                disabled={starting}
+                onChange={(event) => {
+                  onScopeChange({ ...scope, workspaceScope: event.target.checked });
+                }}
+              />
             </>
           ) : null}
-          <PetRoutines
-            client={client}
-            itemId={target.id}
-            workspaceId={workspaceId}
-            revision={revision}
-          />
           <PetPeerSection itemId={target.id} workEnabled={enabled} />
-          {problem === null ? null : (
-            <Text variant="note" role="alert">
-              {problem}
-            </Text>
-          )}
-          {notice === null ? null : (
-            <Text variant="note" role="status">
-              {notice}
-            </Text>
-          )}
         </div>
       ) : null}
     </details>

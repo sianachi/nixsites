@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { stubCoreApi, STUB_DEFAULT_PREFERENCES } from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 import { App } from '../../../app';
+// Load the real lazy route during collection so the first assertion waits only for the UI.
+import '../../../pages/settings-page';
 
 beforeEach(() => {
   signedIn();

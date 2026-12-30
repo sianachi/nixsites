@@ -2664,6 +2664,27 @@ describe('reading values, the calendar, and completing tasks', () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
+  it('continues plain chat listings from nextSkip and rejects invalid offsets', async () => {
+    const children = Array.from({ length: 55 }, (_, index) =>
+      child(String(index).padStart(8, '0') + '-4444-4444-8444-444444444444', {}),
+    );
+    const { ports, signal } = listSetup(children);
+    const list = (skip: number) =>
+      runWorkspaceTool(
+        ports,
+        workspace,
+        input('list_items', { parentId: containerId, query: JSON.stringify({ skip }) }),
+        signal,
+      );
+    const page = JSON.parse((await list(0)).text) as { nextSkip: number; items: unknown[] };
+    expect(page.items).toHaveLength(50);
+    expect(page.nextSkip).toBe(50);
+    expect(JSON.parse((await list(page.nextSkip)).text)).toMatchObject({
+      truncated: false,
+      items: children.slice(50).map(({ id }) => ({ id })),
+    });
+    await expect(list(-1)).rejects.toThrow('skip');
+  });
   it('pages voice listings within the lock-check limit without expanding children', async () => {
     const children = Array.from({ length: 26 }, (_, index) => ({
       ...child(`${String(index).padStart(8, '0')}-4444-4444-8444-444444444444`, {}),

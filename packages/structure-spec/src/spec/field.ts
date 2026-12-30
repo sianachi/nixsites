@@ -30,7 +30,7 @@ export const FIELD_SPEC_TYPES = [
 ] as const;
 
 /**
- * A type whose key is always its own type name (`PropertySchemaRules.cs`'s rule for these five;
+ * A type whose key is always its own type name (`PropertySchemaRules.cs`'s rule for these fields;
  * see `keys.ts`'s `keyFor`, which re-exports this list rather than keeping its own copy). A field
  * spec may still omit `key` for one of these, but it may not declare a different one - that would
  * be silently overridden downstream, which is worse than refusing it here.
@@ -67,7 +67,8 @@ export const fieldSpecSchema = z
       .min(1)
       .max(64)
       .regex(/^[a-z][a-z0-9_]*$/)
-      .optional(),
+      .optional()
+      .describe('Omit key for reminder and task fields. The key is their type. Labels can differ.'),
     type: z.enum(FIELD_SPEC_TYPES),
     options: z.array(z.string().min(1).max(60)).min(1).max(30).optional(),
     required: z.boolean().optional(),

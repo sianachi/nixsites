@@ -394,6 +394,7 @@ export async function executePetToolRun(
         tool.arguments,
         AbortSignal.timeout(90000),
         {
+          chatReceipt: true,
           deferOpaqueViewSharingCheck: true,
           ...webGate(runtime.tools, userTexts),
           ...(scope ? { scope } : {}),

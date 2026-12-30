@@ -22,6 +22,7 @@ import {
   type Location,
 } from 'react-router';
 
+import { DialogCallControls } from '@nix/web-pets/pets/calls/media-host';
 import { useLayoutKind } from '@nix/web-foundation/layout/viewport';
 import { GroupChatPage } from '../pages/group-chat-page';
 import { WorkspacesPage } from '../pages/workspaces-page';
@@ -256,6 +257,7 @@ export function RouteDialog({ tree }: Pick<ShellContext, 'tree'>): ReactNode {
           onClose={dialog.close}
           className={width}
         >
+          <DialogCallControls />
           <Suspense fallback={null}>
             <Screen />
           </Suspense>

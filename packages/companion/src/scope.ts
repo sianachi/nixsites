@@ -3,7 +3,13 @@ import { items, structure, type Item } from '@nix/api-client';
 import type { CompanionPorts } from './ports.js';
 import { isPetItemWithheld, itemInWorkspace, requirePetItem } from './guards.js';
 import { listedItems } from './read/list-items.js';
-import { READ_ONLY_OPERATIONS, WorkspaceToolRefusal, type WorkspaceToolArgs } from './tool-args.js';
+import {
+  NOTE_SCOPED_OPERATIONS,
+  READ_ONLY_OPERATIONS,
+  withinNoteView,
+  WorkspaceToolRefusal,
+  type WorkspaceToolArgs,
+} from './tool-args.js';
 
 export interface NoteToolScope {
   rootItemId: string;
@@ -13,33 +19,6 @@ export interface NoteToolScope {
 const MAX_ANCESTORS = 128;
 const MAX_SEARCH_ITEMS = 500;
 const MAX_RESULTS = 50;
-
-/** New operations need an explicit subtree check before becoming available to note chats. */
-const SCOPED_OPERATIONS: ReadonlySet<WorkspaceToolArgs['operation']> = new Set([
-  'list_items',
-  'search',
-  'read_item',
-  'read_note',
-  'search_note',
-  'read_structure',
-  'create_note',
-  'append_note',
-  'replace_section',
-  'replace_passage',
-  'rename_item',
-  'move_item',
-  'set_properties',
-  'trash_item',
-  'create_structured',
-  'add_view',
-  'update_view',
-  'remove_view',
-  'create_entries',
-  'add_fields',
-  'edit_fields',
-  'edit_form',
-  'set_recurrence',
-]);
 
 export async function checkNoteScopedItem(
   ports: CompanionPorts,
@@ -95,7 +74,10 @@ export async function prepareNoteScopedTool(
   z.uuid().parse(scope.rootItemId);
   if (scope.readOnly && !READ_ONLY_OPERATIONS.has(args.operation))
     throw new WorkspaceToolRefusal('This note conversation is read only. No changes were made.');
-  if (!SCOPED_OPERATIONS.has(args.operation))
+  if (
+    !NOTE_SCOPED_OPERATIONS.has(args.operation) ||
+    !withinNoteView(scope.rootItemId, args.operation, args.itemId, args.specJson)
+  )
     throw new WorkspaceToolRefusal(
       'This operation cannot be limited to the selected note and its children. Use the workspace conversation for this request.',
     );

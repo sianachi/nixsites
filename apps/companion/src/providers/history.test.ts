@@ -3,7 +3,12 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { defaultTitle, earlierTranscript, replaceIndex } from '../core/account.ts';
+import {
+  defaultTitle,
+  earlierTranscript,
+  HistoryFullError,
+  replaceIndex,
+} from '../core/account.ts';
 import { completed, harness, IDS, keyOf, request } from '../testing/testing.ts';
 
 const key = keyOf(request());
@@ -109,7 +114,7 @@ describe('history', () => {
     expect(list.history).toHaveLength(32);
     expect(list.history[0]?.title).toBe('t32');
     await turn(h, 1);
-    await expect(op(h, 'reset')).rejects.toThrow('conversation history is full');
+    await expect(op(h, 'reset')).rejects.toThrow(HistoryFullError);
     // Nothing is lost: the live conversation is still there.
     expect(h.account.snapshot(key).messages).toHaveLength(2);
   });

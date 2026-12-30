@@ -53,6 +53,14 @@ function resolveReference(root: unknown, reference: string): unknown {
 }
 
 describe('buildPetTools', () => {
+  it('describes the implicit title and safe recovery from an interrupted import', () => {
+    const tools = new Map(buildPetTools().map((tool) => [tool.name, tool.description]));
+    expect(tools.get('nix_add_view')).toContain('columns:["cost"]');
+    expect(tools.get('nix_create_entries')).toContain('notAttempted');
+    expect(tools.get('nix_read_item')).toMatch(/properties.*reminder.*nix_read_structure/);
+    expect(tools.get('nix_list_items')).toContain('nix_read_item');
+    expect(tools.get('nix_read_note')).toContain('named note');
+  });
   it('resolves every local schema reference against the final tool inputSchema root', () => {
     const unresolved: string[] = [];
     let references = 0;
@@ -84,6 +92,27 @@ describe('buildPetTools', () => {
       expect(description).toContain(FORMULA_FUNCTION_NAMES.join(', '));
     }
   });
+  it('clarifies table views and fixed reminder keys where a tool proposes fields', () => {
+    for (const name of ['nix_add_view', 'nix_create_structured']) {
+      const tool = buildPetTools().find((entry) => entry.name === name);
+      expect(tool?.description).toContain('kind:"sheet" for a table');
+      expect(JSON.stringify(tool?.inputSchema)).toContain('Omit key for reminder');
+    }
+  });
+
+  it('names the checks for a view, a reminder and a resumed import in the shared tools', () => {
+    const descriptions = new Map(buildPetTools().map((tool) => [tool.name, tool.description]));
+    expect(descriptions.get('nix_list_items')).toContain('nix_read_view');
+    expect(descriptions.get('nix_read_view')).toContain('absence');
+    for (const name of ['nix_add_view', 'nix_update_view'])
+      expect(descriptions.get(name)).toMatch(/nix_read_structure.*nix_read_view/);
+    expect(descriptions.get('nix_remove_view')).toMatch(/nix_read_structure.*nix_read_structure/);
+    expect(descriptions.get('nix_set_properties')).toMatch(
+      /reminder.*nix_read_structure.*nix_read_item/,
+    );
+    expect(descriptions.get('nix_create_entries')).toMatch(/nix_read_structure.*nix_list_items/);
+  });
+
   it('keeps per-call and total capacity guidance after provider schema normalization', () => {
     const tools = new Map(buildPetTools().map((tool) => [tool.name, tool]));
     expect(tools.get('nix_create_structured')?.description).toContain('up to 6 views per call');

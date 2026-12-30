@@ -2,7 +2,7 @@ import { recurrence } from '@nix/api-client';
 import { compileRecurrence, type RecurrenceSpec, type Step } from '@nix/structure-spec';
 import type { CompanionPorts } from '../ports.js';
 
-function weekdayName(day: number): 'mo' | 'tu' | 'we' | 'th' | 'fr' | 'sa' | 'su' {
+export function weekdayName(day: number): 'mo' | 'tu' | 'we' | 'th' | 'fr' | 'sa' | 'su' {
   switch (day) {
     case 1:
       return 'mo';

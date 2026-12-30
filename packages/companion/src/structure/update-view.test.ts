@@ -73,6 +73,40 @@ function args(patch: object = { name: 'Team tasks' }) {
 }
 
 describe('existing view refinements', () => {
+  it.each([true, false])(
+    'returns a bounded chat receipt for a view edit (saved name matches: %s)',
+    async (matches) => {
+      const { ports, signal, execute, state } = setup();
+      const request = args();
+      const preview = await loadPreviewContext(ports, workspace, request, signal);
+      const saved = {
+        default: 'list',
+        views: [
+          { ...state.views[0], name: matches ? 'Team tasks' : 'Unexpected name' },
+          { id: 'other', kind: 'list', name: 'Unrelated private name' },
+        ],
+        unrenderable: [],
+      };
+      execute.mockResolvedValue(saved);
+      const outcome = await runWorkspaceTool(ports, workspace, JSON.stringify(request), signal, {
+        fence: preview.fingerprint,
+        chatReceipt: true,
+      });
+      expect(execute).toHaveBeenCalledOnce();
+      expect(outcome.text).not.toContain('Unrelated private name');
+      expect(outcome.text).not.toContain('Team tasks');
+      expect(outcome.text).not.toContain('Unexpected name');
+      expect(JSON.parse(outcome.text)).toMatchObject({
+        operation: 'update_view',
+        itemId,
+        outcome: matches ? 'confirmed' : 'uncertain',
+      });
+      expect(outcome.text).toMatch(/nix_read_structure.*nix_read_view/);
+      expect(outcome.touchedParents).toEqual([itemId]);
+      expect(outcome.readOnly).toBe(false);
+      if (!matches) expect(outcome.text).toContain('Do not repeat');
+    },
+  );
   it('previews the actual before and after and writes no fields or unrelated settings', async () => {
     const { ports, signal, execute, state } = setup();
     const request = args();

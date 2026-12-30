@@ -52,6 +52,27 @@ describe('workspace query command', () => {
   });
 });
 
+describe('MCP desktop links', () => {
+  it('uses the configured public URL on stdio and lets the explicit option override it', async () => {
+    const server = await import('./mcp.ts');
+    const spy = vi.spyOn(server, 'runWorkspaceMcpServer').mockResolvedValue();
+    vi.stubEnv('NIX_MCP_LISTEN', undefined);
+    vi.stubEnv('NIX_MCP_PUBLIC_URL', 'https://nix.example/mcp');
+    try {
+      const args = ['--profile', 'home', 'mcp'];
+      await buildProgram().parseAsync(args, { from: 'user' });
+      expect(spy).toHaveBeenCalledWith('home', 'https://nix.example/mcp');
+      await buildProgram().parseAsync([...args, '--public-url', 'https://other.example/mcp'], {
+        from: 'user',
+      });
+      expect(spy).toHaveBeenLastCalledWith('home', 'https://other.example/mcp');
+    } finally {
+      vi.unstubAllEnvs();
+      spy.mockRestore();
+    }
+  });
+});
+
 describe('public health command', () => {
   it('passes an explicit Core origin to the anonymous health probe', async () => {
     const healthModule = await import('./commands/health.ts');

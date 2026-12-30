@@ -1008,7 +1008,6 @@ export function createDemoWorkspace(events?: DemoTaskEvents): {
           ]),
         ),
     ],
-    ['GET', /^\/api\/v1\/workspaces\/[^/]+\/automations$/, () => json({ items: [] })],
     [
       'GET',
       /^\/api\/v1\/workspaces\/[^/]+\/chats$/,

@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { usePaneIndex } from '@nix/web-platform/panes/pane-context';
 import {
   DIRECTION_PARAM,
+  EVENT_PARAM,
   MODE_PARAM,
   SEARCH_PARAM,
   SORT_PARAM,
@@ -55,6 +56,8 @@ export interface ViewFilter {
 export interface ViewState {
   /** The view the URL names, or null to fall back to the container's first. */
   readonly viewId: string | null;
+  /** An explicit event link follows the visible row when it is moved. */
+  readonly eventId?: string;
 
   /**
    * The calendar grain the URL names, or null to fall back to the view's own.
@@ -145,12 +148,14 @@ export function parseFilters(params: URLSearchParams, pane = 0): readonly ViewFi
 /** Reads the whole view state out of a query string. Exported for testing without a router. */
 export function parseViewState(params: URLSearchParams, pane = 0): ViewState {
   const viewId = params.get(paneParam(VIEW_PARAM, pane));
+  const eventId = z.uuid().safeParse(params.get(paneParam(EVENT_PARAM, pane)));
   const sortBy = params.get(paneParam(SORT_PARAM, pane));
 
   const mode = params.get(paneParam(MODE_PARAM, pane));
 
   return {
     viewId: viewId !== null && viewId.length > 0 ? viewId : null,
+    ...(viewId && eventId.success ? { eventId: eventId.data } : {}),
     mode: mode !== null && mode.length > 0 ? mode : null,
     sortBy: sortBy !== null && sortBy.length > 0 ? sortBy : null,
     direction: parseDirection(params.get(paneParam(DIRECTION_PARAM, pane))),

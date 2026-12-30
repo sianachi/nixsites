@@ -50,7 +50,7 @@ afterEach(() => {
 const VERSION = 'a'.repeat(64);
 
 /** A server with real view shapes and a schema, for the checked `patch` path. */
-async function connectChecked(puts: unknown[]) {
+async function connectChecked(puts: unknown[], ids = ['a', 'b']) {
   const full = (id: string) => ({ id, name: id, kind: 'list', columns: ['title'] });
   const fetchImpl: FetchImpl = (url, init) => {
     if (url.endsWith('/public/v1/auth/token'))
@@ -76,7 +76,7 @@ async function connectChecked(puts: unknown[]) {
     }
     return Promise.resolve(
       Response.json({
-        views: [full('a'), full('b')],
+        views: ids.map(full),
         unrenderable: [],
         default: 'a',
         hideDocument: false,
@@ -111,9 +111,31 @@ describe('view tools', () => {
     await client.close();
   });
 
+  it('keeps the document visible when removing the default view through the shared compiler', async () => {
+    const puts: unknown[] = [];
+    const client = await connectChecked(puts);
+    try {
+      const result = await client.callTool({
+        name: 'remove_view',
+        arguments: { itemId: ITEM, viewId: 'a' },
+      });
+      expect(result.isError).toBeFalsy();
+      expect(puts).toMatchObject([
+        {
+          views: [{ id: 'b' }],
+          default: 'document',
+          hideDocument: false,
+          expectedVersion: VERSION,
+        },
+      ]);
+    } finally {
+      await client.close();
+    }
+  });
+
   it('refuses to remove the last view and an unknown view without writing', async () => {
     const puts: unknown[] = [];
-    const client = await connect(['a'], puts);
+    const client = await connectChecked(puts, ['a']);
     const last = await client.callTool({
       name: 'remove_view',
       arguments: { itemId: ITEM, viewId: 'a' },

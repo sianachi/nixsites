@@ -27,17 +27,26 @@ public sealed partial class NavigationReadHttpTests
         return await host.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, Cancellation);
     }
 
-    private static async Task<JsonNode> FrameAsync(StreamReader reader, int timeoutSeconds = 4)
+    private static async Task<JsonNode> FrameAsync(StreamReader reader, int timeoutSeconds = 4, bool skipIdle = false)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
         deadline.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
-        var line = await reader.ReadLineAsync(deadline.Token);
-        Assert.NotNull(line);
-        Assert.StartsWith("data: ", line, StringComparison.Ordinal);
-        Assert.Equal("", await reader.ReadLineAsync(deadline.Token));
-        var result = JsonNode.Parse(line[6..])!;
-        Assert.Equal(4, result.AsObject().Count);
-        return result;
+        while (true)
+        {
+            var line = await reader.ReadLineAsync(deadline.Token);
+            Assert.NotNull(line);
+            Assert.StartsWith("data: ", line, StringComparison.Ordinal);
+            Assert.Equal("", await reader.ReadLineAsync(deadline.Token));
+            var result = JsonNode.Parse(line[6..])!;
+            Assert.Equal(4, result.AsObject().Count);
+            // A repair heartbeat can already be buffered when the write commits. Return any
+            // payload or state change to the caller, under the original delivery deadline.
+            if (!skipIdle || result["state"]!.GetValue<string>() != "ok" || result["inbox"] is not null
+                || result["comments"]!.AsArray().Count != 0 || result["denied"]!.AsArray().Count != 0)
+            {
+                return result;
+            }
+        }
     }
 
     private async Task<Guid> NewCommentNoteAsync()
@@ -181,16 +190,15 @@ public sealed partial class NavigationReadHttpTests
     public async Task ActiveStreamRechecksSessionAndNoteAccessBeforeDelivery(string revoke)
     {
         var id = await NewCommentNoteAsync();
-        var host = _host;
-        var token = _session;
-        using var stream = await SubscribeAsync(host, token, Subscription(id));
+        // Have the other host ready before subscribing and keep it alive through delivery.
+        await using var writerHost = revoke == "lock" ? SiteHttpHost.Create(fixture) : null;
+        var writer = writerHost is null ? null : await writerHost.InteractiveTokenAsync(TestTenants.AlphaContext);
+        using var stream = await SubscribeAsync(_host, _session, Subscription(id));
         using var frames = new StreamReader(await stream.Content.ReadAsStreamAsync(Cancellation));
         Assert.Equal("ok", (await FrameAsync(frames))["state"]!.GetValue<string>());
-        // Keep the writer alive until its after-commit queue has drained.
-        await using var writerHost = revoke == "lock" ? SiteHttpHost.Create(fixture) : null;
         if (writerHost is not null)
         {
-            var writer = await writerHost.InteractiveTokenAsync(TestTenants.AlphaContext);
+            Assert.NotNull(writer);
             using var locked = await writerHost.SendAsync(HttpMethod.Put, $"/api/v1/items/{id:D}/lock", writer, new { password = "local-lock-test" });
             locked.EnsureSuccessStatusCode();
         }
@@ -213,7 +221,7 @@ public sealed partial class NavigationReadHttpTests
             }
         }
 
-        var after = await FrameAsync(frames);
+        var after = await FrameAsync(frames, skipIdle: true);
         Assert.Empty(after["comments"]!.AsArray());
         Assert.Null(after["inbox"]);
         if (revoke is "membership" or "lock")

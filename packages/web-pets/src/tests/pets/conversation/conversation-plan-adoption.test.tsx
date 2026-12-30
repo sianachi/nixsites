@@ -142,7 +142,7 @@ it.each(cases)(
       setRuntime: vi.fn(),
       regenerateRequestId: vi.fn(),
       interrupt: () => Promise.resolve(),
-      reset: () => Promise.resolve(),
+      reset: () => Promise.resolve(true),
       reload: () => Promise.resolve(),
       retryWatch: vi.fn(),
     };

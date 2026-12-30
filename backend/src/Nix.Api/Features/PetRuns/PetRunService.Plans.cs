@@ -197,6 +197,12 @@ internal sealed partial class PetRunService :
         {
             return PlanConflict();
         }
+        if (run.Status == "cancelled")
+        {
+            // A reset chat has no delivery receipt. Repeating a cancellation must
+            // not enqueue that delivery again after the plan reached its end.
+            return Result.Success(RespondPlan(run, state));
+        }
         var inFlight = state.Plan?.Steps.Any(step => step.Status is "applying" or "undo_applying") == true;
         state = Handled(CancelUndispatched(state), command.Request.RequestId);
         // A consumed external permit still needs its receipt. Cancelling the lease would discard that evidence.

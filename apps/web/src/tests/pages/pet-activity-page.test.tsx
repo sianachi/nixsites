@@ -16,7 +16,7 @@ const completedRunId = '88888888-8888-4888-8888-888888888888';
 const staleRunId = '99999999-9999-4999-8999-999999999999';
 const staleProposalId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
-const client = vi.hoisted(() => ({ query: vi.fn(), execute: vi.fn() }));
+const client = vi.hoisted(() => ({ query: vi.fn(), execute: vi.fn(), plansEnabled: true }));
 vi.mock('@nix/web-platform/api/api-client-provider', () => ({
   useOptionalApiClient: () => client,
 }));
@@ -25,7 +25,7 @@ vi.mock('@nix/web-workspaces/workspaces/workspace-context', () => ({
 }));
 vi.mock('../../panel/use-pet-plan-feed', () => ({
   usePetPlanFeed: () => ({
-    feed: { status: 'ready', data: { enabled: true, runs: [] } },
+    feed: { status: 'ready', data: { enabled: client.plansEnabled, runs: [] } },
     retry: vi.fn(),
   }),
 }));
@@ -68,7 +68,10 @@ function openActivity() {
   );
 }
 
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  client.plansEnabled = true;
+});
 
 it('lists jobs by status and opens the exact pending decision in the task', async () => {
   client.query.mockResolvedValue({
@@ -150,7 +153,21 @@ it('lists jobs by status and opens the exact pending decision in the task', asyn
   expect(client.execute).not.toHaveBeenCalled();
 });
 
+it('links an empty enabled plan feed back to the companion when background jobs are off', async () => {
+  client.query.mockResolvedValue({ enabled: false, abilities: [], runs: [] });
+  openActivity();
+  expect(await screen.findByText('No pet jobs yet')).toBeVisible();
+  expect(screen.getByText(/Plans waiting for review/)).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Open companion chat' })).toHaveAttribute(
+    'href',
+    `/w/${workspaceId}/pet`,
+  );
+  expect(screen.queryByText('Pet jobs are unavailable')).not.toBeInTheDocument();
+  expect(client.execute).not.toHaveBeenCalled();
+});
+
 it('keeps jobs hidden when the workspace feature is disabled', async () => {
+  client.plansEnabled = false;
   client.query.mockResolvedValue({
     enabled: false,
     abilities: [],
@@ -159,9 +176,11 @@ it('keeps jobs hidden when the workspace feature is disabled', async () => {
   openActivity();
 
   expect(await screen.findByText('Pet jobs are unavailable')).toBeVisible();
-  // Only the way out to Chats; no job links.
+  expect(screen.getByText(/smaller batches/)).toBeVisible();
+  expect(screen.queryByText('Prepare the next steps')).not.toBeInTheDocument();
   expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
     `/w/${workspaceId}/chats`,
+    `/w/${workspaceId}/pet`,
   ]);
 });
 

@@ -46,6 +46,9 @@ export type { CacheEntry, CacheKey } from './cache.js';
 
 export {
   KNOWN_ITEM_TYPES,
+  containerViewsSchema,
+  effectiveSchemaSchema,
+  setRecurrenceResultSchema,
   itemChartSchema,
   viewConfigurationSchema,
   itemSchema,
@@ -316,6 +319,7 @@ export * from './schemas/conversations.js';
 export {
   OPERATIONS,
   OperationCallError,
+  assertAgentAutomation,
   callOperation,
   findOperations,
   isHumanOnlyForTokens,

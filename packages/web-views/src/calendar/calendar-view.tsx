@@ -2,6 +2,7 @@ import { useNarrowViewport } from '@nix/web-foundation/layout/viewport';
 import { Blueprint, Button, Text, useUndo } from '@nix/ui';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 
 import { viewColour } from '../core/view-colour';
 import { KindLegend } from './toolbar/kind-legend';
@@ -110,8 +111,6 @@ export function CalendarView(props: CalendarViewProps): ReactNode {
    * shared in March would still open on March in June, and the reader would have to notice and
    * correct it before believing anything on the screen.
    */
-  const [anchor, setAnchor] = useState<CalendarDay>(todayDay);
-  const month: CalendarMonth = { year: anchor.year, month: anchor.month };
 
   function setMonth(next: CalendarMonth | ((current: CalendarMonth) => CalendarMonth)): void {
     setAnchor((current) => {
@@ -187,6 +186,29 @@ export function CalendarView(props: CalendarViewProps): ReactNode {
     sortBy: null,
     descending: false,
   });
+
+  // An event link chooses the starting day from rows already visible in this
+  // view. No extra item lookup, and browsing the calendar still stays local.
+  const event =
+    chrome.kind !== 'chrome' && viewState.viewId === view.id && viewState.eventId
+      ? chrome.items.find((item) => item.id === viewState.eventId)
+      : undefined;
+  const linkedDate = event && configured ? readDayValue(event, configured, readerZone()) : null;
+  const linkedDay = linkedDate ? dayFromText(linkedDate) : null;
+  // Changing months is local. Reopening the same URL is a new navigation, and
+  // a rescheduled event can move even while its URL stays the same.
+  const { key, search } = useLocation();
+  const link = linkedDay && event ? event.id + '/' + dayText(linkedDay) : undefined;
+  const [followed, setFollowed] = useState({ link, key, search });
+  const [anchor, setAnchor] = useState<CalendarDay>(() => linkedDay ?? todayDay());
+  if (link !== followed.link || key !== followed.key) {
+    setFollowed({ link, key, search });
+    if (linkedDay && (link !== followed.link || search === followed.search)) {
+      setAnchor(linkedDay);
+      setPicked(null);
+    }
+  }
+  const month: CalendarMonth = { year: anchor.year, month: anchor.month };
 
   if (chrome.kind === 'chrome') {
     return chrome.node;

@@ -42,6 +42,7 @@ export {
   LIMITS,
   READ_ONLY_OPERATION_NAMES,
   WORKSPACE_OPERATIONS,
+  WORKSPACE_DESTINATIONS,
 } from './catalog/tables.js';
 export { buildPetTools, normalizeToolSchema } from './catalog/tools.js';
 export { flattenToolExample as flattenToolCall } from './catalog/tool-examples.js';

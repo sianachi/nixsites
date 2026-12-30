@@ -296,6 +296,7 @@
     "globals": "^17.7.0",
     "jsdom": "^29.1.1",
     "react": "^19.2.8",
+    "react-dom": "^19.2.8",
     "typescript-eslint": "^8.38.0",
     "vite": "^7.3.6",
     "vitest": "^3.2.7"
