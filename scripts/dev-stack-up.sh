@@ -24,9 +24,9 @@ else
 fi
 deploy/seed/seed.sh
 scripts/dev-migrate.sh
-scripts/fetch-embedding-model.sh   # pet retrieval's local model; full-text only without it
+scripts/fetch-embedding-model.sh   # companion retrieval's local model; full-text only without it
 scripts/fetch-pdf-fonts.sh         # CJK fallback fonts for PDF exports; "?" without them
 deploy/seed/seed.sh   # second pass: the schema exists now, seeds tenants and the dev@nix.localhost account
 
 echo "dev-stack-up: sign in as dev@nix.localhost / nix-dev-password"
-echo "dev-stack-up: start Core (scripts/dev-api.sh), the Node host with collaboration, the pet companion and the sites worker (scripts/dev-node.sh), the sites server (scripts/dev-sites-serve.sh), and web (pnpm --filter @nix/web dev)"
+echo "dev-stack-up: start Core (scripts/dev-api.sh), the Node host with collaboration, the companion and the sites worker (scripts/dev-node.sh), the sites server (scripts/dev-sites-serve.sh), and web (pnpm --filter @nix/web dev)"

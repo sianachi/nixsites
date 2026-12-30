@@ -347,7 +347,7 @@ function limitNote(
       ? `Checked the first ${String(checked)} of ${String(eligible)} titles. `
       : '',
     skipped > 0
-      ? `${String(skipped)} ${skipped === 1 ? 'item was' : 'items were'} skipped: ${skipped === 1 ? 'it' : 'they'} cannot be renamed here or ${skipped === 1 ? 'is' : 'are'} withheld from pets. `
+      ? `${String(skipped)} ${skipped === 1 ? 'item was' : 'items were'} skipped: ${skipped === 1 ? 'it' : 'they'} cannot be renamed here or ${skipped === 1 ? 'is' : 'are'} withheld from companions. `
       : '',
   ].join('');
 }

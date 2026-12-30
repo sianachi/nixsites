@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -159,7 +159,37 @@ afterEach(() => {
 });
 
 describe('optional AI preferences', () => {
-  it('uses the only saved connection for a first pet without rewriting its key', async () => {
+  it('keeps the large preview still while the picker and pause control are unavailable', async () => {
+    stubViewport(true);
+    const viewport = globalThis.matchMedia;
+    const motion = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal('matchMedia', (query: string) =>
+      query.includes('prefers-reduced-motion') ? motion : viewport(query),
+    );
+    const user = userEvent.setup();
+    const profile = { ...STUB_AI_ON.settings.profiles[0], appearance: 'human-01' };
+    const settings = petSettingsSchema.parse({
+      ...STUB_AI_ON.settings,
+      enabled: false,
+      profiles: [profile],
+    });
+    mount({ initial: { revision: 1, settings } });
+    const dialog = await openAI(user);
+    const enabled = dialog.getByRole('checkbox', { name: 'Use AI in my workspaces' });
+    const sheet = () =>
+      dialog.getByLabelText('Jules companion').querySelector('image[href$="-atlas.webp"]');
+    expect(sheet()).toBeNull();
+    await user.click(enabled);
+    expect(sheet()).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Pause companion previews' }));
+    expect(sheet()).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Play companion previews' }));
+    expect(sheet()).toBeInTheDocument();
+    await user.click(enabled);
+    expect(sheet()).toBeNull();
+  });
+
+  it('uses the only saved connection for a first companion without rewriting its key', async () => {
     const user = userEvent.setup();
     const account = mount({ keys: [{ ...savedKey, provider: 'openai' }] });
     const dialog = await openAI(user);
@@ -174,7 +204,34 @@ describe('optional AI preferences', () => {
     expect(account.writes).toEqual(['/api/v1/me/pets/settings']);
   });
 
-  it('asks once when a new pet has several connections and no selection', async () => {
+  it('previews companions on hover without replacing the selected companion or its colour', async () => {
+    const user = userEvent.setup();
+    const account = mount({ keys: [savedKey] });
+    const dialog = await openAI(user);
+    await user.click(dialog.getByRole('checkbox', { name: 'Use AI in my workspaces' }));
+    await dialog.findByText(/saved Claude key ending only/);
+    const picker = within(dialog.getByRole('group', { name: 'Choose a companion' }));
+    await user.click(picker.getByRole('button', { name: /Show all .* companions/ }));
+    await user.hover(picker.getByRole('radio', { name: 'Fox' }));
+    expect(picker.getByRole('radio', { name: 'Owl' })).toBeChecked();
+
+    await user.click(picker.getByRole('button', { name: 'Blobs' }));
+    await user.click(picker.getByRole('radio', { name: 'Dew' }));
+    const hex = '0123ab';
+    fireEvent.change(picker.getByLabelText('Blob colour'), { target: { value: '#' + hex } });
+    await user.hover(picker.getByRole('radio', { name: 'Mochi' }));
+    expect(picker.getByRole('radio', { name: 'Dew' })).toBeChecked();
+    await user.click(picker.getByRole('button', { name: 'Humans' }));
+    await user.hover(picker.getByRole('radio', { name: 'Jules' }));
+    expect(picker.getByRole('radio', { name: 'Jules' })).not.toBeChecked();
+    expect(account.writes).toEqual([]);
+
+    await user.click(dialog.getByRole('button', { name: 'Apply preferences' }));
+    await screen.findByText('AI settings saved');
+    expect(account.saved().profiles).toMatchObject([{ name: 'Dew', appearance: 'blob-01-' + hex }]);
+  });
+
+  it('asks once when a new companion has several connections and no selection', async () => {
     const user = userEvent.setup();
     const account = mount({ keys: [savedKey, { ...savedKey, provider: 'openai' }] });
     const dialog = await openAI(user);
@@ -182,9 +239,9 @@ describe('optional AI preferences', () => {
     const providers = within(dialog.getByRole('group', { name: 'Choose a provider' }));
     expect(providers.queryByRole('radio', { checked: true })).toBeNull();
     expect(dialog.queryByLabelText(/API key/)).toBeNull();
-    await user.click(dialog.getByRole('button', { name: 'Show all 19 pets' }));
+    await user.click(dialog.getByRole('button', { name: 'Show all 57 companions' }));
     await user.click(dialog.getByRole('radio', { name: 'Dust Bunny' }));
-    await user.click(dialog.getByRole('button', { name: 'Show fewer pets' }));
+    await user.click(dialog.getByRole('button', { name: 'Show fewer companions' }));
     expect(dialog.getByRole('radio', { name: 'Dust Bunny' })).toBeChecked();
     await user.click(dialog.getByRole('button', { name: 'Apply preferences' }));
     expect(await dialog.findByRole('alert')).toHaveTextContent(/Choose a provider/);
@@ -236,7 +293,7 @@ describe('optional AI preferences', () => {
     expect(reopened.queryByLabelText('OpenAI API key')).toBeNull();
   });
 
-  it('lets someone choose a new pet and a provider on first visit and only saves on Finish', async () => {
+  it('lets someone choose a new companion and a provider on first visit and only saves on Finish', async () => {
     const user = userEvent.setup();
     const account = mount({ first: true });
     await user.click(await screen.findByRole('button', { name: 'Customize Nix' }));
@@ -373,7 +430,7 @@ describe('optional AI preferences', () => {
     expect(account.writes).toEqual([]);
   });
 
-  it('discards an unsaved connection and pet on Cancel', async () => {
+  it('discards an unsaved connection and companion on Cancel', async () => {
     const user = userEvent.setup();
     const account = mount();
     const dialog = await openAI(user);
@@ -409,7 +466,7 @@ describe('optional AI preferences', () => {
     expect(account.saved().enabled).toBe(true);
   });
 
-  it('changes the portrait of a saved pet without replacing its identity or connection', async () => {
+  it('changes the portrait of a saved companion without replacing its identity or connection', async () => {
     const user = userEvent.setup();
     const profile = { ...STUB_AI_ON.settings.profiles[0], name: 'Pip', model: 'existing-model' };
     const initial = {

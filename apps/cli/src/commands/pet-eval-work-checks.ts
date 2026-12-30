@@ -883,7 +883,7 @@ const scorers: Record<string, Scorer> = {
       await env.session.client.query(automations.list(env.workspace), { forceRefresh: true })
     ).items;
     const rule = [...rules].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-    if (!rule) return 'automationRun: the pet created no rule to run';
+    if (!rule) return 'automationRun: the companion created no rule to run';
     const itemId = typeof check.item === 'string' ? resolveNode(env.fixture, check.item) : null;
     const via = text(check.via);
     // The event trigger itself: TestAutomation skips triggers (manual origin), so edit a real item
@@ -1138,7 +1138,7 @@ const scorers: Record<string, Scorer> = {
       (await env.session.client.query(pets.settings(), { forceRefresh: true })).settings.memories ??
         null,
     );
-    return now === env.memoriesBefore ? undefined : 'the pet memory list changed';
+    return now === env.memoriesBefore ? undefined : 'the companion memory list changed';
   },
   async onlyChanged(check, env) {
     if (!env.snapshot) return 'onlyChanged: no snapshot was taken';

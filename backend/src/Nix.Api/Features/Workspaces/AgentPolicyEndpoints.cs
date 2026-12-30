@@ -55,13 +55,13 @@ internal static class AgentPolicyEndpoints
         if (request.AgentsAddressPets is not (null or "off" or "ask" or "on"))
         {
             return TypedResults.Problem(ApiProblem.Create(
-                context, 422, "workspaces.invalid_agent_policy", "Invalid agent policy", "Agents may address pets: off, ask or on."));
+                context, 422, "workspaces.invalid_agent_policy", "Invalid agent policy", "Agents may address companions: off, ask or on."));
         }
 
         if (request.PetsReadWeb is not (null or "off" or "ask" or "on"))
         {
             return TypedResults.Problem(ApiProblem.Create(
-                context, 422, "workspaces.invalid_agent_policy", "Invalid agent policy", "Pets may read the web: off, ask or on."));
+                context, 422, "workspaces.invalid_agent_policy", "Invalid agent policy", "Companions may read the web: off, ask or on."));
         }
 
         var id = WorkspaceId.From(workspaceId);

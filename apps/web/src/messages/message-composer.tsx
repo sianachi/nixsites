@@ -24,17 +24,19 @@ import { PetModelPicker, useChatModels } from '@nix/web-pets/pets/chat/pet-model
 const REFUSALS: Record<string, string> = {
   'messages.invalid':
     'Someone you addressed cannot read this, or the message is empty or too long.',
-  'messages.pets_interactive_only': 'Only the app can address a pet.',
+  'messages.pets_interactive_only': 'Only the app can address a companion.',
   'messages.thread_agent_limit':
-    'Agents and pets have written the last 30 messages here. Write a message yourself first.',
+    'Agents and companions have written the last 30 messages here. Write a message yourself first.',
   'messages.token_message_limit': 'This token has posted its 500 messages for today.',
-  'messages.invalid_models': 'Choose models for the pets addressed in this message.',
-  'messages.discuss_needs_pets': 'A discussion needs 2 to 5 of your pets addressed.',
-  'pets.budget_exhausted': "This month's pet budget is used up. Raise it in Settings > AI.",
+  'messages.invalid_models': 'Choose models for the companions addressed in this message.',
+  'messages.discuss_needs_pets': 'Choose 2 to 5 companions for a discussion.',
+  'pets.budget_exhausted': "This month's companion budget is used up. Raise it in Settings > AI.",
 };
 
 const kindLabel = (entry: MessageAddressee): string =>
-  entry.kind === 'person' ? entry.name : `${entry.name} (${entry.kind})`;
+  entry.kind === 'person'
+    ? entry.name
+    : `${entry.name} (${entry.kind === 'pet' ? 'companion' : entry.kind})`;
 
 /** The `@word` the caret is at the end of, when it starts a word: where it starts and what was typed after the @. */
 function mentionAt(text: string, caret: number): { start: number; query: string } | null {
@@ -279,7 +281,7 @@ export function MessageComposer({
           {replyTo.length > 0 ? (
             <div
               className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
-              aria-label={groupName ? 'Ask pets to reply' : 'Replying to'}
+              aria-label={groupName ? 'Ask companions to reply' : 'Replying to'}
             >
               <Text as="span" variant="note" tone="muted">
                 {groupName ? 'Ask' : 'To'}
@@ -319,7 +321,10 @@ export function MessageComposer({
             </div>
           ) : null}
           {canDiscuss || discussByDefault ? (
-            <div className="shrink-0" title="Pets answer, respond to each other and summarise">
+            <div
+              className="shrink-0"
+              title="Companions answer, respond to each other and summarise"
+            >
               <Checkbox
                 label="Discuss"
                 checked={canDiscuss && discuss}
@@ -378,10 +383,10 @@ export function MessageComposer({
           className={canDiscuss ? 'sr-only' : 'px-2'}
         >
           {canDiscuss
-            ? 'Pets answer, then respond to each other and summarise'
+            ? 'Companions answer, then respond to each other and summarise'
             : petsNamed > 5
-              ? `A discussion takes 2 to 5 pets; ${String(petsNamed)} are addressed.`
-              : 'A discussion needs 2 to 5 of your pets addressed.'}
+              ? `A discussion needs 2 to 5 companions. You selected ${String(petsNamed)}.`
+              : 'Choose 2 to 5 companions for a discussion.'}
         </Text>
       ) : null}
       {mention !== null ? (

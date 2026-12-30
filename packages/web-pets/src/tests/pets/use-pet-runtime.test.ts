@@ -132,7 +132,7 @@ describe('usePetRuntime watch loop', () => {
         provider,
         status: 'disconnected',
         revision: 0,
-        reason: 'Add an API key in Pet settings.',
+        reason: 'Add an API key in Companion settings.',
       });
       client.query
         .mockResolvedValueOnce(connected)
@@ -163,7 +163,7 @@ describe('usePetRuntime watch loop', () => {
         await vi.advanceTimersByTimeAsync(250);
       });
       expect(result.current.runtime?.status).toBe('disconnected');
-      expect(result.current.runtime?.reason).toBe('Add an API key in Pet settings.');
+      expect(result.current.runtime?.reason).toBe('Add an API key in Companion settings.');
       expect(result.current.models).toEqual([]);
       expect(result.current.busy).toBe(false);
       await act(async () => {
@@ -271,7 +271,7 @@ describe('usePetRuntime watch loop', () => {
           provider: 'anthropic',
           status: 'disconnected',
           revision: 0,
-          reason: 'Add a Claude API key in Pet settings.',
+          reason: 'Add a Claude API key in Companion settings.',
         }),
       )
       .mockResolvedValue(connection({ models: [{ id: 'new-model', name: 'New model' }] }));
@@ -284,7 +284,7 @@ describe('usePetRuntime watch loop', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(result.current.runtime?.status).toBe('disconnected');
-    expect(result.current.runtime?.reason).toBe('Add a Claude API key in Pet settings.');
+    expect(result.current.runtime?.reason).toBe('Add a Claude API key in Companion settings.');
     expect(result.current.models).toEqual([]);
     await act(async () => {
       finishWatch?.(connection({ provider: 'anthropic', revision: 11, reason: 'Old watch' }));
@@ -1051,7 +1051,11 @@ describe('usePetRuntime errorKind and retryWatch', () => {
       detail: 'The companion is already handling another request.',
     },
     { status: 409, code: 'pets.history_full', detail: 'Your chat history is full.' },
-    { status: 403, code: 'pets.budget_exhausted', detail: "This month's pet budget is used up." },
+    {
+      status: 403,
+      code: 'pets.budget_exhausted',
+      detail: "This month's companion budget is used up.",
+    },
   ])('keeps the note chat available for retry after $code', async ({ status, code, detail }) => {
     const root = '66666666-6666-4666-8666-666666666666';
     const snapshot = connection({
@@ -1235,7 +1239,7 @@ describe('usePetRuntime stream', () => {
     {
       code: 'pets.too_many_watches',
       message:
-        'Too many pet conversations are open. Close another Nix tab or chat pane, then retry.',
+        'Too many companion conversations are open. Close another Nix tab or chat pane, then retry.',
     },
     {
       code: 'pets.provider_rate_limited',

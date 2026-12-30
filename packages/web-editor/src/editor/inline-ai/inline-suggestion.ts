@@ -44,7 +44,7 @@ export const BULK_CLEANUP_INSTRUCTION =
 /** Why a request failed, in words; the panel's own wording for every code it has one for. */
 export function suggestionFailure(cause: unknown): string {
   const code = cause instanceof InlineAiError ? cause.code : 'inline.provider_failed';
-  if (code === 'pets.budget_exhausted') return 'This month’s pet budget is spent.';
+  if (code === 'pets.budget_exhausted') return 'This month’s companion budget is spent.';
   return failureMessage(FAILURE_BY_CODE[code] ?? 'provider_failed', false);
 }
 

@@ -10,7 +10,7 @@ function configured(saved: unknown): boolean {
   return renderHook(useAiConfigured).result.current;
 }
 
-it('is configured only when pets are on and the active pet exists', () => {
+it('is configured only when companions are on and the active companion exists', () => {
   const profiles = [{ id: 'a' }];
   expect(configured({ settings: { enabled: true, activePetId: 'a', profiles } })).toBe(true);
   expect(configured({ settings: { enabled: false, activePetId: 'a', profiles } })).toBe(false);

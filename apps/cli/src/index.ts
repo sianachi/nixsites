@@ -150,8 +150,8 @@ export function buildProgram(): Command {
 
   program
     .command('pet-peer-worker')
-    .description('Execute approved jobs for a registered Claude Code or Codex pet peer.')
-    .requiredOption('--endpoint <url>', 'the pet MCP URL shown when registering the runner')
+    .description('Execute approved jobs for a registered Claude Code or Codex companion peer.')
+    .requiredOption('--endpoint <url>', 'the companion MCP URL shown when registering the runner')
     .option('--once', 'claim at most one job', false)
     .action((options: { endpoint: string; once: boolean }) =>
       run(async () => {

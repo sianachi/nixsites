@@ -934,7 +934,7 @@ describe('visible call guidance', () => {
   );
 
   it.each([
-    ['activity', 'Pet activity', '/pet/activity'],
+    ['activity', 'Companion activity', '/pet/activity'],
     ['companion', 'Companion', '/pet'],
     ['workspaces', 'Workspaces', '/workspaces'],
   ] as const)(

@@ -231,7 +231,7 @@ export function assertAgentAutomation(operation: string, body: unknown): void {
   if (!actions.success) throw new OperationCallError('Choose a type for each automation action.');
   if (rule.enabled !== false && actions.data.some((action) => action.type === 'start_pet_run'))
     throw new OperationCallError(
-      'Save a pet routine as a disabled draft with enabled=false. Only its owner can turn it on in Nix.',
+      'Save a companion routine as a disabled draft with enabled=false. Only its owner can turn it on in Nix.',
     );
 }
 

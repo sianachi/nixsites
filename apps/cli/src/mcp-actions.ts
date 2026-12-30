@@ -239,7 +239,7 @@ export function registerActionTools(server: McpServer, { session }: McpToolDeps)
     {
       description:
         'Find shared companion tools by exact name (nix_workspace_link, nix_read_structure, nix_read_view, nix_add_view, nix_update_view, nix_remove_view, nix_set_properties) or by plain-language query (views, canvas, history, ' +
-        'members, reminders, automations, files, pets, credentials, anything else). ' +
+        'members, reminders, automations, files, companions, credentials, anything else). ' +
         'Returns tools (run with run_nix_action tool+arguments) and raw operations (run with operationId).',
       inputSchema: {
         query: z.string().min(1).max(300),

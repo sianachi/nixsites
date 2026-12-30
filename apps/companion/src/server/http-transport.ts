@@ -231,7 +231,7 @@ export class HttpTransport implements Transport {
         return this.activeKey === '' ? { account: null } : { account: { type: 'apiKey' } };
       case 'account/login/start':
         throw new Error(
-          'this provider signs in with an API key saved in Pet settings, not a device code',
+          'this provider signs in with an API key saved in Companion settings, not a device code',
         );
       case 'model/list':
         return this.encodeModelList(await this.listModels(signal, str(p.selectedModel)));
@@ -378,7 +378,7 @@ export class HttpTransport implements Transport {
     if (!isToolCallAllowance(maxToolCalls)) throw new Error('Invalid tool call allowance');
     const thread = this.thread(str(p.threadId));
     if (this.activeKey === '')
-      throw new Error('no API key for this provider; add one in Pet settings');
+      throw new Error('no API key for this provider; add one in Companion settings');
     const turnId = randomBytes(16).toString('hex');
     thread.messages.push({ role: 'user', text: str(first.text) });
     trimThread(thread);
@@ -608,7 +608,7 @@ export class HttpTransport implements Transport {
             // A picture a text-only model is sent fails this request and every later one in the
             // thread, since the history keeps it.
             reply.text +=
-              '\nThis result is a picture, but the selected model cannot see images. Tell the owner to choose a model that accepts images in Settings > Pets.';
+              '\nThis result is a picture, but the selected model cannot see images. Tell the owner to choose a model that accepts images in Settings > AI.';
             reply.image = '';
           }
           results.push({

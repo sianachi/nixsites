@@ -23,11 +23,11 @@ internal sealed record PetCoreRequest(
         var definition = PetCapabilities.Find(id);
         if (definition?.Method is null || definition.Path is null || definition.Mode is "human" or "internal")
         {
-            throw new InvalidPetActionException("That action is unavailable to a pet.");
+            throw new InvalidPetActionException("That action is unavailable to a companion.");
         }
         if (definition.Mode != "read" && definition.Executor != "nix.action")
         {
-            throw new InvalidPetActionException("This action has no verified revision for its complete effect. Choose an available pet action or make the change in Nix.");
+            throw new InvalidPetActionException("This action has no verified revision for its complete effect. Choose an available companion action or make the change in Nix.");
         }
         if (fields.Keys.Any(key => key is not ("operationId" or "path" or "query" or "body")))
         {
@@ -105,7 +105,7 @@ internal sealed record PetCoreRequest(
             }
             if (id == "AddComment" && fieldsInBody.GetValueOrDefault("anchor").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
             {
-                throw new InvalidPetActionException("A pet can add a task comment without anchoring it to an unreviewed note revision.");
+                throw new InvalidPetActionException("A companion can add a task comment without anchoring it to an unreviewed note revision.");
             }
             bodyText = body.GetRawText();
             if (Encoding.UTF8.GetByteCount(bodyText) > PetActionRequestBinding.MaximumBodyBytes)

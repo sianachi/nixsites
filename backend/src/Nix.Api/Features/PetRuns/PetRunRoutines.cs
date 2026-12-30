@@ -55,7 +55,7 @@ internal sealed class StartPetRoutineHandler(
         }
 
         static Result<PetRunResponse> Unavailable() =>
-            Result.Failure<PetRunResponse>(new NixError("pet_runs.routine_unavailable", "This scheduled pet job is no longer available."));
+            Result.Failure<PetRunResponse>(new NixError("pet_runs.routine_unavailable", "This scheduled companion job is no longer available."));
 
         return await runs.StartRoutineAsync(taskId,
             new StartPetRunRequest(routine.Brief, routine.SourceItemIds, Abilities: routine.Abilities, IncludeTargetText: routine.IncludeTargetText),

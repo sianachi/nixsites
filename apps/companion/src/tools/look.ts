@@ -41,7 +41,7 @@ export async function lookAtItem(input: LookInput): Promise<LookResult> {
   if (item.workspaceId !== input.workspaceId)
     return refuse('The item is outside this workspace. No picture was taken.');
   if (item.settings.withholdFromPets || item.withheldFromPets)
-    return refuse('This item is unavailable to pets.');
+    return refuse('This item is unavailable to companions.');
   if (item.type !== 'canvas') return refuse(NO_VIEW_PICTURE);
   // Fails closed: an unreadable lock state counts as locked, and a locked canvas gives no picture.
   const lock = await input.core.query(locks.getItemLock(input.itemId), request).catch(() => null);

@@ -7,27 +7,35 @@ export const petProviderSchema = petChatProviderSchema.default('anthropic');
 const petProfileFields = z.object({
   id: z.uuid(),
   name: z.string().trim().min(1).max(80),
-  appearance: z.enum([
-    'owl',
-    'cat',
-    'fox',
-    'octopus',
-    'axolotl',
-    'moth',
-    'pangolin',
-    'phoenix-chick',
-    'mushroom-sprite',
-    'origami-crane',
-    'jumping-spider',
-    'lantern-spirit',
-    'hermit-crab',
-    'kirin-fawn',
-    'gecko',
-    'pocket-whale',
-    'crystal-golem',
-    'fruit-bat',
-    'dust-bunny',
-  ]),
+  appearance: z
+    .enum([
+      'owl',
+      'cat',
+      'fox',
+      'octopus',
+      'axolotl',
+      'moth',
+      'pangolin',
+      'phoenix-chick',
+      'mushroom-sprite',
+      'origami-crane',
+      'jumping-spider',
+      'lantern-spirit',
+      'hermit-crab',
+      'kirin-fawn',
+      'gecko',
+      'pocket-whale',
+      'crystal-golem',
+      'fruit-bat',
+      'dust-bunny',
+    ])
+    .or(
+      z.custom<`blob-${string}-${string}` | `human-${string}`>(
+        (value) =>
+          typeof value === 'string' &&
+          /^(?:blob-(?:0[1-9]|1[0-9])-[0-9a-f]{6}|human-(?:0[1-9]|1[0-9]))$/.test(value),
+      ),
+    ),
   instructions: z.string().max(2000),
   /** Default for the conversation's "Apply without asking" switch; stored pets without it read as off. */
   applyWithoutAsking: z.boolean().default(false),
@@ -139,7 +147,7 @@ export const petSettingsSchema = z
       (!settings.enabled || settings.activePetId !== null) &&
       (settings.activePetId === null || ids.has(settings.activePetId))
     );
-  }, 'Choose an existing active pet and use unique pet identities.');
+  }, 'Choose an existing active companion and use unique companion identities.');
 
 /** Totals for one key: a day (yyyy-MM-dd), pet id, model or source. Costs are estimates. */
 export const petUsageGroupSchema = z.object({

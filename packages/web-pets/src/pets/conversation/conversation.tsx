@@ -197,10 +197,12 @@ export function Conversation({
   const hasDraft = messages.some(
     (message) => message.id.includes(':draft:') && !message.id.includes(':draft:reasoning:'),
   );
+  const activity =
+    running && runtime.tools?.some((tool) => tool.status === 'claimed') ? 'working' : 'thinking';
   const animation: PetAnimationState = approvalPending
     ? 'awaiting-approval'
     : running || busy
-      ? 'thinking'
+      ? activity
       : error || runtime?.state === 'error'
         ? 'error'
         : runtime?.state === 'success'
@@ -458,7 +460,7 @@ export function Conversation({
   });
 
   if (jobs?.activityHref)
-    menuItems.push({ kind: 'link', label: 'Pet activity', href: jobs.activityHref });
+    menuItems.push({ kind: 'link', label: 'Companion activity', href: jobs.activityHref });
 
   function resumeFromList(resumed: PetConnection) {
     const hadMessages = messages.length > 0;
@@ -696,6 +698,7 @@ export function Conversation({
         ) : (
           <>
             <MessageList
+              activity={activity}
               inChats={Boolean(backToChats)}
               client={client}
               workspaceId={workspaceId}

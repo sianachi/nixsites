@@ -180,7 +180,8 @@ function showTask(
     }
     if (pathname === route && method === 'POST') {
       calls.push({ path: pathname, body: await readBody(input, init) });
-      if (refuseStart) return json({ code: 'pet_runs.disabled', title: 'Pet work paused' }, 403);
+      if (refuseStart)
+        return json({ code: 'pet_runs.disabled', title: 'Companion work paused' }, 403);
       const start = calls.at(-1)?.body;
       run = {
         ...firstRun,
@@ -205,7 +206,7 @@ function showTask(
         return json(
           {
             code: 'pet_runs.invalid',
-            title: 'Pet job request failed',
+            title: 'Companion job request failed',
             detail:
               'Choose an available source in this workspace that has not already been shared.',
           },
@@ -286,7 +287,7 @@ function showTask(
 it('keeps call controls inside the active note dialog', async () => {
   showTask(null);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(
     await screen.findByRole('dialog', { name: 'Chat about this note' }, dialogLoad),
   );
@@ -300,9 +301,9 @@ it('keeps call controls inside the active note dialog', async () => {
 it('starts a job from the message box with the current item only', async () => {
   const calls = showTask(null);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
-  expect(dialog.queryByRole('button', { name: 'Hand to pet' })).toBeNull();
+  expect(dialog.queryByRole('button', { name: 'Hand to companion' })).toBeNull();
   const composer = await dialog.findByRole('textbox', { name: 'Message Owl' });
   await user.click(composer);
   await user.paste('Draw a flowchart for intake and review.');
@@ -326,7 +327,7 @@ it('starts a job from the message box with the current item only', async () => {
 it('says where a message goes and lets the person flip it before sending', async () => {
   const calls = showTask(null);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   const composer = await dialog.findByRole('textbox', { name: 'Message Owl' });
   await user.type(composer, 'Create a checklist for launch');
@@ -345,7 +346,7 @@ it('says where a message goes and lets the person flip it before sending', async
 it('starts a job from a chat-like message when the person asks for one', async () => {
   const calls = showTask(null);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   await user.type(
     await dialog.findByRole('textbox', { name: 'Message Owl' }),
@@ -372,7 +373,7 @@ it('starts a job from a chat-like message when the person asks for one', async (
 it("forgets the person's choice once the draft is cleared", async () => {
   showTask(null);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   const composer = await dialog.findByRole('textbox', { name: 'Message Owl' });
   await user.type(composer, 'Create a checklist for launch');
@@ -386,7 +387,7 @@ it("forgets the person's choice once the draft is cleared", async () => {
 it('answers a conversational question in chat', async () => {
   const calls = showTask(null);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   await user.type(
     await dialog.findByRole('textbox', { name: 'Message Owl' }),
@@ -435,7 +436,7 @@ it('holds a workspace request until a target is picked, with a way back to the d
 it('says how far over the limit a message is when it is too long for a job', async () => {
   const calls = showTask(null);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   const composer = await dialog.findByRole('textbox', { name: 'Message Owl' });
   await user.click(composer);
@@ -451,13 +452,13 @@ it('says how far over the limit a message is when it is too long for a job', asy
 it('keeps a message in the composer when its job fails to start', async () => {
   const calls = showTask(null, { refuseStart: true });
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   const composer = await dialog.findByRole('textbox', { name: 'Message Owl' });
   await user.type(composer, brief);
   await user.click(dialog.getByRole('button', { name: 'Start job' }));
 
-  expect(await dialog.findByRole('alert')).toHaveTextContent('Pet work paused');
+  expect(await dialog.findByRole('alert')).toHaveTextContent('Companion work paused');
   expect(composer).toHaveValue(brief);
   expect(calls.map(({ path }) => path)).toEqual([route]);
 });
@@ -465,9 +466,9 @@ it('keeps a message in the composer when its job fails to start', async () => {
 it('starts a scoped job, answers its question, and applies and undoes only the reviewed step', async () => {
   const calls = showTask(null);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
-  const work = within(await screen.findByRole('region', { name: 'Pet work' }));
+  const work = within(await screen.findByRole('region', { name: 'Companion work' }));
   await user.click(await dialog.findByRole('textbox', { name: 'Message Owl' }));
   await user.paste(brief);
   await user.click(work.getByText('Job options'));
@@ -507,7 +508,7 @@ it('says an answer is being sent until the job takes it', async () => {
     }),
   });
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   await user.click(await dialog.findByRole('textbox', { name: question.text }));
   await user.paste('The updated estimate');
@@ -529,7 +530,7 @@ it('names the pressed approval button while the decision is sent', async () => {
     },
   );
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   await user.click(await dialog.findByRole('button', { name: 'Post comment' }));
 
@@ -539,7 +540,7 @@ it('names the pressed approval button while the decision is sent', async () => {
   expect(await dialog.findByText('Posted the estimate comment')).toBeVisible();
 });
 
-it('updates the open task title after approving and undoing a pet rename', async () => {
+it('updates the open task title after approving and undoing a companion rename', async () => {
   showTask({
     ...firstRun,
     brief: 'Rename this estimate task.',
@@ -557,7 +558,7 @@ it('updates the open task title after approving and undoing a pet rename', async
   });
   const user = userEvent.setup();
   const title = await screen.findByRole('textbox', { name: 'Note title' }, dialogLoad);
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   const approve = await dialog.findByRole('button', { name: 'Rename task' }, dialogLoad);
   expect(title).toHaveValue('Review the estimate');
@@ -580,7 +581,7 @@ it.each([
     stage: 'planning',
     heading: 'Planning stopped',
     code: 'pet_runs.plan_unavailable',
-    message: 'The pet could not finish planning this step. Check the connection and retry.',
+    message: 'The companion could not finish planning this step. Check the connection and retry.',
   },
   {
     stage: 'preview',
@@ -604,7 +605,7 @@ it.each([
       failure: { stage, code, message },
     });
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+    await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
     const dialog = within(await screen.findByRole('dialog'));
     const failure = within(await dialog.findByRole('region', { name: 'Job failure' }));
     expect(failure.getByRole('heading', { name: heading })).toBeVisible();
@@ -652,7 +653,7 @@ it.each([
     },
   });
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   const failure = within(await dialog.findByRole('region', { name: 'Job failure' }));
   expect(failure.getByText(refused.text, { exact: false })).toBeVisible();
@@ -696,7 +697,7 @@ it('names no action when an undo failed, because the failure does not say which 
     },
   });
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   const failure = within(await dialog.findByRole('region', { name: 'Job failure' }));
   expect(failure.getByText('Nix could not confirm this change.')).toBeVisible();
@@ -706,7 +707,7 @@ it('names no action when an undo failed, because the failure does not say which 
 it('keeps the generic failure and exact retry for an older job response', async () => {
   const calls = showTask({ ...firstRun, status: 'failed', question: null });
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   expect(await dialog.findByText('Job failed', { selector: 'span' })).toBeVisible();
   expect(dialog.queryByRole('region', { name: 'Job failure' })).not.toBeInTheDocument();
@@ -719,7 +720,7 @@ it('keeps the generic failure and exact retry for an older job response', async 
 it('labels a job that waits on an answer with the shared status words', async () => {
   showTask(firstRun);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   expect(await dialog.findByText('Needs an answer', { selector: 'span' })).toBeVisible();
   expect(await dialog.findByText('Needs an answer', { selector: 'span' })).toHaveAttribute(
@@ -769,7 +770,7 @@ it('reviews an exact note append as literal text and retains other Nix action pr
     ],
   });
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   const draft = within(await dialog.findByRole('group', { name: 'Add to end of note' }));
   const region = draft.getByRole('region', { name: 'Text to add' });
@@ -828,7 +829,7 @@ it('shows exact sheet changes and preserves the preview for an unsupported chang
     ],
   });
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   const draft = within(await dialog.findByRole('group', { name: 'Edit sheet Budget' }));
   expect(draft.getByRole('button', { name: 'Apply sheet changes' })).toBeVisible();
@@ -865,7 +866,7 @@ it('shows exact sheet changes and preserves the preview for an unsupported chang
 it('shares only the source selected for a specific job request', async () => {
   const calls = showTask({ ...firstRun, sourceItemIds: [], question: scopeQuestion });
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   const share = await dialog.findByRole('button', { name: 'Share this source' });
   expect(share).toBeDisabled();
@@ -887,7 +888,7 @@ it('shares only the source selected for a specific job request', async () => {
 it('explains when a selected source becomes unavailable and lets the owner choose again', async () => {
   showTask({ ...firstRun, sourceItemIds: [], question: scopeQuestion }, { refuseSource: true });
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   const picker = await dialog.findByRole('searchbox', { name: 'Find a source' });
   await user.type(picker, 'cost');
@@ -916,7 +917,7 @@ it('adds the selected chat message as an editable quote and starts a job from it
     ],
   });
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
   const composer = await dialog.findByRole('textbox', { name: 'Message Owl' });
   await user.type(composer, 'Please use this instruction.');
@@ -953,9 +954,9 @@ it('opens a run outside the activity list and focuses its brief when the questio
 it('keeps manual job options and the chat draft without exposing scheduling controls', async () => {
   const calls = showTask(null);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Ask pet' }, dialogLoad));
+  await user.click(await screen.findByRole('button', { name: 'Ask companion' }, dialogLoad));
   const dialog = within(await screen.findByRole('dialog'));
-  const work = within(await dialog.findByRole('region', { name: 'Pet work' }));
+  const work = within(await dialog.findByRole('region', { name: 'Companion work' }));
   const composer = await dialog.findByRole('textbox', { name: 'Message Owl' });
   await user.click(composer);
   await user.paste('Review this note.');

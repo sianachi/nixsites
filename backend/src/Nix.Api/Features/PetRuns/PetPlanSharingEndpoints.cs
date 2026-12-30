@@ -28,7 +28,7 @@ internal static class PetPlanSharingEndpoints
 
     internal static void MapPetPlanSharingEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/api/v1/workspaces/{workspaceId:guid}/pet-plans/{runId:guid}").WithTags("Pet Plans");
+        var group = endpoints.MapGroup("/api/v1/workspaces/{workspaceId:guid}/pet-plans/{runId:guid}").WithTags("Companion Plans");
         group.MapPost("/decision-handoffs", CreateHandoff).WithName("CreatePetPlanDecisionHandoff").WithRequestBodyLimit(2048)
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
         group.MapGet("/decision-handoffs/{handoffId:guid}", ReadHandoff).WithName("GetPetPlanDecisionHandoff");

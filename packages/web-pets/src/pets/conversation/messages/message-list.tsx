@@ -45,6 +45,7 @@ function WorkingText({ sentence }: { readonly sentence: string }): ReactElement 
 type Message = NonNullable<PetConnection['messages']>[number];
 
 export function MessageList({
+  activity = 'thinking',
   client,
   workspaceId,
   pet,
@@ -76,6 +77,7 @@ export function MessageList({
   onAttachToJob,
   inChats = false,
 }: {
+  readonly activity?: 'working' | 'thinking';
   readonly inChats?: boolean;
   readonly client: NixClient;
   readonly workspaceId: string;
@@ -205,7 +207,7 @@ export function MessageList({
     >
       {inChats && linked && !messages.some((message) => message.id === linked) ? (
         <Text role="status" variant="note" tone="muted">
-          The linked message isn’t in this Pet’s current conversation.
+          The linked message isn’t in this companion’s current conversation.
         </Text>
       ) : null}
       {messages.length === 0 ? (
@@ -314,13 +316,12 @@ export function MessageList({
         </div>
       ) : null}
       {(running || sending !== '') && !hasDraft && !approvalPending ? (
-        // The pet itself, in its thinking pose: the avatar owns the motion preference and
-        // shows a still frame under reduced motion. The header status carries the label.
+        // Mirror the header pose while the reply is in progress.
         <div className="flex items-center gap-2" aria-hidden="true">
           <PetAvatar
             appearance={pet.appearance}
-            state="thinking"
-            label={`${pet.name}: thinking`}
+            state={activity}
+            label={`${pet.name}: ${activity}`}
             size="compact"
           />
           <WorkingText

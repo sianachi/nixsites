@@ -294,9 +294,9 @@ public sealed partial class PetWorkerClient
         name is { Length: >= 1 and <= 100 } && char.IsAsciiLetter(name[0])
         && name.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '.' or '-');
 
-    private static NixError InvalidTaskInput() => new("pets.task_context_invalid", "The pet job context was invalid or too large.");
+    private static NixError InvalidTaskInput() => new("pets.task_context_invalid", "The companion job context was invalid or too large.");
 
-    private static NixError InvalidTaskStep() => new("pets.task_step_invalid", "The pet returned a step that could not be used.");
+    private static NixError InvalidTaskStep() => new("pets.task_step_invalid", "The companion returned a step that could not be used.");
 
     private static NixError TaskStepUnavailable() => new("pets.task_step_unavailable", "AI could not complete this planning step.");
 }

@@ -428,7 +428,7 @@ public sealed partial class PetRunStoreTests(NixPostgresFixture fixture) : IAsyn
         Assert.Equal(code, failure.GetProperty("code").GetString());
         Assert.Equal(invalidPreview
             ? "An action body parameter is not part of the current API operation."
-            : "The pet returned a planning step that Nix could not use. Retry the job.", failure.GetProperty("message").GetString());
+            : "The companion returned a planning step that Nix could not use. Retry the job.", failure.GetProperty("message").GetString());
         Assert.DoesNotContain(RefusedStepPlanner.PrivateProviderText, failed.GetRawText(), StringComparison.Ordinal);
 
         using var reread = await host.SendAsync(HttpMethod.Get, route, browser);

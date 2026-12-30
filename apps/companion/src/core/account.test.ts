@@ -268,7 +268,7 @@ describe('conversation protocol', () => {
     const snapshot = h.account.snapshot(key);
     expect(snapshot.messages.map((m) => m.role)).toEqual(['user', 'system', 'user']);
     expect(snapshot.messages[1]?.text).toBe(
-      'Your pet was updated and starts a fresh conversation.',
+      'Your companion was updated and starts a fresh conversation.',
     );
     expect(snapshot.lockedRead).toBe(false);
   });

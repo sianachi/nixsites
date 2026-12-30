@@ -60,7 +60,7 @@ export function ForgetMemory({ result }: { readonly result: string }): ReactElem
       </Button>
       {state === 'failed' ? (
         <Text role="alert" variant="note">
-          It could not be forgotten here. Remove it in Settings &gt; Pets &gt; Memory.
+          It could not be forgotten here. Remove it in Settings &gt; AI &gt; Memory.
         </Text>
       ) : null}
     </div>

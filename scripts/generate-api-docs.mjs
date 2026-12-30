@@ -260,7 +260,7 @@ export function renderReferenceMarkdown(operations) {
   for (const tag of tags) {
     lines.push(`## ${tag}`);
     lines.push('');
-    lines.push(`<a id="${slug(tag)}"></a>`);
+    lines.push(`<a id="${slug(tag)}"></a>${legacyTagAnchor(tag)}`);
     lines.push('');
     for (const operation of byTag.get(tag) ?? []) {
       lines.push(...renderOperation(operation));
@@ -512,7 +512,7 @@ ${responses}
 </article>`;
         })
         .join('\n');
-      return `<section id="${escapeHtml(slug(tag))}"><h2>${escapeHtml(tag)}</h2>${articles}</section>`;
+      return `<section id="${escapeHtml(slug(tag))}">${legacyTagAnchor(tag)}<h2>${escapeHtml(tag)}</h2>${articles}</section>`;
     })
     .join('\n');
 
@@ -565,6 +565,15 @@ ${sections}
 </body>
 </html>
 `;
+}
+
+/** Preserve links to the previous companion section names.
+ * @param {string} tag
+ */
+function legacyTagAnchor(tag) {
+  const current = slug(tag);
+  const previous = current.replace(/^companion(?=s$|-)/, 'pet');
+  return previous === current ? '' : `<a id="${previous}"></a>`;
 }
 
 /**

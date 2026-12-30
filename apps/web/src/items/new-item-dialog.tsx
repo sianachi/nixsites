@@ -521,7 +521,7 @@ function StructuredPicker(
     kind(
       'group-chat',
       'Group chat',
-      'Message several people and pets together.',
+      'Message several people and companions together.',
       MessagesSquare,
       ['conversation', 'people', 'team'],
       () => {

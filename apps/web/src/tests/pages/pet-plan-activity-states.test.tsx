@@ -26,7 +26,7 @@ it('keeps independent plan loading visible beside an empty successful legacy fee
     </MemoryRouter>,
   );
   expect(screen.getByRole('status')).toHaveTextContent('Loading prepared plans…');
-  expect(screen.queryByText('No pet jobs yet')).not.toBeInTheDocument();
+  expect(screen.queryByText('No companion jobs yet')).not.toBeInTheDocument();
 });
 
 it('offers a plan-specific retry when the independent plan feed fails', async () => {
@@ -39,5 +39,5 @@ it('offers a plan-specific retry when the independent plan feed fails', async ()
   expect(screen.getByText('Prepared plans could not be loaded')).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: 'Retry plans' }));
   expect(state.retry).toHaveBeenCalledTimes(1);
-  expect(screen.queryByText('No pet jobs yet')).not.toBeInTheDocument();
+  expect(screen.queryByText('No companion jobs yet')).not.toBeInTheDocument();
 });

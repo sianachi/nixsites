@@ -758,7 +758,7 @@ describe('the demo', () => {
     ).rejects.toMatchObject({ status: 422 });
   });
 
-  it('shows a connected pet and a conversation that already happened', async () => {
+  it('shows a connected companion and a conversation that already happened', async () => {
     const nix = client();
     const { settings } = await nix.query(pets.settings());
     expect(settings.enabled).toBe(true);

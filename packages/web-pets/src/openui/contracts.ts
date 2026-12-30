@@ -158,7 +158,7 @@ export const CONTRACTS = {
     props: z.object({ label: z.string(), value: scalar, unit: z.string().optional() }),
   },
   Button: {
-    description: 'Runs an Action: @Set or @Reset state, @Run a query, or ask the pet.',
+    description: 'Runs an Action: @Set or @Reset state, @Run a query, or ask the companion.',
     props: z.object({
       label: z.string(),
       action: action(),

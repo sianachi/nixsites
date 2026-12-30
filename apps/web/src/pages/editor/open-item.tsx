@@ -486,7 +486,7 @@ function OpenItemContents({
         }}
       >
         <Icon icon={MessageCircle} size="sm" />
-        Ask pet
+        Ask companion
       </Button>
     ) : null;
 

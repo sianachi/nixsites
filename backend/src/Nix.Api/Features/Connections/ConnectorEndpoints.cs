@@ -20,9 +20,9 @@ internal static class ConnectorEndpoints
 
     internal static void MapPetConnections(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/api/v1/workspaces/{workspaceId:guid}/pet-connections").WithTags("Pet Connections");
-        group.MapGet("", List).WithName("ListPetConnections").WithSummary("List the owner’s scoped pet connections.");
-        group.MapDelete("/{connectionId:guid}", Disconnect).WithName("DisconnectPetConnection").WithSummary("Revoke a pet connection in Nix.")
+        var group = endpoints.MapGroup("/api/v1/workspaces/{workspaceId:guid}/pet-connections").WithTags("Companion Connections");
+        group.MapGet("", List).WithName("ListPetConnections").WithSummary("List the owner’s scoped companion connections.");
+        group.MapDelete("/{connectionId:guid}", Disconnect).WithName("DisconnectPetConnection").WithSummary("Revoke a companion connection in Nix.")
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
     }
 

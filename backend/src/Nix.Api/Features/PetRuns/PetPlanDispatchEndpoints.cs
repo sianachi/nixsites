@@ -41,7 +41,7 @@ internal static class PetPlanDispatchEndpoints
         endpoints.MapPost("/internal/pet-plans/requests/consume", Consume).ExcludeFromDescription().WithRequestBodyLimit(160 * 1024);
         endpoints.MapPost("/internal/pet-plans/requests/settle", Settle).ExcludeFromDescription().WithRequestBodyLimit(96 * 1024);
         endpoints.MapPost("/internal/pet-plans/executions/complete", Complete).ExcludeFromDescription().WithRequestBodyLimit(96 * 1024);
-        var owner = endpoints.MapGroup("/api/v1/workspaces/{workspaceId:guid}/pet-plans/{runId:guid}/io").WithTags("Pet Plans");
+        var owner = endpoints.MapGroup("/api/v1/workspaces/{workspaceId:guid}/pet-plans/{runId:guid}/io").WithTags("Companion Plans");
         owner.MapGet("", Next).WithName("GetPetPlanClientIntent").WithSummary("Read the next server-prepared exact request for an owner client.");
         owner.MapPost("/result", Result).WithName("RecordPetPlanClientIoResult").WithSummary("Return the response to the exact dispatched owner-client request.")
             .WithRequestBodyLimit(96 * 1024).RequireRateLimiting(RateLimitRefusal.WritesPolicyName);

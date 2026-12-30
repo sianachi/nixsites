@@ -93,8 +93,8 @@
         "tags": [
           "Items"
         ],
-        "summary": "Check whether a workspace contains any items withheld from pets",
-        "description": "Available only in the workspace owner's browser or its signed pet turn. Returns a boolean without item details.",
+        "summary": "Check whether a workspace contains any items withheld from companions",
+        "description": "Available only in the workspace owner's browser or its signed companion turn. Returns a boolean without item details.",
         "operationId": "GetWorkspacePetProtection",
         "parameters": [
           {
@@ -460,10 +460,10 @@
     "/api/v1/me/pets/usage": {
       "get": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
-        "summary": "The caller's own pet usage and spending limit",
-        "description": "Daily totals for the month with a breakdown by pet, model and source, and the monthly budget (limit, spent, remaining) the pets are held to. Costs are estimates. 'month' (yyyy-MM) reads an earlier month within the 13 months kept; the budget is always the current month's.",
+        "summary": "The caller's own companion usage and spending limit",
+        "description": "Daily totals for the month with a breakdown by companion, model and source, and the monthly budget (limit, spent, remaining) the companions are held to. Costs are estimates. 'month' (yyyy-MM) reads an earlier month within the 13 months kept; the budget is always the current month's.",
         "operationId": "GetPetUsage",
         "parameters": [
           {
@@ -501,9 +501,9 @@
     "/api/v1/workspaces/{workspaceId}/pet-runs": {
       "get": {
         "tags": [
-          "Pet Runs"
+          "Companion Runs"
         ],
-        "summary": "List the caller's pet jobs in a workspace.",
+        "summary": "List the caller's companion jobs in a workspace.",
         "operationId": "ListWorkspacePetRuns",
         "parameters": [
           {
@@ -907,8 +907,8 @@
         "tags": [
           "GroupChats"
         ],
-        "summary": "Create a private group chat with workspace members, your own pets or both",
-        "description": "The app only (a token or a pet turn is refused with 403 'group_chats.interactive_only'). Choose 1 to 19 other participants, including at most 5 of your pets. Only the owner and the people added can read the group and its full history. They must still have access to the workspace.",
+        "summary": "Create a private group chat with workspace members, your own companions or both",
+        "description": "The app only (a token or a companion turn is refused with 403 'group_chats.interactive_only'). Choose 1 to 19 other participants, including at most 5 of your companions. Only the owner and the people added can read the group and its full history. They must still have access to the workspace.",
         "operationId": "CreateGroupChat",
         "parameters": [
           {
@@ -1081,7 +1081,7 @@
         "tags": [
           "GroupChats"
         ],
-        "summary": "See the current owner, people and pets in a private group",
+        "summary": "See the current owner, people and companions in a private group",
         "description": "Available to every current group member in the app, including workspace viewers.",
         "operationId": "GetGroupChatDetails",
         "parameters": [
@@ -1143,7 +1143,7 @@
           "GroupChats"
         ],
         "summary": "Leave a group, transfer ownership or close the group as its last person",
-        "description": "Use the revision from the group details. Any member can leave with action 'leave' except the owner, who can 'transfer' or 'transfer-and-leave' with a current member's successorId, or 'close' when alone. A transfer removes the previous owner's pets. Leaving ends access to the full history.",
+        "description": "Use the revision from the group details. Any member can leave with action 'leave' except the owner, who can 'transfer' or 'transfer-and-leave' with a current member's successorId, or 'close' when alone. A transfer removes the previous owner's companions. Leaving ends access to the full history.",
         "operationId": "ChangeGroupMembership",
         "parameters": [
           {
@@ -4449,8 +4449,8 @@
         "tags": [
           "Items"
         ],
-        "summary": "Control whether pets can use an item",
-        "description": "A workspace owner may withhold this item from pets in a signed-in browser session.",
+        "summary": "Control whether companions can use an item",
+        "description": "A workspace owner may withhold this item from companions in a signed-in browser session.",
         "operationId": "SetItemPetProtection",
         "parameters": [
           {
@@ -7333,7 +7333,7 @@
           "Search"
         ],
         "summary": "Find items by title or document text",
-        "description": "Returns items whose title contains 'q', or whose document text matches it, with title matches ranked first. The search covers every workspace the caller may read and nothing else - the filter is a predicate inside the query, so the limit is never spent on rows that would then be discarded. An item in a workspace the caller cannot reach is omitted entirely rather than redacted. A blank query returns no results rather than every item. 'petWorkspaceId' limits the search to items available to pet work in one workspace.",
+        "description": "Returns items whose title contains 'q', or whose document text matches it, with title matches ranked first. The search covers every workspace the caller may read and nothing else - the filter is a predicate inside the query, so the limit is never spent on rows that would then be discarded. An item in a workspace the caller cannot reach is omitted entirely rather than redacted. A blank query returns no results rather than every item. 'petWorkspaceId' limits the search to items available to companion work in one workspace.",
         "operationId": "SearchItems",
         "parameters": [
           {
@@ -7722,7 +7722,7 @@
     "/api/v1/me/pets/calls": {
       "post": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
         "summary": "Manage private Companion calls, usage and saved call history",
         "operationId": "PetCall",
@@ -7803,7 +7803,7 @@
     "/api/v1/me/pets/settings": {
       "get": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
         "operationId": "GetPetSettings",
         "responses": {
@@ -7821,7 +7821,7 @@
       },
       "put": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
         "operationId": "SavePetSettings",
         "requestBody": {
@@ -7851,7 +7851,7 @@
     "/api/v1/me/pets/providers": {
       "get": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
         "operationId": "ListPetProviderKeys",
         "responses": {
@@ -7871,10 +7871,10 @@
     "/api/v1/me/pets/providers/{provider}/models": {
       "post": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
-        "summary": "List models for a saved or unsaved pet provider key",
-        "description": "Uses the signed-in person's saved key when key is omitted. A supplied key is used only for this lookup. No key or pet is saved.",
+        "summary": "List models for a saved or unsaved companion provider key",
+        "description": "Uses the signed-in person's saved key when key is omitted. A supplied key is used only for this lookup. No key or companion is saved.",
         "operationId": "ListPetProviderModels",
         "parameters": [
           {
@@ -7933,7 +7933,7 @@
     "/api/v1/me/pets/providers/{provider}/key": {
       "put": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
         "operationId": "SavePetProviderKey",
         "parameters": [
@@ -7981,7 +7981,7 @@
       },
       "delete": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
         "operationId": "RemovePetProviderKey",
         "parameters": [
@@ -8014,7 +8014,7 @@
     "/api/v1/me/pets/runtime": {
       "post": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
         "operationId": "PetRuntime",
         "requestBody": {
@@ -8064,7 +8064,7 @@
     "/api/v1/me/pets/runtime/note": {
       "post": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
         "operationId": "PetNoteRuntime",
         "requestBody": {
@@ -8124,10 +8124,10 @@
     "/api/v1/me/pets/inline": {
       "post": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
         "summary": "Stream an inline writing result for text selected in a note",
-        "description": "Sends the selected text to the companion and streams the answer back as server-sent events, unchanged from the worker. 'delta' events carry {\"text\": \"...\"} for each piece as it is written; the stream then ends with exactly one 'done' event carrying {\"text\": \"<the whole text>\"} or one 'error' event carrying {\"code\": \"inline.provider_failed | inline.timeout | inline.too_long | inline.refused | inline.cancelled\", \"message\": \"...\"}. Comment lines ': keep-alive' arrive after 15 seconds of silence. Closing the connection cancels the model's turn. The request is refused before anything is sent when it is malformed (422 'pets.invalid_request', byte limits apply to the UTF-8 encoding), when inline writing is not turned on in the caller's pet settings (409 'pets.inline_disabled'), when the item is not readable in that workspace (404 'pets.not_found'), when the item is locked or under a locked ancestor even if this credential has it unlocked (409 'pets.inline_item_locked'), or when two requests are already open (429 'pets.inline_busy'). A companion that cannot answer is 503 'pets.unavailable'. The server does not read the item's body: 'selection' and 'context' come from the client and are not verified to belong to 'itemId'.",
+        "description": "Sends the selected text to the companion and streams the answer back as server-sent events, unchanged from the worker. 'delta' events carry {\"text\": \"...\"} for each piece as it is written; the stream then ends with exactly one 'done' event carrying {\"text\": \"<the whole text>\"} or one 'error' event carrying {\"code\": \"inline.provider_failed | inline.timeout | inline.too_long | inline.refused | inline.cancelled\", \"message\": \"...\"}. Comment lines ': keep-alive' arrive after 15 seconds of silence. Closing the connection cancels the model's turn. The request is refused before anything is sent when it is malformed (422 'pets.invalid_request', byte limits apply to the UTF-8 encoding), when inline writing is not turned on in the caller's companion settings (409 'pets.inline_disabled'), when the item is not readable in that workspace (404 'pets.not_found'), when the item is locked or under a locked ancestor even if this credential has it unlocked (409 'pets.inline_item_locked'), or when two requests are already open (429 'pets.inline_busy'). A companion that cannot answer is 503 'pets.unavailable'. The server does not read the item's body: 'selection' and 'context' come from the client and are not verified to belong to 'itemId'.",
         "operationId": "PetInlineWrite",
         "requestBody": {
           "content": {
@@ -8199,7 +8199,7 @@
     "/api/v1/me/pets/runtime/watch": {
       "get": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
         "operationId": "WatchPetRuntime",
         "parameters": [
@@ -8277,7 +8277,7 @@
     "/api/v1/me/pets/runtime/note/watch": {
       "get": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
         "operationId": "WatchPetNoteRuntime",
         "parameters": [
@@ -8376,7 +8376,7 @@
     "/api/v1/me/pets/runtime/stream": {
       "post": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
         "summary": "Stream a conversation as server-sent events",
         "description": "Server-sent events for one conversation: 'snapshot' (the whole connection response, first on every open and after any change that is not a text append), 'delta' ({revision, base, id, append}, applicable only when the client's revision equals base) and 'end' ({revision}, at the lifetime, after which the client reopens). Each event's id is the revision. A companion that cannot stream is 501 'pets.stream_unavailable'; the caller then uses the watch endpoint.",
@@ -8451,7 +8451,7 @@
     "/api/v1/me/pets/runtime/note/stream": {
       "post": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
         "summary": "Stream a note conversation as server-sent events",
         "description": "The same events as the chat stream, for the conversation attached to 'rootItemId'.",
@@ -8526,7 +8526,7 @@
     "/api/v1/workspaces/{workspaceId}/pet-plans": {
       "get": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "summary": "List the caller's workspace plans.",
         "operationId": "ListPetPlans",
@@ -8556,7 +8556,7 @@
       },
       "post": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "summary": "Prepare a workspace plan for owner review.",
         "operationId": "CreatePetPlan",
@@ -8598,7 +8598,7 @@
     "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}": {
       "get": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "summary": "Inspect an owned plan and its observed results.",
         "operationId": "GetPetPlan",
@@ -8639,7 +8639,7 @@
     "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/watch": {
       "get": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "summary": "Poll the current plan revision.",
         "operationId": "WatchPetPlan",
@@ -8693,7 +8693,7 @@
     "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/drafts": {
       "post": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "summary": "Prepare a fresh plan from stored editable fields or feedback.",
         "operationId": "RevisePetPlan",
@@ -8744,7 +8744,7 @@
     "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/plans/{planId}/decision": {
       "post": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "summary": "Record exact owner or explicitly delegated consent for a prepared plan version.",
         "operationId": "DecidePetPlan",
@@ -8804,7 +8804,7 @@
     "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/answer": {
       "post": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "summary": "Answer a clarification without approving effects.",
         "operationId": "AnswerPetPlan",
@@ -8855,7 +8855,7 @@
     "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/cancel": {
       "post": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "summary": "Cancel the plan's undispatched effects.",
         "operationId": "CancelPetPlan",
@@ -8906,7 +8906,7 @@
     "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/plans/{planId}/steps/{stepId}/claim": {
       "post": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "summary": "Claim the next frozen effect requiring an owner client.",
         "operationId": "ClaimPetPlanStep",
@@ -8975,7 +8975,7 @@
     "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/plans/{planId}/steps/{stepId}/result": {
       "post": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "summary": "Record a bounded receipt for the exact active client claim.",
         "operationId": "RecordPetPlanStep",
@@ -9044,7 +9044,7 @@
     "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/plans/{planId}/steps/{stepId}/undo": {
       "post": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "summary": "Queue the supported undo of one applied receipt.",
         "operationId": "UndoPetPlanStep",
@@ -9113,7 +9113,7 @@
     "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/decision-handoffs": {
       "post": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "operationId": "CreatePetPlanDecisionHandoff",
         "parameters": [
@@ -9163,7 +9163,7 @@
     "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/decision-handoffs/{handoffId}": {
       "get": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "operationId": "GetPetPlanDecisionHandoff",
         "parameters": [
@@ -9210,7 +9210,7 @@
       },
       "delete": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "operationId": "RevokePetPlanDecisionHandoff",
         "parameters": [
@@ -9259,7 +9259,7 @@
     "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/decision-contexts": {
       "post": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "operationId": "AuthorizePetPlanDecisionContext",
         "parameters": [
@@ -9309,7 +9309,7 @@
     "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/io": {
       "get": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "summary": "Read the next server-prepared exact request for an owner client.",
         "operationId": "GetPetPlanClientIntent",
@@ -9343,7 +9343,7 @@
     "/api/v1/workspaces/{workspaceId}/pet-plans/{runId}/io/result": {
       "post": {
         "tags": [
-          "Pet Plans"
+          "Companion Plans"
         ],
         "summary": "Return the response to the exact dispatched owner-client request.",
         "operationId": "RecordPetPlanClientIoResult",
@@ -9387,9 +9387,9 @@
     "/api/v1/items/{itemId}/pet-runs": {
       "get": {
         "tags": [
-          "Pet Runs"
+          "Companion Runs"
         ],
-        "summary": "List the caller's pet jobs on the task.",
+        "summary": "List the caller's companion jobs on the task.",
         "operationId": "ListItemPetRuns",
         "parameters": [
           {
@@ -9417,9 +9417,9 @@
       },
       "post": {
         "tags": [
-          "Pet Runs"
+          "Companion Runs"
         ],
-        "summary": "Queue a task-scoped pet job.",
+        "summary": "Queue a task-scoped companion job.",
         "operationId": "CreatePetRun",
         "parameters": [
           {
@@ -9459,9 +9459,9 @@
     "/api/v1/items/{itemId}/pet-runs/{runId}": {
       "get": {
         "tags": [
-          "Pet Runs"
+          "Companion Runs"
         ],
-        "summary": "Read an owned pet job and its action receipts.",
+        "summary": "Read an owned companion job and its action receipts.",
         "operationId": "GetPetRun",
         "parameters": [
           {
@@ -9500,9 +9500,9 @@
     "/api/v1/items/{itemId}/pet-runs/{runId}/watch": {
       "get": {
         "tags": [
-          "Pet Runs"
+          "Companion Runs"
         ],
-        "summary": "Read the current pet job checkpoint for polling.",
+        "summary": "Read the current companion job checkpoint for polling.",
         "operationId": "WatchPetRun",
         "parameters": [
           {
@@ -9554,9 +9554,9 @@
     "/api/v1/items/{itemId}/pet-runs/{runId}/answer": {
       "post": {
         "tags": [
-          "Pet Runs"
+          "Companion Runs"
         ],
-        "summary": "Answer the pet's pending question.",
+        "summary": "Answer the companion's pending question.",
         "operationId": "AnswerPetRun",
         "parameters": [
           {
@@ -9605,7 +9605,7 @@
     "/api/v1/items/{itemId}/pet-runs/{runId}/proposals/{proposalId}/decision": {
       "post": {
         "tags": [
-          "Pet Runs"
+          "Companion Runs"
         ],
         "summary": "Approve or decline the exact pending proposal in an active browser.",
         "operationId": "DecidePetRunProposal",
@@ -9665,7 +9665,7 @@
     "/api/v1/items/{itemId}/pet-runs/{runId}/scope": {
       "post": {
         "tags": [
-          "Pet Runs"
+          "Companion Runs"
         ],
         "summary": "Decide the exact pending request for a read-only source or one ability.",
         "operationId": "DecidePetRunScope",
@@ -9716,7 +9716,7 @@
     "/api/v1/items/{itemId}/pet-runs/{runId}/proposals/{proposalId}/revise": {
       "post": {
         "tags": [
-          "Pet Runs"
+          "Companion Runs"
         ],
         "summary": "Supersede the current proposal and prepare a fresh draft in the same job.",
         "operationId": "RevisePetRunProposal",
@@ -9776,9 +9776,9 @@
     "/api/v1/items/{itemId}/pet-runs/{runId}/cancel": {
       "post": {
         "tags": [
-          "Pet Runs"
+          "Companion Runs"
         ],
-        "summary": "Cancel an owned pet job.",
+        "summary": "Cancel an owned companion job.",
         "operationId": "CancelPetRun",
         "parameters": [
           {
@@ -9817,9 +9817,9 @@
     "/api/v1/items/{itemId}/pet-runs/{runId}/retry": {
       "post": {
         "tags": [
-          "Pet Runs"
+          "Companion Runs"
         ],
-        "summary": "Retry a failed pet job with a known outcome.",
+        "summary": "Retry a failed companion job with a known outcome.",
         "operationId": "RetryPetRun",
         "parameters": [
           {
@@ -9858,7 +9858,7 @@
     "/api/v1/items/{itemId}/pet-runs/{runId}/steps/{stepId}/undo": {
       "post": {
         "tags": [
-          "Pet Runs"
+          "Companion Runs"
         ],
         "summary": "Queue the supported undo of an applied step.",
         "operationId": "UndoPetRunStep",
@@ -9908,7 +9908,7 @@
     "/api/v1/items/{itemId}/pet-peers": {
       "get": {
         "tags": [
-          "Pet peers"
+          "Companion peers"
         ],
         "operationId": "ListPetPeers",
         "parameters": [
@@ -9937,7 +9937,7 @@
       },
       "post": {
         "tags": [
-          "Pet peers"
+          "Companion peers"
         ],
         "operationId": "RegisterPetPeer",
         "parameters": [
@@ -9978,7 +9978,7 @@
     "/api/v1/items/{itemId}/pet-peers/work": {
       "get": {
         "tags": [
-          "Pet peers"
+          "Companion peers"
         ],
         "operationId": "ListPetPeerWork",
         "parameters": [
@@ -10009,7 +10009,7 @@
     "/api/v1/items/{itemId}/pet-peers/{peerId}": {
       "delete": {
         "tags": [
-          "Pet peers"
+          "Companion peers"
         ],
         "operationId": "RevokePetPeer",
         "parameters": [
@@ -10042,9 +10042,9 @@
     "/api/v1/workspaces/{workspaceId}/pet-connections": {
       "get": {
         "tags": [
-          "Pet Connections"
+          "Companion Connections"
         ],
-        "summary": "List the owner’s scoped pet connections.",
+        "summary": "List the owner’s scoped companion connections.",
         "operationId": "ListPetConnections",
         "parameters": [
           {
@@ -10074,9 +10074,9 @@
     "/api/v1/workspaces/{workspaceId}/pet-connections/{connectionId}": {
       "delete": {
         "tags": [
-          "Pet Connections"
+          "Companion Connections"
         ],
-        "summary": "Revoke a pet connection in Nix.",
+        "summary": "Revoke a companion connection in Nix.",
         "operationId": "DisconnectPetConnection",
         "parameters": [
           {
@@ -10108,9 +10108,9 @@
     "/api/v1/workspaces/{workspaceId}/pets/web/read": {
       "post": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
-        "summary": "Read a public web page as text for a pet",
+        "summary": "Read a public web page as text for a companion",
         "description": "Returns the page text (about 8,000 characters) and its links, marked as untrusted. Needs the workspace switch on, or ask with a person's approval.",
         "operationId": "PetWebRead",
         "parameters": [
@@ -10144,9 +10144,9 @@
     "/api/v1/workspaces/{workspaceId}/pets/web/search": {
       "post": {
         "tags": [
-          "Pets"
+          "Companions"
         ],
-        "summary": "Search the web for a pet",
+        "summary": "Search the web for a companion",
         "description": "Returns result links only, marked as untrusted. Needs the workspace switch on, or ask with a person's approval.",
         "operationId": "PetWebSearch",
         "parameters": [
@@ -11563,7 +11563,7 @@
           "Graph"
         ],
         "summary": "An item's subtree as nodes and reference edges",
-        "description": "Draws one item and everything under it as a graph, in the shape of the workspace graph: a node per item and a link per reference edge between two of them. 'depth' limits how many levels below the item are drawn (1 to 10; omitted draws the whole subtree). With 'neighbours' true, items one reference outside the subtree in the same workspace are added and listed in 'neighbourIds'; a link then needs only one end inside the subtree. Every filter of the workspace graph applies while the query runs: an item the caller may not read, a deleted or hidden item, anything under a lock the caller has not opened, and anything withheld from pets on a pet turn is absent from the nodes and from every link. The response is bounded at 2,000 nodes and 4,000 links, with the same truncation flags as the workspace graph. An item the caller may not read is reported as not found; one inside a closed lock answers as reading that item does.",
+        "description": "Draws one item and everything under it as a graph, in the shape of the workspace graph: a node per item and a link per reference edge between two of them. 'depth' limits how many levels below the item are drawn (1 to 10; omitted draws the whole subtree). With 'neighbours' true, items one reference outside the subtree in the same workspace are added and listed in 'neighbourIds'; a link then needs only one end inside the subtree. Every filter of the workspace graph applies while the query runs: an item the caller may not read, a deleted or hidden item, anything under a lock the caller has not opened, and anything withheld from companions on a companion turn is absent from the nodes and from every link. The response is bounded at 2,000 nodes and 4,000 links, with the same truncation flags as the workspace graph. An item the caller may not read is reported as not found; one inside a closed lock answers as reading that item does.",
         "operationId": "GetItemGraph",
         "parameters": [
           {
@@ -13532,7 +13532,7 @@
           "Messages"
         ],
         "summary": "Post a message under an item, or a reply under a message",
-        "description": "'to' lists people, pets and agents by id (kind person, pet or agent); the text is never parsed. In a private group only its members and selected pets can be addressed. App posts also notify its other active members. A token that addresses a pet or an agent needs the agents scope and the workspace's 'agents may address pets' switch: off posts the message and starts no turn, ask holds each pet's turn until its owner approves it in the app (7 days), on starts it at once (50 pet turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed pet's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly pet budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own pets; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the pets answer, respond to each other once and then summarise, in at most 2N+1 turns. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. In the app, 'petModels' maps addressed pet IDs to model IDs for this message and its discussion. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or pets, a token's message that addresses agents or pets is refused (409 'messages.thread_agent_limit') until a person writes in the app.",
+        "description": "'to' lists people, companions and agents by id (kind person, pet or agent); the text is never parsed. In a private group only its members and selected companions can be addressed. App posts also notify its other active members. A token that addresses a companion or an agent needs the agents scope and the workspace's 'agents may address companions' switch: off posts the message and starts no turn, ask holds each companion's turn until its owner approves it in the app (7 days), on starts it at once (50 companion turns per token per day, 429 'messages.pet_turn_limit'). The response says where each addressed companion's turn stands (pending, working, answered, failed, declined or expired) and the poster's monthly companion budget; a used-up budget is 403 'pets.budget_exhausted'. 'discuss' (a person in the app addressing 2 to 5 of their own companions; else 403 'messages.discuss_interactive_only' or 422 'messages.discuss_needs_pets') has the companions answer, respond to each other once and then summarise, in at most 2N+1 turns. An agent is one of your own live tokens holding the agents scope (not the posting token); the message lands in its inbox and nothing starts. In the app, 'petModels' maps addressed companion IDs to model IDs for this message and its discussion. A token may post 500 messages a day (429 'messages.token_message_limit'), and once the last 30 messages of a thread all came from agents or companions, a token's message that addresses agents or companions is refused (409 'messages.thread_agent_limit') until a person writes in the app.",
         "operationId": "PostMessage",
         "parameters": [
           {
@@ -13625,7 +13625,7 @@
           "Messages"
         ],
         "summary": "Read a message thread",
-        "description": "Returns the chat holder or first message, the newest 300 replies and the caller's initial pet states. Private groups and all their replies are visible only to current members.",
+        "description": "Returns the chat holder or first message, the newest 300 replies and the caller's initial companion states. Private groups and all their replies are visible only to current members.",
         "operationId": "GetMessageThread",
         "parameters": [
           {
@@ -13677,7 +13677,7 @@
         "tags": [
           "Messages"
         ],
-        "summary": "Where each pet a message addressed stands",
+        "summary": "Where each companion a message addressed stands",
         "operationId": "GetMessagePetTurns",
         "parameters": [
           {
@@ -13719,7 +13719,7 @@
         "tags": [
           "Messages"
         ],
-        "summary": "Start a pet's waiting turn or save the fact it wants remembered (the app only)",
+        "summary": "Start a companion's waiting turn or save the fact it wants remembered (the app only)",
         "operationId": "ApproveMessagePetTurn",
         "parameters": [
           {
@@ -13790,7 +13790,7 @@
         "tags": [
           "Messages"
         ],
-        "summary": "Decline a pet's waiting turn, or drop the fact it wants remembered (the app only)",
+        "summary": "Decline a companion's waiting turn, or drop the fact it wants remembered (the app only)",
         "operationId": "DismissMessagePetTurn",
         "parameters": [
           {
@@ -13851,7 +13851,7 @@
         "tags": [
           "Messages"
         ],
-        "description": "The people who can read the item and, for the app or a token with the agents scope, the caller's own pets and its other live agent tokens (kind agent). A token without the agents scope sees people only. In a private group this list is limited to its members and the caller's selected group pets.",
+        "description": "The people who can read the item and, for the app or a token with the agents scope, the caller's own companions and its other live agent tokens (kind agent). A token without the agents scope sees people only. In a private group this list is limited to its members and the caller's selected group companions.",
         "operationId": "GetMessageDirectory",
         "parameters": [
           {
@@ -14434,7 +14434,7 @@
           "Bookmarks"
         ],
         "summary": "Read my saved messages and reminders in the app",
-        "description": "Only current, readable messages are shown. Pet turns are private references without a stored transcript.",
+        "description": "Only current, readable messages are shown. Companion turns are private references without a stored transcript.",
         "operationId": "ListChatFollowUps",
         "parameters": [
           {
@@ -14474,7 +14474,7 @@
           "Bookmarks"
         ],
         "summary": "Bookmark a message or schedule a personal reminder in the app",
-        "description": "Choose bookmark, unbookmark, remind (with a future remindAt) or cancel. The target kind is direct, group, thread or pet. For a Pet the conversationId is the owner's Pet profile ID.",
+        "description": "Choose bookmark, unbookmark, remind (with a future remindAt) or cancel. The target kind is direct, group, thread or pet. For a companion, conversationId is the owner’s companion profile ID.",
         "operationId": "ChangeChatFollowUp",
         "requestBody": {
           "content": {
@@ -15208,7 +15208,7 @@
         "tags": [
           "Skills"
         ],
-        "summary": "The skills enabled on an item that the caller's pets may use: workspace skills, and the caller's own personal skills",
+        "summary": "The skills enabled on an item that the caller's companions may use: workspace skills, and the caller's own personal skills",
         "operationId": "ListItemSkills",
         "parameters": [
           {
@@ -16039,7 +16039,7 @@
           "AccessTokens"
         ],
         "summary": "Mint a personal access token",
-        "description": "Mints a token that authenticates a non-browser client as the calling principal, within the ceiling the request chooses: scopes from 'read', 'write', 'admin' and 'agents' (posting a message that addresses one of your pets), and an expiry of 1 to 365 days - both required, neither defaulted. The response is the only place the secret ever appears; store it or lose it. A token only narrows: every request it authenticates still resolves the principal's own permissions, so it can never do what its issuer cannot. Fails with 'tokens.invalid' when the name, scopes or expiry cannot mint a token, and 'tokens.limit_reached' when the caller already holds the most live tokens one principal may.",
+        "description": "Mints a token that authenticates a non-browser client as the calling principal, within the ceiling the request chooses: scopes from 'read', 'write', 'admin' and 'agents' (posting a message that addresses one of your companions), and an expiry of 1 to 365 days - both required, neither defaulted. The response is the only place the secret ever appears; store it or lose it. A token only narrows: every request it authenticates still resolves the principal's own permissions, so it can never do what its issuer cannot. Fails with 'tokens.invalid' when the name, scopes or expiry cannot mint a token, and 'tokens.limit_reached' when the caller already holds the most live tokens one principal may.",
         "operationId": "CreateAccessToken",
         "requestBody": {
           "content": {
@@ -34441,10 +34441,10 @@
       "name": "Canvas"
     },
     {
-      "name": "Pets"
+      "name": "Companions"
     },
     {
-      "name": "Pet Runs"
+      "name": "Companion Runs"
     },
     {
       "name": "Conversations"
@@ -34504,13 +34504,13 @@
       "name": "Search"
     },
     {
-      "name": "Pet Plans"
+      "name": "Companion Plans"
     },
     {
-      "name": "Pet peers"
+      "name": "Companion peers"
     },
     {
-      "name": "Pet Connections"
+      "name": "Companion Connections"
     },
     {
       "name": "Notifications"

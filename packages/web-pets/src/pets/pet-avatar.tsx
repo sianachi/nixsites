@@ -1,3 +1,5 @@
+import { presetFor } from './catalog';
+import { Illustration } from './illustration';
 import { Text } from '@nix/ui';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import type { PetProfile } from '@nix/api-client';
@@ -70,7 +72,7 @@ export function PetAvatar({
   appearance = 'owl',
   state = 'idle',
   motion = 'system',
-  label = 'Owl pet',
+  label = `${presetFor(appearance).name} companion`,
   size = 'regular',
 }: {
   readonly appearance?: PetProfile['appearance'];
@@ -79,6 +81,16 @@ export function PetAvatar({
   readonly label?: string;
   readonly size?: PetAvatarSize;
 }): ReactElement {
+  if (appearance !== 'owl' && !isAtlas(appearance))
+    return (
+      <Illustration
+        appearance={appearance}
+        state={state}
+        motion={motion}
+        box={avatarBox[size]}
+        label={label}
+      />
+    );
   return appearance === 'owl' ? (
     <OwlAvatar state={state} motion={motion} label={label} size={size} />
   ) : (
@@ -93,6 +105,9 @@ export function PetAvatar({
   );
 }
 
+function isAtlas(value: string): value is keyof typeof petAtlases {
+  return Object.hasOwn(petAtlases, value);
+}
 interface SpriteAtlas {
   readonly source: string;
   readonly columns: number;
@@ -204,7 +219,7 @@ function AtlasAvatar({
     };
   }, [motion, spriteAtlas, state]);
   return failed ? (
-    <Text variant="note">Pet preview unavailable</Text>
+    <Text variant="note">Companion preview unavailable</Text>
   ) : (
     <canvas
       ref={canvas}

@@ -98,7 +98,7 @@ const settingsSections: readonly {
     label: 'AI',
     group: 'You',
     keywords:
-      'pets ai chat companion provider model Claude OpenRouter OpenAI API key calls voice camera screen sharing memory usage budget',
+      'companions ai chat provider model Claude OpenRouter OpenAI API key calls voice camera screen sharing memory usage budget',
   },
   {
     id: 'security',

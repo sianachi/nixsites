@@ -68,13 +68,13 @@ public sealed class MessageHandler(
 
         if (to.Length > MessageItem.MaxRecipients || to.Any(address => address.Kind is not ("person" or "pet" or "agent") || address.Id == Guid.Empty))
         {
-            return Result.Failure<PostedMessage>(Invalid($"Address at most {MessageItem.MaxRecipients} people, pets or agents, each as person, pet or agent."));
+            return Result.Failure<PostedMessage>(Invalid($"Address at most {MessageItem.MaxRecipients} people, companions or agents. Choose a valid recipient type for each."));
         }
 
         // A pet-turn credential is an agent working for the person, not the person writing.
         if (scope.IsPetTurn)
         {
-            return Result.Failure<PostedMessage>(new NixError("messages.interactive_only", "Pets cannot post messages."));
+            return Result.Failure<PostedMessage>(new NixError("messages.interactive_only", "Companions cannot post messages."));
         }
 
         // A token may address a pet or an agent only with the agents scope; for a pet the workspace switch decides what happens next.
@@ -84,8 +84,8 @@ public sealed class MessageHandler(
         if (addressesAgents && agent && !(scope.IsTokenSession && scope.MayAgents))
         {
             return Result.Failure<PostedMessage>(scope.IsTokenSession
-                ? new NixError("messages.pets_scope_required", "Addressing a pet or an agent needs a token with the agents scope.")
-                : new NixError("messages.pets_interactive_only", "Only the app or a token with the agents scope can address a pet or an agent."));
+                ? new NixError("messages.pets_scope_required", "Addressing a companion or an agent needs a token with the agents scope.")
+                : new NixError("messages.pets_interactive_only", "Only the app or a token with the agents scope can address a companion or an agent."));
         }
 
         if (request.PetModels is { Count: > 0 } models && (!scope.IsInteractive || scope.IsTokenSession
@@ -93,7 +93,7 @@ public sealed class MessageHandler(
             || models.Any(entry => !petIds.Contains(entry.Key) || string.IsNullOrWhiteSpace(entry.Value)
                 || entry.Value.Length > 160 || entry.Value.Any(char.IsControl))))
         {
-            return Result.Failure<PostedMessage>(new NixError("messages.invalid_models", "Choose models for the pets addressed in the app."));
+            return Result.Failure<PostedMessage>(new NixError("messages.invalid_models", "Choose models for the companions addressed in the app."));
         }
 
         if (request.Discuss && DiscussRefusal(scope.IsInteractive, scope.IsTokenSession, petIds.Distinct().Count()) is { } notDiscussable)
@@ -112,7 +112,7 @@ public sealed class MessageHandler(
         var audience = await GroupAudience.FindAsync(tree, parent, context.PrincipalId.Value, cancellationToken).ConfigureAwait(false);
         if (audience is not null && to.Any(address => !audience.Allows(address.Kind, address.Id)))
         {
-            return Result.Failure<PostedMessage>(Invalid("Choose only people and pets in this private group."));
+            return Result.Failure<PostedMessage>(Invalid("Choose only people and companions in this private group."));
         }
 
         if (petIds.Length > 0 && await PetRefusal(parent, cancellationToken).ConfigureAwait(false) is { } refusal)
@@ -137,7 +137,7 @@ public sealed class MessageHandler(
             && await ThreadAgentRunAsync(parent, true, cancellationToken).ConfigureAwait(false) >= ThreadAgentRunLimit)
         {
             return Result.Failure<PostedMessage>(new NixError("messages.thread_agent_limit",
-                $"The last {ThreadAgentRunLimit} messages in this thread came from agents or pets. A person must write in the app before agents or pets are addressed again."));
+                $"The last {ThreadAgentRunLimit} messages in this thread came from agents or companions. A person must write in the app before agents or companions are addressed again."));
         }
 
         var group = scope.IsInteractive && !scope.IsTokenSession && audience is not null
@@ -158,7 +158,7 @@ public sealed class MessageHandler(
         {
             if (agentToken is { } limited && await turns.StartedByTokenAsync(limited, cancellationToken).ConfigureAwait(false) + petIds.Length > TokenTurnsPerDay)
             {
-                return Result.Failure<PostedMessage>(new NixError("messages.pet_turn_limit", $"A token may start {TokenTurnsPerDay} pet turns a day. Try again later."));
+                return Result.Failure<PostedMessage>(new NixError("messages.pet_turn_limit", $"A token may start {TokenTurnsPerDay} companion turns a day. Try again later."));
             }
 
             var budget = await usage.RequireAsync(cancellationToken).ConfigureAwait(false);
@@ -183,7 +183,7 @@ public sealed class MessageHandler(
         {
             "on" => ("working", null),
             "ask" => ("pending", null),
-            _ => ("declined", "Agents may not address pets in this workspace."),
+            _ => ("declined", "Agents may not address companions in this workspace."),
         };
         foreach (var petId in petIds)
         {
@@ -192,7 +192,7 @@ public sealed class MessageHandler(
             {
                 // The held turn waits in the app, where its owner may not be looking.
                 var name = (await dispatcher.QueryAsync<GetPetSettings, PetSettingsResponse>(new(), cancellationToken).ConfigureAwait(false))
-                    .Settings.Profiles.FirstOrDefault(pet => pet.Id == petId)?.Name ?? "A pet";
+                    .Settings.Profiles.FirstOrDefault(pet => pet.Id == petId)?.Name ?? "a companion";
                 _ = await notifications.CreateAsync(context.PrincipalId, NotificationKind.System,
                     TextCut.Cut($"{via ?? "An agent"} wants to message {name}", 200),
                     "Approve or dismiss it on the message.", posted.Value.Id, parent.WorkspaceId,
@@ -216,8 +216,8 @@ public sealed class MessageHandler(
 
     /// <summary>Why a discussion cannot start: only a person in a browser session may ask, and 2 to <see cref="MessagePetRunner.MaxDiscussionPets"/> pets must be addressed.</summary>
     public static NixError? DiscussRefusal(bool interactive, bool tokenSession, int pets) =>
-        !interactive || tokenSession ? new NixError("messages.discuss_interactive_only", "Only a person in the app can start a discussion between pets.")
-        : pets is < 2 or > MessagePetRunner.MaxDiscussionPets ? new NixError("messages.discuss_needs_pets", $"A discussion needs 2 to {MessagePetRunner.MaxDiscussionPets} of your pets addressed.")
+        !interactive || tokenSession ? new NixError("messages.discuss_interactive_only", "Only a person in the app can start a discussion between companions.")
+        : pets is < 2 or > MessagePetRunner.MaxDiscussionPets ? new NixError("messages.discuss_needs_pets", $"Address 2 to {MessagePetRunner.MaxDiscussionPets} of your companions to start a discussion.")
         : null;
 
     private static NixError AgentsOnly => new("messages.agents_only", "Only a token with the agents scope has an inbox.");
@@ -283,7 +283,7 @@ public sealed class MessageHandler(
     {
         if (!scope.IsInteractive)
         {
-            return Result.Failure<MessagePetState>(new NixError("messages.interactive_only", "Only the app can approve or dismiss a pet's turn."));
+            return Result.Failure<MessagePetState>(new NixError("messages.interactive_only", "Only the app can approve or dismiss a companion's turn."));
         }
 
         // A fact the pet wants remembered waits on its answered turn; it is approved or dismissed once.
@@ -313,7 +313,7 @@ public sealed class MessageHandler(
             : await turns.DeclineAsync(messageId.Value, petId, cancellationToken).ConfigureAwait(false);
         if (row is null)
         {
-            return Result.Failure<MessagePetState>(new NixError("messages.no_waiting_turn", "No pet is waiting on that message, or the wait has run out."));
+            return Result.Failure<MessagePetState>(new NixError("messages.no_waiting_turn", "No companion is waiting on that message, or the wait has run out."));
         }
 
         if (approve && row.TokenId is not null
@@ -321,7 +321,7 @@ public sealed class MessageHandler(
             && await workspaces.ReadAgentsAddressPetsAsync(found.Value.WorkspaceId, cancellationToken).ConfigureAwait(false) == "off")
         {
             // The switch was turned off while the turn waited.
-            const string reason = "Agents may not address pets in this workspace.";
+            const string reason = "Agents may not address companions in this workspace.";
             await turns.FinishAsync(messageId.Value, petId, "declined", reason, cancellationToken).ConfigureAwait(false);
             return Result.Failure<MessagePetState>(new NixError("messages.agents_off", reason));
         }
@@ -367,7 +367,7 @@ public sealed class MessageHandler(
     }
 
     private static MessagePetState ToState(MessagePetTurnRow row, PetSettingsResponse settings) =>
-        new(row.PetId, settings.Settings.Profiles.FirstOrDefault(pet => pet.Id == row.PetId)?.Name ?? "A pet that was removed",
+        new(row.PetId, settings.Settings.Profiles.FirstOrDefault(pet => pet.Id == row.PetId)?.Name ?? "A companion that was removed",
             row.Status, row.Reason, row.ExpiresAt, row.Memory, row.Code);
 
     // The turn runs later as the poster with no workspace unlock, so refuse here, where the person is looking.
@@ -375,12 +375,12 @@ public sealed class MessageHandler(
     {
         if ((await workspaceLocks.GetStateAsync(parent.WorkspaceId, cancellationToken).ConfigureAwait(false)).PasswordProtected)
         {
-            return new NixError("messages.workspace_protected", "Pets are not available in a password-protected workspace. Remove the workspace password to use them.");
+            return new NixError("messages.workspace_protected", "Companions are not available in a password-protected workspace. Remove the workspace password to use them.");
         }
 
         return await tree.IsWithheldFromPetsAsync(parent.Id, cancellationToken).ConfigureAwait(false)
             || (await itemLocks.LockedAmongAsync([parent.Id], cancellationToken).ConfigureAwait(false)).Contains(parent.Id)
-            ? new NixError("messages.pet_unavailable", "This item is withheld from pets or locked.")
+            ? new NixError("messages.pet_unavailable", "This item is withheld from companions or locked.")
             : null;
     }
 
@@ -413,7 +413,7 @@ public sealed class MessageHandler(
 
             if (kept.Count >= PetSettingsValidation.MaxMemories)
             {
-                return Result.Failure<bool>(new NixError("messages.memory_full", "The pet's memory is full, so nothing was saved."));
+                return Result.Failure<bool>(new NixError("messages.memory_full", "The companion's memory is full, so nothing was saved."));
             }
 
             var parsed = MessagePetRunner.Parse(message);
@@ -426,7 +426,7 @@ public sealed class MessageHandler(
             if (!PetSettingsValidation.IsValid(next))
             {
                 // Failing rolls the request back, so a held fact stays held.
-                return Result.Failure<bool>(new NixError("messages.memory_invalid", "The pet's settings are not valid, so nothing was saved."));
+                return Result.Failure<bool>(new NixError("messages.memory_invalid", "The companion's settings are not valid, so nothing was saved."));
             }
 
             if (await preferences.SaveAsync(new PetPreferences
@@ -441,7 +441,7 @@ public sealed class MessageHandler(
             }
         }
 
-        return fact.Length == 0 ? Result.Success(true) : Result.Failure<bool>(new NixError("pets.settings_conflict", "Pet settings changed while saving the memory."));
+        return fact.Length == 0 ? Result.Success(true) : Result.Failure<bool>(new NixError("pets.settings_conflict", "Companion settings changed while saving the memory."));
     }
 
     // Text the owner can see in Settings: invisible characters dropped, one line, cut to length.
@@ -638,7 +638,7 @@ public sealed class MessageHandler(
                 // Only the poster's own pets; another person's pet gets the same answer as a missing one.
                 if (settings.Settings.Profiles.FirstOrDefault(pet => pet.Id == id) is not { } pet)
                 {
-                    return Result.Failure<IReadOnlyList<MessageRecipient>>(Invalid("You can only address your own pets."));
+                    return Result.Failure<IReadOnlyList<MessageRecipient>>(Invalid("You can only address your own companions."));
                 }
 
                 recipients.Add(new MessageRecipient(id, "pet", pet.Name));

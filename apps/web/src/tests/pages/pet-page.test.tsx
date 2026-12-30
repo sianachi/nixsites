@@ -457,7 +457,7 @@ describe('note chat page', () => {
     expect(mock.hook).not.toHaveBeenCalled();
   });
 
-  it('resets the page model when the same pet changes providers', async () => {
+  it('resets the page model when the same companion changes providers', async () => {
     localStorage.setItem(
       `nix.pet.model.${WORKSPACE}.44444444-4444-4444-8444-444444444444.anthropic`,
       'claude-model',
@@ -487,18 +487,18 @@ describe('note chat page', () => {
     );
   });
 
-  it('keeps an unavailable Pet link separate from the active conversation', () => {
+  it('keeps an unavailable companion link separate from the active conversation', () => {
     render(
       <MemoryRouter>
         <PetConversationPane workspaceId={WORKSPACE} rootItemId={null} profileId={ROOT} />
       </MemoryRouter>,
     );
-    expect(screen.getByText('This Pet conversation is unavailable')).toBeVisible();
+    expect(screen.getByText('This companion conversation is unavailable')).toBeVisible();
     expect(screen.queryByText('AI is switched off')).toBeNull();
     expect(mock.hook).not.toHaveBeenCalled();
   });
 
-  it('opens the Pets settings tab when AI is switched off', () => {
+  it('opens the AI settings tab when AI is switched off', () => {
     petSettings.enabled = false;
     render(
       <MemoryRouter initialEntries={[`/w/${WORKSPACE}/pet`]}>

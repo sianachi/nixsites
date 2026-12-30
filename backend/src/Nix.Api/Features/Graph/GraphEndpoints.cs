@@ -72,7 +72,7 @@ internal static class GraphEndpoints
                 + "are added and listed in 'neighbourIds'; a link then needs only one end inside the subtree. "
                 + "Every filter of the workspace graph applies while the query runs: an item the caller "
                 + "may not read, a deleted or hidden item, anything under a lock the caller has not opened, "
-                + "and anything withheld from pets on a pet turn is absent from the nodes and from every link. "
+                + "and anything withheld from companions on a companion turn is absent from the nodes and from every link. "
                 + "The response is bounded at "
                 + NodeCeiling
                 + " nodes and "

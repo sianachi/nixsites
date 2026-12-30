@@ -16,7 +16,8 @@ export function isPetItemWithheld(item: {
 }
 
 export function requirePetItem(item: Pick<Item, 'settings'>): void {
-  if (isPetItemWithheld(item)) throw new WorkspaceToolRefusal('This item is unavailable to pets.');
+  if (isPetItemWithheld(item))
+    throw new WorkspaceToolRefusal('This item is unavailable to companions.');
 }
 
 /** An opaque result is usable only when Core can confirm that the workspace is unprotected. */

@@ -47,10 +47,11 @@ export function SkillChecklist({
         />
       ))}
       <Text variant="note" tone="muted">
-        Skills enabled here are given to the pets in this chat and may be quoted in its messages.
+        Skills enabled here are given to the companions in this chat and may be quoted in its
+        messages.
       </Text>
       <Text variant="note" tone="muted">
-        Your own skills are used only by your pets, never by anyone else&apos;s.
+        Your own skills are used only by your companions, never by anyone else&apos;s.
       </Text>
     </>
   );

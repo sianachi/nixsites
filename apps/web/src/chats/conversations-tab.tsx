@@ -70,7 +70,7 @@ const emptyByKind: Record<ChatKind, string> = {
   chat_note: 'Chat notes you save or start appear here.',
   group_chat: 'Group chats appear here once you start one.',
   thread: 'Message threads you can read appear here.',
-  job: 'Jobs you hand to your pet appear here.',
+  job: 'Jobs you hand to your companion appear here.',
 };
 
 type CompanionTarget = Exclude<ChatRow['open'], { readonly to: string }>;
@@ -271,7 +271,8 @@ export function ConversationsTab({
   const [newNote, setNewNote] = useState(false);
   const undo = useUndo();
 
-  const failed = 'Could not open the AI conversation. Check your pet connection and try again.';
+  const failed =
+    'Could not open the AI conversation. Check your companion connection and try again.';
 
   async function startNew(): Promise<void> {
     if (busy || !aiReady) return;
@@ -341,7 +342,7 @@ export function ConversationsTab({
         ? rest.filter((row) => row.at && row.kind !== 'thread' && row.kind !== 'job')
         : rest,
     },
-    { label: 'Pets', rows: split ? rest.filter((row) => !row.at) : [] },
+    { label: 'Companions', rows: split ? rest.filter((row) => !row.at) : [] },
     {
       label: 'Threads and jobs',
       rows: split ? rest.filter((row) => row.kind === 'thread' || row.kind === 'job') : [],
@@ -401,7 +402,7 @@ export function ConversationsTab({
   );
   const partial = data.failed.length > 0 && data.rows.length > 0;
   const onlyPets = data.failed.every((source) => source.startsWith('conversations with '));
-  const problem = onlyPets ? 'Pet history unavailable' : 'Some chats unavailable';
+  const problem = onlyPets ? 'Companion history unavailable' : 'Some chats unavailable';
   return (
     <>
       {compact ? null : (

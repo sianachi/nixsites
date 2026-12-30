@@ -163,7 +163,7 @@ export function PetWorkToolCard({
             error:
               reason instanceof WorkspaceToolRefusal
                 ? reason.message
-                : 'The preview could not be loaded. Decline and ask the pet to try again.',
+                : 'The preview could not be loaded. Decline and ask the companion to try again.',
           });
       }
     })();

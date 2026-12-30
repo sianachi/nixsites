@@ -198,7 +198,7 @@ function Peers({
           <Text variant="note" role="status">
             Peer registered. Copy its credential now.
           </Text>
-          <Field label="Pet MCP address">
+          <Field label="Companion MCP address">
             {(props) => (
               <Input
                 {...props}

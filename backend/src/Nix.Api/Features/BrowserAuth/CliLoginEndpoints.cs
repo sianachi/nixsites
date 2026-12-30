@@ -90,7 +90,7 @@ internal static class CliLoginEndpoints
         var displayed = code[..5] + "-" + code[5..];
         var content = $"<p>Signed in as <strong>{WebUtility.HtmlEncode(session.DisplayName)}</strong>.</p>"
             + $"<p>Check that your terminal displays <strong>{WebUtility.HtmlEncode(displayed)}</strong>.</p>"
-            + "<p>Approve only a login you started. Approval lets nixctl act as you across your permitted workspaces and manage your account connections and personal access tokens, and use pets through your linked provider account, including provider usage and costs.</p>"
+            + "<p>Approve only a login you started. Approval lets nixctl act as you across your permitted workspaces and manage your account connections and personal access tokens, and use companions through your linked provider account, including provider usage and costs.</p>"
             + "<p>This CLI session ends with this browser session or when you run nixctl auth logout. Your workspace permissions and item locks still apply.</p>"
             + $"<form data-nix-cli-consent method=\"post\" action=\"/auth/cli/approve\"><input type=\"hidden\" name=\"userCode\" value=\"{WebUtility.HtmlEncode(code)}\">"
             + "<button name=\"decision\" value=\"approve\" type=\"submit\">Approve nixctl</button> "

@@ -1199,7 +1199,7 @@ describe('companion work approvals', () => {
             id: '33333333-3333-4333-8333-333333333333',
             workspaceId: '11111111-1111-4111-8111-111111111111',
             parentId: null,
-            title: 'Pet drafts',
+            title: 'Companion drafts',
           });
         return Promise.reject(new Error(`Unexpected preview query: ${String(endpoint.path)}`));
       }),
@@ -2019,7 +2019,7 @@ describe('companion work approvals', () => {
       });
       expect(
         await screen.findByText(
-          'The preview could not be loaded. Decline and ask the pet to try again.',
+          'The preview could not be loaded. Decline and ask the companion to try again.',
         ),
       ).toBeVisible();
       await waitFor(() => {

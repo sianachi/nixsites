@@ -202,14 +202,21 @@ function appearanceOf(
 function ChatAvatar({
   author,
   pets,
+  working = false,
 }: {
+  readonly working?: boolean;
   readonly author: Message['author'];
   readonly pets: readonly PetProfile[];
 }): ReactNode {
   if (author.kind === 'pet') {
     return (
       <span className="flex size-10 shrink-0 items-center justify-center" aria-hidden="true">
-        <PetAvatar {...appearanceOf(pets, author.id)} label={author.name} size="header" />
+        <PetAvatar
+          {...appearanceOf(pets, author.id)}
+          label={author.name}
+          size="header"
+          state={working ? 'working' : 'idle'}
+        />
       </span>
     );
   }
@@ -361,6 +368,7 @@ function PetTurn({
       <>
         <div className="flex items-end gap-2" role="status" aria-label={`${row.name} is answering`}>
           <ChatAvatar
+            working
             author={{ id: row.petId, kind: 'pet', name: row.name }}
             pets={pet ? [pet] : []}
           />

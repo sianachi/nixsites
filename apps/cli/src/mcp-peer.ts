@@ -25,7 +25,7 @@ export class PetPeerRequestError extends Error {
   constructor(status: number) {
     super(
       status === 401
-        ? 'A live credential for this pet registration is required.'
+        ? 'A live credential for this companion registration is required.'
         : status === 403
           ? 'This peer operation is unavailable for this task.'
           : status === 409
@@ -140,7 +140,7 @@ function registerPetPeerTools(
     'pet_run_submit',
     {
       description:
-        'Submit a bounded job brief to this pet for the one authorized Nix task. Use the same request ID to retry.',
+        'Submit a bounded job brief to this companion for the one authorized Nix task. Use the same request ID to retry.',
       inputSchema: z.strictObject({ requestId: peerUuid, brief: peerText(3200) }),
     },
     (args) => call('submit', args),

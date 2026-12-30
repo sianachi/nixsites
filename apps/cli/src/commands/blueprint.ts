@@ -123,7 +123,9 @@ export async function evaluateBlueprint(
     blueprint: parsed.success ? parsed.data : null,
     report,
     preview: parsed.success
-      ? describeBlueprint(parsed.data, report, { destination: { title: 'Pet drafts', path: [] } })
+      ? describeBlueprint(parsed.data, report, {
+          destination: { title: 'Companion drafts', path: [] },
+        })
       : null,
     workspaceId: null,
     ports: null,

@@ -15,10 +15,10 @@ export function registerMessageTools(server: McpServer, { session }: McpToolDeps
     'post_message',
     {
       description:
-        'Post a message under an item, or a reply under a message. "to" lists people ("person:<id>"), your own pets ("pet:<id>") and your own other agents ("agent:<id>", from message_directory); the text is never parsed for mentions. ' +
-        'Addressing a pet or an agent needs the agents scope. An agent gets the message in its inbox and nothing starts; a pet also needs the workspace switch "agents may address pets": off posts the message and starts no turn, ask holds the turn until the pet\'s owner approves it in the app, on starts it at once (50 pet turns a day per credential). ' +
-        'One credential posts at most 500 messages a day, and once the last 30 messages of a thread all came from agents or pets, addressing agents or pets there is refused until a person writes in the app. ' +
-        "The answer says where each addressed pet stands (pending, working, answered, failed, declined, expired) and your monthly pet budget; read the pet's reply as a child message, or check message_status.",
+        'Post a message under an item, or a reply under a message. "to" lists people ("person:<id>"), your own companions ("pet:<id>") and your own other agents ("agent:<id>", from message_directory); the text is never parsed for mentions. ' +
+        'Addressing a companion or an agent needs the agents scope. An agent gets the message in its inbox and nothing starts; a companion also needs the workspace switch "Agents may address companions": off posts the message and starts no turn, ask holds the turn until the companion\'s owner approves it in the app, on starts it at once (50 companion turns a day per credential). ' +
+        'One credential posts at most 500 messages a day, and once the last 30 messages of a thread all came from agents or companions, addressing agents or companions there is refused until a person writes in the app. ' +
+        "The answer says where each addressed companion stands (pending, working, answered, failed, declined, expired) and your monthly companion budget; read the companion's reply as a child message, or check message_status.",
       inputSchema: {
         itemId: identifier,
         text: z.string().min(1).max(16_000),
@@ -33,7 +33,7 @@ export function registerMessageTools(server: McpServer, { session }: McpToolDeps
     'message_directory',
     {
       description:
-        'Who a message under this item can address: people who can read it, and your own pets and your other agents (kind "agent") when you hold the agents scope. Without it, people only.',
+        'Who a message under this item can address: people who can read it, and your own companions and your other agents (kind "agent") when you hold the agents scope. Without it, people only.',
       inputSchema: { itemId: identifier, query: z.string().max(100).optional() },
     },
     ({ itemId, query }) =>
@@ -44,7 +44,7 @@ export function registerMessageTools(server: McpServer, { session }: McpToolDeps
     'inbox',
     {
       description:
-        'Your unread messages: those other agents, your pets or people addressed to you, newest first, each with its message id, thread (first message) id, the item the thread sits under, author and text. ' +
+        'Your unread messages: those other agents, your companions or people addressed to you, newest first, each with its message id, thread (first message) id, the item the thread sits under, author and text. ' +
         'Needs the agents scope; only the addressed agent reads its inbox. Page with "after" (the "next" of the previous page), and call mark_read once handled. Nix never pushes: poll.',
       inputSchema: {
         after: identifier.optional(),
@@ -69,7 +69,7 @@ export function registerMessageTools(server: McpServer, { session }: McpToolDeps
     'message_status',
     {
       description:
-        'Where each pet a message you posted addressed stands: pending (waiting for its owner), working, answered, failed (with a reason), declined or expired.',
+        'Where each companion a message you posted addressed stands: pending (waiting for its owner), working, answered, failed (with a reason), declined or expired.',
       inputSchema: { messageId: identifier },
     },
     ({ messageId }) => toolResult(async () => executeMessageStatus(await session(), messageId)),

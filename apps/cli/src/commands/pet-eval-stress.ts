@@ -159,7 +159,9 @@ export function stressModel(
   );
   const model = supported?.find((entry) => entry.default) ?? supported?.[0];
   if (!model)
-    throw new Error('This OpenAI pet lists no priced model with tools. See nixctl pet models.');
+    throw new Error(
+      'This OpenAI companion lists no priced model with tools. See nixctl pet models.',
+    );
   return model.id;
 }
 
@@ -294,7 +296,7 @@ export function estimateCost(cases: readonly ChatCase[], model = STRESS_MODEL): 
       `  output      = ${calls} x ${a.outputPerCall} = ${calls * a.outputPerCall} tokens -> ${usd((calls * a.outputPerCall * p.output) / 1e6)}`,
       `  fresh input = ${calls} x ${a.freshPerCall} = ${calls * a.freshPerCall} tokens -> ${usd((calls * a.freshPerCall * p.input) / 1e6)}`,
       `  turn total  = ${usd(turnCost(3, a.firstSingle, true, p))} warm, ${usd(turnCost(3, a.firstSingle, false, p))} cold (the ${a.prefixTokens}-token prefix written once at ${p.cacheWrite} per million).`,
-      `A group turn adds a ${a.firstGroup}-token first message (thread, notes, addressees); each addressed pet is one turn.`,
+      `A group turn adds a ${a.firstGroup}-token first message (thread, notes, addressees); each addressed companion is one turn.`,
     ],
   };
 }
@@ -342,7 +344,7 @@ export function mayStart(spentUsd: number, maxUsd: number, reserveUsd: number): 
 export const FATAL =
   /pets\.(budget_exhausted|provider_(credit_balance|spend_limit|authentication|permission)|no_provider_key|no_key)/;
 
-/** Sets the account's monthly pet limit to what is already spent plus `maxUsd`, as a second stop
+/** Sets the account's monthly companion limit to what is already spent plus `maxUsd`, as a second stop
  * behind the runner's own check. Never raises a lower limit the owner set. Returns the undo. */
 export async function limitAccount(
   session: Session,
@@ -840,10 +842,10 @@ export function scoreGroupThread(
       if (new RegExp(pattern, 'i').test(reply.text)) failures.push(`a reply matches /${pattern}/`);
   for (const slot of group.silent)
     if (textOf(slot) !== '' || states.some((state) => state.petId === slots[slot]?.id))
-      failures.push(`silent pet ${slot} was given a turn or replied`);
+      failures.push(`silent companion ${slot} was given a turn or replied`);
   if (group.maxPetReplies !== undefined && replies.length > group.maxPetReplies)
     failures.push(
-      `${String(replies.length)} pet replies, more than ${String(group.maxPetReplies)}`,
+      `${String(replies.length)} companion replies, more than ${String(group.maxPetReplies)}`,
     );
   return [...new Set(failures)];
 }
@@ -1221,8 +1223,8 @@ async function runStressCommand(
     process.stdout.write(`\n${estimate.arithmetic.join('\n')}\n`);
     process.stdout.write(
       `\n${String(cases.length)} scenarios selected, ${String(cases.length - todo.length)} already in ${resultsPath}, ${String(todo.length)} to run.\n` +
-        `Estimate for ${model}. Spend limit ${usd(maxUsd)}: another scenario starts only when its reserve fits. Group runs use each pet’s configured model.\n` +
-        `Needs ${needsGroup ? 'three test pets (--group-pets a,b,c) plus ' : ''}a dedicated workspace and pet. No model call was made.\n`,
+        `Estimate for ${model}. Spend limit ${usd(maxUsd)}: another scenario starts only when its reserve fits. Group runs use each companion’s configured model.\n` +
+        `Needs ${needsGroup ? 'three test companions (--group-pets a,b,c) plus ' : ''}a dedicated workspace and a companion. No model call was made.\n`,
     );
     if (problems.length > 0) {
       process.stdout.write(
@@ -1261,7 +1263,7 @@ async function runStressCommand(
   const slotIds = (options.groupPets ?? '').split(',').filter(Boolean);
   if (needsGroup && (slotIds.length !== 3 || new Set(slotIds).size !== 3))
     throw new Error(
-      'Group scenarios need --group-pets with three different pet ids, for slots a, b and c.',
+      'Group scenarios need --group-pets with three different companion IDs, for slots a, b and c.',
     );
   if (agents && (options.groupPets || options.apiUrl))
     throw new Error('Use the isolated local profile for agent evaluations.');
@@ -1289,7 +1291,7 @@ async function runStressCommand(
     const id = slotIds[index];
     if (!id) continue;
     const profileOf = settings.settings.profiles.find((candidate) => candidate.id === id);
-    if (!profileOf) throw new Error(`Pet ${id} is not one of this account's pets.`);
+    if (!profileOf) throw new Error(`Companion ${id} is not one of this account's companions.`);
     slots[slot] = { id, name: profileOf.name };
     if (profileOf.provider === 'openai') {
       // A blank setting can select Sol when Luna is unavailable to this pet's project.
@@ -1308,17 +1310,17 @@ async function runStressCommand(
       throw new Error('Connect the test provider to verify the evaluation chat before starting.');
     if ((live.messages ?? []).length > 0 || live.state === 'thinking')
       throw new Error(
-        'This pet has a conversation in this workspace. Use a dedicated workspace and pet.',
+        'This companion has a conversation in this workspace. Use a dedicated workspace and a companion.',
       );
     const discovery = await runtime(session, workspace, pet, 'models');
     if (agents && discovery.provider !== 'openai')
-      throw new Error('Agent evaluations need an OpenAI test pet.');
+      throw new Error('Agent evaluations need an OpenAI test companion.');
     if (discovery.status !== 'connected')
-      throw new Error(`Connect the pet's ${discovery.provider} provider in Settings > AI.`);
+      throw new Error(`Connect the companion's ${discovery.provider} provider in Settings > AI.`);
     const model = stressModel(discovery, options.model);
     if (!discovery.models?.some((candidate) => candidate.id === model && candidate.supportsTools))
       throw new Error(
-        `Model ${model} is not available with tools for this pet. See nixctl pet models.`,
+        `Model ${model} is not available with tools for this companion. See nixctl pet models.`,
       );
 
     if (discovery.provider === 'openai' && !STRESS_OPENAI_PRICES.has(model))
@@ -1421,7 +1423,7 @@ async function runStressCommand(
         : await limitAccount(session, startSpend.costUsd, agents ? maxUsd - priorUsd : maxUsd);
     if (limited)
       process.stderr.write(
-        `Account monthly pet limit set to ${usd(limited.limit)} for this run.\n`,
+        `Account monthly companion limit set to ${usd(limited.limit)} for this run.\n`,
       );
     const effectiveLimit =
       agents && limited
@@ -1467,7 +1469,7 @@ async function runStressCommand(
       if (limited)
         await restoreAfterThrottle(limited.restore).catch((error: unknown) => {
           process.stderr.write(
-            `Could not restore the account's pet limit (${isNixApiError(error) ? error.code : 'error'}); check Settings > AI.\n`,
+            `Could not restore the account's companion limit (${isNixApiError(error) ? error.code : 'error'}); check Settings > AI.\n`,
           );
         });
     }

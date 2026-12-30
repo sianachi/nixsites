@@ -287,7 +287,7 @@ export function describeStep(step: Step, context: DescribeContext): PreviewNode 
     }
     case 'ensureSandbox': {
       return {
-        label: 'Pet drafts',
+        label: 'Companion drafts',
         detail: ['Creates the sandbox folder if it does not exist yet.'],
         children: [],
       };

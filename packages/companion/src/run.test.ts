@@ -405,7 +405,7 @@ describe('workspace-scoped companion tools', () => {
     });
     await expect(
       runWorkspaceTool(ports, workspace, input('read_note', { itemId }), signal),
-    ).rejects.toThrow('unavailable to pets');
+    ).rejects.toThrow('unavailable to companions');
     expect(bodies.read).not.toHaveBeenCalled();
   });
   it('refuses a note under a withheld item though its own switch is off', async () => {
@@ -420,7 +420,7 @@ describe('workspace-scoped companion tools', () => {
     });
     await expect(
       runWorkspaceTool(ports, workspace, input('read_note', { itemId }), signal),
-    ).rejects.toThrow('unavailable to pets');
+    ).rejects.toThrow('unavailable to companions');
     expect(bodies.read).not.toHaveBeenCalled();
   });
   it('discards a note body marked as withheld during the read', async () => {
@@ -433,7 +433,7 @@ describe('workspace-scoped companion tools', () => {
     });
     await expect(
       runWorkspaceTool(ports, workspace, input('read_note', { itemId }), signal),
-    ).rejects.toThrow('unavailable to pets');
+    ).rejects.toThrow('unavailable to companions');
   });
   it('bounds list results and tells the model when they are incomplete', async () => {
     const { ports, paginate, signal } = setup();
@@ -775,7 +775,7 @@ describe('workspace-scoped companion tools', () => {
           { webKnownUrls: new Set(['https://example.com/']) },
         );
       execute.mockRejectedValueOnce(problem(403));
-      await expect(read()).rejects.toThrow('not let pets read the web');
+      await expect(read()).rejects.toThrow('not let companions read the web');
       execute.mockRejectedValueOnce(problem(409));
       await expect(read()).rejects.toBeInstanceOf(WebApprovalRequired);
       execute.mockRejectedValueOnce(problem(422));

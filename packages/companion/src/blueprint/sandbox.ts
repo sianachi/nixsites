@@ -2,7 +2,7 @@ import { items } from '@nix/api-client';
 import { requirePetItem } from '../guards.js';
 import type { CompanionPorts } from '../ports.js';
 
-export const SANDBOX_TITLE = 'Pet drafts';
+export const SANDBOX_TITLE = 'Companion drafts';
 const PAGE_SIZE = 100;
 const MAX_PAGES = 5;
 
@@ -19,7 +19,7 @@ export async function findSandbox(
     if (
       item.workspaceId === workspaceId &&
       item.parentId === null &&
-      item.title === SANDBOX_TITLE
+      (item.title === SANDBOX_TITLE || item.title === 'Pet drafts')
     ) {
       requirePetItem(item);
       return { id: item.id };

@@ -203,7 +203,7 @@ export async function inlineStart(
   }
   if (!(await account.canDisclose(r)))
     throw new Error(
-      'This content could not be verified for sending. Check your provider key in Settings > Pets.',
+      'This content could not be verified for sending. Check your provider key in Settings > AI.',
     );
   const started = await account.transport.call('thread/start', params, signal);
   const thread = isRecord(started) && isRecord(started.thread) ? str(started.thread.id) : '';
@@ -299,7 +299,7 @@ export async function serveInline(
       ? base
       : `${base}\n\nBUDGET: ${request.budgetLine} Keep the work lean when little is left.`;
   if (input === undefined) {
-    sendError(res, 422, 'Invalid pet task plan request');
+    sendError(res, 422, 'Invalid companion task plan request');
     return;
   }
   const started = Date.now();
@@ -475,7 +475,7 @@ export async function pumpInline(
         return fail(
           'provider_failed',
           'inline.provider_failed',
-          'The model could not finish the text. Check the selected provider in Settings > Pets and try again.',
+          'The model could not finish the text. Check the selected provider in Settings > AI and try again.',
           false,
         );
       }

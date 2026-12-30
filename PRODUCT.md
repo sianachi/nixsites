@@ -16,13 +16,13 @@ Productivity enthusiasts who run their personal life in one tool: they capture n
 
 ## Product Purpose
 
-Nix is a personal life-OS. It holds notes, collections shown through views (list, board, calendar, checklist, gallery), tasks, habits, My Day, synced calendars, an AI companion ("pet") chat, and publishing of notes as sites. Success is that a person captures, reviews and changes what matters in few steps, without hunting for the right screen.
+Nix is a personal life-OS. It holds notes, collections shown through views (list, board, calendar, checklist, gallery), tasks, habits, My Day, synced calendars, chat with an AI companion, and publishing of notes as sites. Success is that a person captures, reviews and changes what matters in few steps, without hunting for the right screen.
 
 ## Capabilities and Constraints
 
 - Items and collections, with views such as list, board, calendar, checklist and gallery.
 - Tasks, habits and a My Day surface; two-way calendar sync.
-- The pet: an AI companion reached through a chat.
+- The companion helps through chat.
 - Sites publishing (nixsites.com and home installs).
 - Runs as a desktop web app and a phone PWA.
 - Data states are real: loading, empty, error and partial results are shown honestly.
@@ -33,7 +33,7 @@ Nix is a personal life-OS. It holds notes, collections shown through views (list
 2. **Simplicity of use.** The common action takes the fewest steps.
 3. **Views are not bloated or verbose.** Show less when a view cannot be simplified; do not add chrome or copy to fill space.
 4. **Edit where it is shown.** Data on screen is editable in place with few steps; for example habits are editable from My Day.
-5. **Chat is beautiful and engaging, without fluff.** The pet chat earns its craft through clarity and rhythm, not decoration.
+5. **Chat is beautiful and engaging, without fluff.** Companion chat earns its craft through clarity and rhythm, not decoration.
 6. **No decorative additions.** Every element carries information or an action.
 
 ## Accessibility & Inclusion

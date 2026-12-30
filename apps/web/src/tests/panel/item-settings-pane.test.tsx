@@ -99,7 +99,7 @@ describe('the item settings pane', () => {
     stubCoreApi({ items: [item({ id: NOTE, title: 'Personal notes' })] });
     const calls = stubSettings();
     const panel = await openSettings(NOTE);
-    const control = await panel.findByRole('checkbox', { name: 'Withhold from pets' });
+    const control = await panel.findByRole('checkbox', { name: 'Withhold from companions' });
     await userEvent.click(control);
     await waitFor(() => {
       expect(control).toBeChecked();

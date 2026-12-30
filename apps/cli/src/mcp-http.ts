@@ -234,7 +234,9 @@ function peerUnauthorised(response: ServerResponse): void {
       'content-type': 'application/json',
       'www-authenticate': 'Bearer realm="nix-pet"',
     })
-    .end(JSON.stringify({ error: 'A live credential for this pet registration is required.' }));
+    .end(
+      JSON.stringify({ error: 'A live credential for this companion registration is required.' }),
+    );
 }
 
 /** One disposable SDK transport per request, shared by the workspace and pet profiles. */

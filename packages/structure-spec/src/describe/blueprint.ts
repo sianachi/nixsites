@@ -18,7 +18,7 @@ export function describeBlueprint(
   let fields = 0;
   let views = 0;
   let entries = 0;
-  let writes = context.destination.title === 'Pet drafts' ? 1 : 0;
+  let writes = ['Companion drafts', 'Pet drafts'].includes(context.destination.title) ? 1 : 0;
 
   function describeNode(node: Node): PreviewNode {
     items += 1;
@@ -65,14 +65,14 @@ export function describeBlueprint(
     children: [],
   };
   const parentDestination = context.destination.title;
-  const destinationLabel = parentDestination || 'Pet drafts';
+  const destinationLabel = parentDestination || 'Companion drafts';
   const headline =
     `I will build ${blueprint.title} in ${destinationLabel}: ` +
     `${count(items, 'item')}, ${count(fields, 'field')}, ${count(views, 'view')} and ` +
     `${count(entries, 'example')}.`;
   const note =
     context.destination.path.length === 0
-      ? 'Creates a draft in Pet drafts. Nothing is published.'
+      ? 'Creates a draft in Companion drafts. Nothing is published.'
       : `Creates a draft in ${parentDestination}. Nothing is published.`;
   const problems: Problem[] = report.problems;
 

@@ -387,7 +387,9 @@ export function ChatView({
                       </Text>
                     ) : null}
                     <Text variant="note" tone="muted">
-                      {running ? 'Applies to your next question.' : 'Your pet reads these only.'}
+                      {running
+                        ? 'Applies to your next question.'
+                        : 'Your companion reads these only.'}
                     </Text>
                     <Button
                       disabled={

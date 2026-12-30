@@ -41,7 +41,7 @@ export const kindLabels: Record<ChatKind, string> = {
   chat_note: 'Chat note',
   group_chat: 'Group chat',
   thread: 'Message thread',
-  job: 'Pet job',
+  job: 'Companion job',
 };
 
 /** Where the companion keeps its archive: Core's worker returns at most this many. */
@@ -233,8 +233,8 @@ export function useConversationRows(workspaceId: string): ConversationRows {
       entries === null ? [`conversations with ${owner.name}`] : [],
     ),
     ...(failedOf(chats.state) ? ['chat notes, group chats and threads'] : []),
-    ...(runs.feed.status === 'error' ? ['pet jobs'] : []),
-    ...(plans.feed.status === 'error' ? ['pet plans'] : []),
+    ...(runs.feed.status === 'error' ? ['companion jobs'] : []),
+    ...(plans.feed.status === 'error' ? ['companion plans'] : []),
     ...(list?.moreFailed ? ['more chats'] : []),
   ];
   const nextCursor = list?.nextCursor ?? null;

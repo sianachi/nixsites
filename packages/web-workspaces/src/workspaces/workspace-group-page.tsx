@@ -24,8 +24,8 @@ export function WorkspaceGroupsPage(): ReactNode {
         Workspace groups
       </Text>
       <Text tone="muted">
-        Organize your workspaces and explore them together with your pets. Groups are personal and
-        do not grant access.
+        Organize your workspaces and explore them together with your companions. Groups are personal
+        and do not grant access.
       </Text>
       <WorkspaceGroupsSection headingLevel="h2" />
       <PageStatusLine />

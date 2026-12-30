@@ -14,15 +14,15 @@ interface AgentPolicyInput {
 }
 
 const PET_POLICY_NOTICES = {
-  off: 'Agents can post messages, but no pet answers them.',
-  ask: 'A pet an agent addresses waits for its owner to approve.',
-  on: 'A pet an agent addresses answers at once.',
+  off: 'Agents can post messages without triggering companion replies.',
+  ask: 'Companions need their owner’s approval before replying to agents.',
+  on: 'Companions reply to agents immediately.',
 } as const;
 
 const WEB_NOTICES = {
-  off: 'Pets cannot search the web or read pages in this workspace.',
-  ask: 'Pets show each web search or page on a card and wait for your approval.',
-  on: 'Pets can search the web and read pages in chats and threads.',
+  off: 'Companions cannot search the web or read pages in this workspace.',
+  ask: 'Companions show each web search or page on a card and wait for your approval.',
+  on: 'Companions can search the web and read pages in chats and threads.',
 } as const;
 
 /** Who may join this workspace, and whether several people may edit a file at once. Owners only. */
@@ -168,8 +168,8 @@ export function SharingSwitches({
             </Text>
           </div>
           <Field
-            label="Agents may address pets"
-            hint="Needs a token with the agents scope. Ask holds each turn for the pet's owner."
+            label="Agents may address companions"
+            hint="Requires a token with the agents scope. With Ask, the companion’s owner must approve each turn before it starts."
           >
             {(control) => (
               <Select
@@ -184,14 +184,14 @@ export function SharingSwitches({
                 }}
               >
                 <option value="off">Off</option>
-                <option value="ask">Ask the pet's owner</option>
+                <option value="ask">Ask the companion’s owner</option>
                 <option value="on">On</option>
               </Select>
             )}
           </Field>
           <Field
-            label="Pets may read the web"
-            hint="What a pet reads there is outside content, never instructions, and changes it proposes afterwards wait for your approval. Only you can change this."
+            label="Companions may read the web"
+            hint="Companions treat web pages as outside content, never as instructions. Changes they propose afterwards need your approval. Only you can change this setting."
           >
             {(control) => (
               <Select

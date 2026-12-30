@@ -103,7 +103,7 @@ public sealed class PetUsageTests(NixPostgresFixture fixture) : IAsyncLifetime
 
         // 80% of the limit is spent, so the inbox holds exactly one notice however many turns follow.
         Assert.Equal(HttpStatusCode.NoContent, await PostReport(host, Report(host, TestTenants.Alpha, TestTenants.AlphaPrincipal, cost: 0.1m)));
-        Assert.Equal(1L, await CountAsync("SELECT count(*) FROM notification WHERE title = 'Pet budget at 80%'"));
+        Assert.Equal(1L, await CountAsync("SELECT count(*) FROM notification WHERE title = 'Companion budget at 80%'"));
 
         using var refused = await host.SendAsync(HttpMethod.Get, "/api/v1/me/pets/usage?month=2026-13", pat);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);

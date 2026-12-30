@@ -45,7 +45,7 @@ export const destinationLabels = {
   chats: 'Chats',
   settings: 'Settings',
   attachments: 'Attachments',
-  activity: 'Pet activity',
+  activity: 'Companion activity',
   companion: 'Companion',
   workspaces: 'Workspaces',
   trash: 'Trash',

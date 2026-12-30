@@ -110,7 +110,7 @@ describe('workspace screens as dialogs', () => {
     const person = await dialog.findByRole('checkbox', { name: 'Eli Editor' });
     const create = dialog.getByRole('button', { name: 'Start group chat' });
     expect(create).toBeDisabled();
-    expect(dialog.queryByRole('group', { name: /Pets/ })).toBeNull();
+    expect(dialog.queryByRole('group', { name: /Companions/ })).toBeNull();
     person.focus();
     await user.keyboard(' ');
     expect(person).toBeChecked();

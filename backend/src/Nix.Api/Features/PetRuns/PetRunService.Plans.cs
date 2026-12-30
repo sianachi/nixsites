@@ -77,7 +77,7 @@ internal sealed partial class PetRunService :
         var pet = await FindPetAsync(cancellationToken).ConfigureAwait(false);
         if (!IsEnabled(command.WorkspaceId) || pet is null || pet.Id != request.PetId)
         {
-            return Result.Failure<PetPlanResponse>(new NixError("pet_runs.disabled", "Enable this pet in the selected workspace before starting a plan."));
+            return Result.Failure<PetPlanResponse>(new NixError("pet_runs.disabled", "Enable this companion in the selected workspace before starting a plan."));
         }
         var sharing = await services.GetRequiredService<PetPlanSharingService>().DescribeAsync(
             command.WorkspaceId.Value, pet.Id, request.SourceScope, cancellationToken).ConfigureAwait(false);

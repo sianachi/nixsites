@@ -94,7 +94,7 @@ export function ChatSources({
         </div>
       ) : null}
       <Text variant="note" tone="muted">
-        Your pet can read these workspaces, without changing their notes.
+        Your companion can read these workspaces, without changing their notes.
       </Text>
     </div>
   );

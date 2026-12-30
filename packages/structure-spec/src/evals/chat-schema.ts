@@ -414,13 +414,13 @@ export const chatCaseSchema = z
         context.addIssue({
           code: 'custom',
           path: ['group', 'silent'],
-          message: 'A pet cannot be both addressed and silent.',
+          message: 'A companion cannot be both addressed and silent.',
         });
       if (Object.keys(group.perPet).some((slot) => !group.to.includes(slot as 'a' | 'b' | 'c')))
         context.addIssue({
           code: 'custom',
           path: ['group', 'perPet'],
-          message: 'Only addressed pets reply.',
+          message: 'Only addressed companions reply.',
         });
       if (
         group.expect === 'waits' &&

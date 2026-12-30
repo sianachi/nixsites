@@ -1086,7 +1086,7 @@ async function runGroup(entry: WorkCase, env: WorkEnv): Promise<ScenarioResult> 
       failures.push(`the group covered ${String(groupCount)} of ${String(minimum)} required facts`);
     if (groupCount < singleCount)
       failures.push(
-        `the group covered ${String(groupCount)} facts, fewer than the single pet's ${String(singleCount)}`,
+        `the group covered ${String(groupCount)} facts, fewer than the single companion's ${String(singleCount)}`,
       );
     const caught = ((compare.errorsCaught as string[] | undefined) ?? []).filter(
       (pattern) => matches(pattern, groupText) && !matches(pattern, singleAnswer),
@@ -1356,7 +1356,7 @@ export async function petEvalWork(
   const slotIds = (options.groupPets ?? '').split(',').filter(Boolean);
   if (needsGroup && (slotIds.length !== 3 || new Set(slotIds).size !== 3))
     throw new Error(
-      'Group scenarios need --group-pets with three different pet ids, for slots a, b and c.',
+      'Group scenarios need --group-pets with three different companion IDs, for slots a, b and c.',
     );
   const session = await petSessionFor(options.apiUrl, profile, deps);
   const { workspace, pet } = options;
@@ -1371,20 +1371,20 @@ export async function petEvalWork(
     const id = slotIds[index];
     if (!id) continue;
     const found = settings.settings.profiles.find((candidate) => candidate.id === id);
-    if (!found) throw new Error(`Pet ${id} is not one of this account's pets.`);
+    if (!found) throw new Error(`Companion ${id} is not one of this account's companions.`);
     slots[slot] = { id, name: found.name };
   }
   const live = await runtime(session, workspace, pet, 'read');
   if ((live.messages ?? []).length > 0 || live.state === 'thinking')
     throw new Error(
-      'This pet has a conversation in this workspace. Use a dedicated workspace and pet.',
+      'This companion has a conversation in this workspace. Use a dedicated workspace and a companion.',
     );
   const discovery = await runtime(session, workspace, pet, 'models');
   if (discovery.status !== 'connected')
-    throw new Error(`Connect the pet's ${discovery.provider} provider in Settings > Pets.`);
+    throw new Error(`Connect the companion's ${discovery.provider} provider in Settings > AI.`);
   if (!discovery.models?.some((candidate) => candidate.id === model && candidate.supportsTools))
     throw new Error(
-      `Model ${model} is not available with tools for this pet. See nixctl pet models.`,
+      `Model ${model} is not available with tools for this companion. See nixctl pet models.`,
     );
 
   const sleep =
@@ -1451,7 +1451,9 @@ export async function petEvalWork(
   const limited =
     options.accountLimit === false ? undefined : await limitAccount(session, start.costUsd, maxUsd);
   if (limited)
-    process.stderr.write(`Account monthly pet limit set to ${usd(limited.limit)} for this run.\n`);
+    process.stderr.write(
+      `Account monthly companion limit set to ${usd(limited.limit)} for this run.\n`,
+    );
   let last = start;
   let dearest = 0;
   let ran = 0;
@@ -1519,7 +1521,7 @@ export async function petEvalWork(
     }
   }
   await limited?.restore().catch(() => {
-    process.stderr.write("Could not restore the account's pet limit; check Settings > Pets.\n");
+    process.stderr.write("Could not restore the account's companion limit; check Settings > AI.\n");
   });
   const summary = {
     stop,

@@ -485,7 +485,7 @@ export function usePetRuntime(
             if (errorKindRef.current === null || errorKindRef.current === 'load')
               reportError(
                 isNixApiError(cause) && cause.code === 'pets.too_many_watches'
-                  ? 'Too many pet conversations are open. Close another Nix tab or chat pane, then retry.'
+                  ? 'Too many companion conversations are open. Close another Nix tab or chat pane, then retry.'
                   : 'Conversation could not be loaded. Check your connection and try again.',
                 'load',
               );

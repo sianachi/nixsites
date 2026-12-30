@@ -64,7 +64,7 @@ public sealed class PetUsageService(IPetUsageStore store, IPrincipalPreferencesS
     /// <summary>The refusal code when the month's limit is reached.</summary>
     public const string BudgetExhausted = "pets.budget_exhausted";
 
-    internal const string BudgetExhaustedMessage = "This month's pet budget is used up. Raise it in Settings > AI.";
+    internal const string BudgetExhaustedMessage = "This month's companion budget is used up. Raise it in Settings > AI.";
 
     private NixSessionContext Caller => session.Current ?? throw new InvalidOperationException("A session is required.");
 
@@ -181,8 +181,8 @@ public sealed class PetUsageService(IPetUsageStore store, IPrincipalPreferencesS
         var status = await BudgetAsync(cancellationToken).ConfigureAwait(false);
         if (status.LimitUsd is { } limit && status.SpentUsd >= limit * 0.8m)
         {
-            _ = await notifications.CreateAsync(Caller.PrincipalId, NotificationKind.System, "Pet budget at 80%",
-                string.Create(CultureInfo.InvariantCulture, $"Your pets have used ${status.SpentUsd:0.00} of this month's ${limit:0.00} budget. Raise it in Settings > AI."),
+            _ = await notifications.CreateAsync(Caller.PrincipalId, NotificationKind.System, "Companion budget at 80%",
+                string.Create(CultureInfo.InvariantCulture, $"Your companions have used ${status.SpentUsd:0.00} of this month's ${limit:0.00} budget. Raise it in Settings > AI."),
                 null, null, "pet-budget-80:" + status.Month, cancellationToken).ConfigureAwait(false);
         }
     }
@@ -192,10 +192,10 @@ internal static class PetUsageEndpoints
 {
     internal static void MapPetUsageEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/v1/me/pets/usage", Read).WithTags("Pets").WithName("GetPetUsage")
-            .WithSummary("The caller's own pet usage and spending limit")
-            .WithDescription("Daily totals for the month with a breakdown by pet, model and source, and the monthly budget "
-                + "(limit, spent, remaining) the pets are held to. Costs are estimates. 'month' (yyyy-MM) reads an earlier "
+        endpoints.MapGet("/api/v1/me/pets/usage", Read).WithTags("Companions").WithName("GetPetUsage")
+            .WithSummary("The caller's own companion usage and spending limit")
+            .WithDescription("Daily totals for the month with a breakdown by companion, model and source, and the monthly budget "
+                + "(limit, spent, remaining) the companions are held to. Costs are estimates. 'month' (yyyy-MM) reads an earlier "
                 + "month within the 13 months kept; the budget is always the current month's.")
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         endpoints.MapPost("/internal/pets/usage", Record).ExcludeFromDescription().WithRequestBodyLimit(4 * 1024);
@@ -206,7 +206,7 @@ internal static class PetUsageEndpoints
         http.Response.Headers.CacheControl = "no-store";
         if (month is not null && !System.Text.RegularExpressions.Regex.IsMatch(month, @"^\d{4}-(0[1-9]|1[0-2])$"))
         {
-            return TypedResults.Problem(ApiProblem.Create(http, 422, "pets.invalid_request", "Pet usage could not be read", "Use a month like 2026-11."));
+            return TypedResults.Problem(ApiProblem.Create(http, 422, "pets.invalid_request", "Companion usage could not be read", "Use a month like 2026-11."));
         }
 
         return TypedResults.Ok(await usage.GetAsync(month, http.RequestAborted).ConfigureAwait(false));

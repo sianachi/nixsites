@@ -5,11 +5,11 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-it('offers workspace context by default for a new pet and workspace', () => {
+it('offers workspace context by default for a new companion and workspace', () => {
   expect(readWorkspaceAccess('workspace', 'pet')).toBe(true);
 });
 
-it('retains an explicit off choice without affecting other workspaces or pets', () => {
+it('retains an explicit off choice without affecting other workspaces or companions', () => {
   writeWorkspaceAccess('workspace', 'pet', false);
   expect(readWorkspaceAccess('workspace', 'pet')).toBe(false);
   expect(readWorkspaceAccess('other', 'pet')).toBe(true);

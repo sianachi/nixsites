@@ -121,7 +121,7 @@ describe('inline AI without a provider key', () => {
   it('points to Settings > AI and offers no retry', () => {
     render(panel(controllerFor({ ...INITIAL, phase: 'error', failure: 'no_provider_key' })));
     expect(screen.getByRole('alert')).toHaveTextContent('Settings > AI');
-    expect(screen.getByRole('link', { name: 'Open pet settings' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open companion settings' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 });

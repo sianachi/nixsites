@@ -50,7 +50,7 @@ export function validateValue(definition: StructureProperty, value: unknown): st
     case 'estimate':
       return checkEstimate(definition, value);
     case 'assignee':
-      return `${definition.label} is a person's assignment; a pet request cannot set who something belongs to.`;
+      return `${definition.label} is a person's assignment; a companion request cannot set who something belongs to.`;
     case 'formula':
     case 'rollup':
       return `${definition.label} is computed and cannot be set.`;

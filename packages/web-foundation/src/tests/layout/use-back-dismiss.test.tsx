@@ -41,7 +41,7 @@ function Harness() {
   return (
     <>
       <output aria-label="Drawer">{String(drawerOpen)}</output>
-      <output aria-label="Pet">{String(petOpen)}</output>
+      <output aria-label="Companion">{String(petOpen)}</output>
       <output aria-label="Toast">{String(toastOpen)}</output>
       <button
         type="button"
@@ -49,7 +49,7 @@ function Harness() {
           setPetOpen(true);
         }}
       >
-        Open pet
+        Open companion
       </button>
       <button
         type="button"
@@ -57,7 +57,7 @@ function Harness() {
           setPetOpen(false);
         }}
       >
-        Close pet
+        Close companion
       </button>
       <button
         type="button"
@@ -75,8 +75,8 @@ describe('useBackDismiss', () => {
   it('dismisses only the topmost overlay per Back press', async () => {
     render(<Harness />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Open pet' }));
-    expect(screen.getByLabelText('Pet')).toHaveTextContent('true');
+    await user.click(screen.getByRole('button', { name: 'Open companion' }));
+    expect(screen.getByLabelText('Companion')).toHaveTextContent('true');
     expect(screen.getByLabelText('Drawer')).toHaveTextContent('true');
 
     // A real step back, not a bare `popstate` dispatch: the hook tells a genuine Back press
@@ -86,7 +86,7 @@ describe('useBackDismiss', () => {
       window.history.back();
     });
     await waitFor(() => {
-      expect(screen.getByLabelText('Pet')).toHaveTextContent('false');
+      expect(screen.getByLabelText('Companion')).toHaveTextContent('false');
     });
     expect(screen.getByLabelText('Drawer')).toHaveTextContent('true');
 
@@ -101,14 +101,14 @@ describe('useBackDismiss', () => {
   it('does not let closing the top overlay by its own control dismiss the overlay underneath', async () => {
     render(<Harness />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Open pet' }));
-    expect(screen.getByLabelText('Pet')).toHaveTextContent('true');
+    await user.click(screen.getByRole('button', { name: 'Open companion' }));
+    expect(screen.getByLabelText('Companion')).toHaveTextContent('true');
 
     // The pet's own Close button, not the Back gesture: this pops the pet's own history entry
     // (in the hook's cleanup) without ever touching the drawer's.
     const popped = waitForPopstate();
-    await user.click(screen.getByRole('button', { name: 'Close pet' }));
-    expect(screen.getByLabelText('Pet')).toHaveTextContent('false');
+    await user.click(screen.getByRole('button', { name: 'Close companion' }));
+    expect(screen.getByLabelText('Companion')).toHaveTextContent('false');
 
     // The `history.back()` the pet's cleanup ran to remove its own entry fires that `popstate`
     // asynchronously; waited for explicitly, rather than asserted on immediately, so a wrongly
@@ -120,10 +120,10 @@ describe('useBackDismiss', () => {
   it('dismisses three stacked overlays one Back press at a time, topmost first', async () => {
     render(<Harness />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Open pet' }));
+    await user.click(screen.getByRole('button', { name: 'Open companion' }));
     await user.click(screen.getByRole('button', { name: 'Open toast' }));
     expect(screen.getByLabelText('Toast')).toHaveTextContent('true');
-    expect(screen.getByLabelText('Pet')).toHaveTextContent('true');
+    expect(screen.getByLabelText('Companion')).toHaveTextContent('true');
     expect(screen.getByLabelText('Drawer')).toHaveTextContent('true');
 
     act(() => {
@@ -132,14 +132,14 @@ describe('useBackDismiss', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('Toast')).toHaveTextContent('false');
     });
-    expect(screen.getByLabelText('Pet')).toHaveTextContent('true');
+    expect(screen.getByLabelText('Companion')).toHaveTextContent('true');
     expect(screen.getByLabelText('Drawer')).toHaveTextContent('true');
 
     act(() => {
       window.history.back();
     });
     await waitFor(() => {
-      expect(screen.getByLabelText('Pet')).toHaveTextContent('false');
+      expect(screen.getByLabelText('Companion')).toHaveTextContent('false');
     });
     expect(screen.getByLabelText('Drawer')).toHaveTextContent('true');
 

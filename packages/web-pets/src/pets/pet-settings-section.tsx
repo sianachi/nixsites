@@ -23,13 +23,13 @@ import {
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 import { useEffect, useId, useRef, useState, type ReactElement } from 'react';
-import { newPet, petCatalog, petProviderLabels } from './catalog';
+import { newPet, petCatalog, category, presetFor, petProviderLabels } from './catalog';
 
 import { usePetSettings } from '@nix/web-platform/api/use-pet-settings';
 import { guardUnsavedWork } from '@nix/web-foundation/lib/pending-work';
 import { useInRouteDialog } from '@nix/web-foundation/layout/route-dialog-context';
 import { PetAvatar } from './pet-avatar';
-import { PetPortraitChoice } from './pet-portrait-choice';
+import { PetPortraitChoice, PetGroups, BlobColour, usePetPreviews } from './pet-portrait-choice';
 import { PetProviderKeys, ProviderModels, useChatProviderPreference } from './pet-provider-keys';
 import { PetDeviceSettings } from './pet-device-settings';
 import { PetMemorySection } from './pet-memory-section';
@@ -64,7 +64,7 @@ export function PetSettingsSection({
   const inDialog = useInRouteDialog();
   return (
     <SettingsSection title="AI companions">
-      {state.loading ? <Text role="status">Loading your pets…</Text> : null}
+      {state.loading ? <Text role="status">Loading your companions…</Text> : null}
       {state.error ? (
         <div className="flex flex-col gap-2">
           <Text role="alert">{state.error}</Text>
@@ -199,7 +199,7 @@ export function PetSettingsEditor({
     const name = pet.name.trim();
     if (pet.name !== name) updatePet({ name });
     if (name !== '' && name !== previousName) {
-      undo.push(`Renamed ${previousName || 'pet'} to ${name}`, () => {
+      undo.push(`Renamed ${previousName || 'companion'} to ${name}`, () => {
         setDraft((current) => ({
           ...current,
           profiles: current.profiles.map((profile) =>
@@ -252,7 +252,7 @@ export function PetSettingsEditor({
       enabled: profiles.length > 0 && draft.enabled,
       activePetId: wasActive ? (profiles[0]?.id ?? null) : draft.activePetId,
     });
-    undo.push(`Removed ${gone.name || 'pet'}`, () => {
+    undo.push(`Removed ${gone.name || 'companion'}`, () => {
       setDraft((cur) => {
         const restored = [...cur.profiles];
         restored.splice(Math.min(index, restored.length), 0, gone);
@@ -269,7 +269,7 @@ export function PetSettingsEditor({
   function makeActive(target: PetProfile): void {
     const previous = draft.activePetId;
     change({ ...draft, activePetId: target.id });
-    undo.push(`Switched to ${target.name || 'pet'}`, () => {
+    undo.push(`Switched to ${target.name || 'companion'}`, () => {
       setDraft((cur) => (cur.activePetId === target.id ? { ...cur, activePetId: previous } : cur));
     });
   }
@@ -286,7 +286,7 @@ export function PetSettingsEditor({
       memories: draft.memories?.filter((memory) => memory.text.trim() !== ''),
     });
     if (!parsed.success) {
-      setMessage('Check the name and settings of each pet before saving.');
+      setMessage('Check the name and settings of each companion before saving.');
       return false;
     }
     if (!dirty) return true;
@@ -298,7 +298,7 @@ export function PetSettingsEditor({
         preference.remember(pet.provider);
       setBudgetText(null);
       setDraft(parsed.data);
-      setMessage('Pet settings saved.');
+      setMessage('Companion settings saved.');
     }
     return ok;
   }
@@ -337,15 +337,15 @@ export function PetSettingsEditor({
                     ref={nameButton}
                     type="button"
                     variant="subtle"
-                    aria-label={`Rename ${pet.name || 'unnamed pet'}`}
-                    title="Rename pet"
+                    aria-label={`Rename ${pet.name || 'unnamed companion'}`}
+                    title="Rename companion"
                     className="group max-w-full min-w-0 justify-start px-1"
                     onClick={() => {
                       setNameBeforeEdit(pet.name);
                     }}
                   >
                     <Text as="span" variant="h4" className="min-w-0 text-foreground" truncate>
-                      {pet.name || 'Unnamed pet'}
+                      {pet.name || 'Unnamed companion'}
                     </Text>
                     <Icon
                       icon={Pencil}
@@ -390,7 +390,7 @@ export function PetSettingsEditor({
                 Choose your companion
               </Text>
               <Text variant="note" tone="muted">
-                Add a pet to start chatting and making calls.
+                Add a companion to start chatting and making calls.
               </Text>
             </div>
           )}
@@ -398,8 +398,8 @@ export function PetSettingsEditor({
             <Button
               type="button"
               variant="icon"
-              aria-label="Remove pet"
-              title="Remove pet"
+              aria-label="Remove companion"
+              title="Remove companion"
               onClick={remove}
             >
               <Icon icon={Trash2} size="sm" />
@@ -409,20 +409,20 @@ export function PetSettingsEditor({
             ref={addButton}
             type="button"
             variant={pet === null ? 'primary' : 'secondary'}
-            aria-label="Add pet"
-            title="Add pet"
+            aria-label="Add companion"
+            title="Add companion"
             disabled={draft.profiles.length >= maxPets}
             onClick={() => {
               setPicker('add');
             }}
           >
             <Icon icon={Plus} size="sm" />
-            <span className={pet ? 'hidden @xs:inline' : undefined}>Add pet</span>
+            <span className={pet ? 'hidden @xs:inline' : undefined}>Add companion</span>
           </Button>
         </div>
         {pet && draft.profiles.length > 1 ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div role="radiogroup" aria-label="Pets" className="flex min-w-0 flex-wrap gap-2">
+            <div role="radiogroup" aria-label="Companions" className="flex min-w-0 flex-wrap gap-2">
               {draft.profiles.map((profile) => (
                 <label
                   key={profile.id}
@@ -439,7 +439,7 @@ export function PetSettingsEditor({
                     }}
                   />
                   <Text as="span" variant="bodySmall" truncate>
-                    {profile.name || 'Unnamed pet'}
+                    {profile.name || 'Unnamed companion'}
                   </Text>
                   {profile.id === draft.activePetId ? (
                     <>
@@ -458,7 +458,7 @@ export function PetSettingsEditor({
                   makeActive(pet);
                 }}
               >
-                Use this pet
+                Use this companion
               </Button>
             )}
           </div>
@@ -522,7 +522,7 @@ export function PetSettingsEditor({
                 />
               )}
               <Checkbox
-                label="Show pet in my workspaces"
+                label="Show companion in my workspaces"
                 checked={draft.enabled}
                 disabled={pet === null}
                 onChange={(event) => {
@@ -613,7 +613,7 @@ export function PetSettingsEditor({
               add({ ...profile, provider: pet?.provider ?? profile.provider });
             } else if (pet !== null && pet.appearance !== appearance) {
               updatePet({ appearance });
-              undo.push(`Changed ${pet.name || 'pet'}’s appearance`, () => {
+              undo.push(`Changed ${pet.name || 'companion'}’s appearance`, () => {
                 setDraft((current) => ({
                   ...current,
                   profiles: current.profiles.map((profile) =>
@@ -762,11 +762,13 @@ function PetAppearancePicker({
 }): ReactElement {
   const [appearance, setAppearance] = useState(initial);
   const radioName = useId();
-  const selected = petCatalog.find((entry) => entry.appearance === appearance) ?? petCatalog[0];
+  const selected = presetFor(appearance);
+  const [group, setGroup] = useState(category(initial));
+  const previews = usePetPreviews();
   return (
     <Dialog
       open
-      title={adding ? 'Choose a pet' : 'Change appearance'}
+      title={adding ? 'Choose a companion' : 'Change appearance'}
       onClose={onClose}
       className="sm:max-w-3xl"
       actions={
@@ -786,24 +788,38 @@ function PetAppearancePicker({
       }
     >
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <fieldset className="grid min-w-0 grid-cols-3 content-start gap-2 lg:grid-cols-4">
-          <legend className="sr-only">Available pets</legend>
-          {petCatalog.map((entry) => (
-            <PetPortraitChoice
-              key={entry.appearance}
-              group={radioName}
-              name={entry.name}
-              appearance={entry.appearance}
-              checked={appearance === entry.appearance}
-              onSelect={() => {
-                setAppearance(entry.appearance);
-              }}
-            />
-          ))}
-        </fieldset>
+        <div>
+          <div className="flex items-start justify-between gap-1">
+            <PetGroups group={group} select={setGroup} />
+            {previews.control}
+          </div>
+          <fieldset className="grid min-w-0 grid-cols-3 content-start gap-2 lg:grid-cols-4">
+            <legend className="sr-only">Available companions</legend>
+            {petCatalog
+              .filter((entry) => category(entry.appearance) === group)
+              .map((entry) => (
+                <PetPortraitChoice
+                  key={entry.appearance}
+                  group={radioName}
+                  motion={previews.motion}
+                  name={entry.name}
+                  appearance={entry === selected ? appearance : entry.appearance}
+                  checked={selected === entry}
+                  onSelect={() => {
+                    setAppearance(entry.appearance);
+                  }}
+                />
+              ))}
+          </fieldset>
+        </div>
         <div className="order-first flex flex-col gap-2 rounded-md border border-divider bg-surface p-3 sm:order-none">
           <div className="flex justify-center">
-            <PetAvatar appearance={appearance} size="preview" label={`${selected.name} preview`} />
+            <PetAvatar
+              appearance={appearance}
+              motion={previews.motion}
+              size="preview"
+              label={`${selected.name} preview`}
+            />
           </div>
           <Text as="h3" variant="h4">
             {selected.name}
@@ -811,6 +827,7 @@ function PetAppearancePicker({
           <Text variant="bodySmall" tone="muted">
             {selected.description}
           </Text>
+          <BlobColour appearance={appearance} change={setAppearance} />
         </div>
       </div>
     </Dialog>

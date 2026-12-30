@@ -251,7 +251,7 @@ function legacyHeadline(args: PreviewToolArgs): string {
     case 'search_note':
       return `I will search the linked note and the notes under it for “${args.query}”.`;
     case 'remember':
-      return `I will remember that “${args.markdown}”. You can edit or remove it in Settings > Pets > Memory.`;
+      return `I will remember that “${args.markdown}”. You can edit or remove it in Settings > AI > Memory.`;
     case 'read_view':
       return 'I will read a bounded sample and counts from the linked view, with its display limits.';
     case 'look':

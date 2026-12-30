@@ -182,7 +182,7 @@ describe('Clean up titles', () => {
     expect(stream.mock.calls[0]?.[1].selection.split('\n')).toHaveLength(100);
     expect(dialog).toHaveTextContent('Checked the first 100 of 120 titles.');
     expect(dialog).toHaveTextContent(
-      '1 item was skipped: it cannot be renamed here or is withheld from pets.',
+      '1 item was skipped: it cannot be renamed here or is withheld from companions.',
     );
   });
 
@@ -220,7 +220,7 @@ describe('Clean up titles', () => {
     expect(sentRows().map((entry) => entry.itemId)).toEqual(['a']);
   });
 
-  it('never sends the title of an item withheld from pets', async () => {
+  it('never sends the title of an item withheld from companions', async () => {
     const user = userEvent.setup();
     stream.mockResolvedValue({ text: '1. Plan' });
     setup([row('a', 'plan'), row('b', 'privat diary', { settings: { withholdFromPets: true } })]);

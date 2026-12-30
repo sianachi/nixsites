@@ -148,7 +148,7 @@ export function MessageActions(props: ChatMessageActionsProps): ReactElement | n
       {dialog === 'reminder' ? (
         <MessageReminderDialog
           target={target}
-          preview={restricted ? 'Pet message' : text}
+          preview={restricted ? 'Companion message' : text}
           saves={saves}
           close={close}
         />

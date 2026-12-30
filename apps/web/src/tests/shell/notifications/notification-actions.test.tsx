@@ -235,7 +235,7 @@ describe('notification actions', () => {
         workspaceId: WORKSPACE,
       }),
       note(ids.pet, {
-        title: 'Pet needs approval',
+        title: 'Companion needs approval',
         itemId: ITEM,
         workspaceId: WORKSPACE,
         petDecision: { runId: RUN, decisionId: DECISION, kind: 'proposal' },
@@ -253,7 +253,7 @@ describe('notification actions', () => {
     expect(names('Pay rent')).toEqual(['Mark done', 'Mark read', 'Snooze']);
     expect(names('Ana replied')).toEqual(['Reply', 'Mark read', 'Snooze']);
     expect(names('Bo sent a message')).toEqual(['Reply', 'Mark read', 'Snooze']);
-    expect(names('Pet needs approval')).toEqual(['Review change', 'Mark read', 'Snooze']);
+    expect(names('Companion needs approval')).toEqual(['Review change', 'Mark read', 'Snooze']);
   });
 
   it('snoozes at once, undoes from the notice, and puts the row back when refused', async () => {
@@ -444,13 +444,13 @@ describe('notification actions', () => {
     });
   });
 
-  it('shows what a pet wants to change before any Approve exists, then approves through the run', async () => {
+  it('shows what a companion wants to change before any Approve exists, then approves through the run', async () => {
     const user = userEvent.setup();
     let status = 'pending';
     const { client, calls } = setup(
       [
         note(ids.pet, {
-          title: 'Pet needs approval',
+          title: 'Companion needs approval',
           itemId: ITEM,
           workspaceId: WORKSPACE,
           petDecision: { runId: RUN, decisionId: DECISION, kind: 'proposal' },
@@ -466,11 +466,11 @@ describe('notification actions', () => {
       },
     );
     open(client);
-    await screen.findByText('Pet needs approval');
+    await screen.findByText('Companion needs approval');
     expect(screen.queryByRole('button', { name: /Rename task|Approve/ })).toBeNull();
 
     await user.click(
-      within(rowOf('Pet needs approval')).getByRole('button', { name: 'Review change' }),
+      within(rowOf('Companion needs approval')).getByRole('button', { name: 'Review change' }),
     );
     expect((await screen.findAllByText('New title')).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Old title').length).toBeGreaterThan(0);

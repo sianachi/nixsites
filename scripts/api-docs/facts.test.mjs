@@ -72,3 +72,15 @@ test('the pagination guide quotes the cursor and query ceilings', () => {
   assert.ok(guide.includes(`default ${queryDefault}`));
   assert.ok(guide.includes(`at most ${queryMax}`));
 });
+
+test('companion reference sections retain existing bookmarks in both formats', () => {
+  for (const format of ['md', 'html']) {
+    const reference = source(`docs/site/nix-docs/generated/reference.${format}`);
+    for (const suffix of ['s', '-peers', '-connections', '-runs', '-plans']) {
+      for (const prefix of ['companion', 'pet']) {
+        const anchor = `id="${prefix}${suffix}"`;
+        assert.equal(reference.split(anchor).length, 2, `Expected one ${anchor} in ${format}`);
+      }
+    }
+  }
+});

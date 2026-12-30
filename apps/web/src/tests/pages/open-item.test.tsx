@@ -125,19 +125,19 @@ describe('an item nobody has configured', () => {
     expect(await screen.findByRole('button', { name: /settings/i })).toBeVisible();
   });
 
-  it('offers no Ask pet button while AI is not configured', async () => {
+  it('offers no Ask companion button while AI is not configured', async () => {
     stubCoreApi({ items: [NOTES, CHILD] });
     renderAt(<App />, `/?item=${NOTES.id}`);
 
     await screen.findByRole('button', { name: 'Item settings' });
-    expect(screen.queryByRole('button', { name: 'Ask pet' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ask companion' })).not.toBeInTheDocument();
   });
 
   it('keeps note chat and Item settings beside the title and focused commands in Item actions', async () => {
     stubCoreApi({ items: [NOTES, CHILD], petSettings: STUB_AI_ON });
     renderAt(<App />, `/?item=${NOTES.id}`);
 
-    await screen.findByRole('button', { name: 'Ask pet' });
+    await screen.findByRole('button', { name: 'Ask companion' });
     const actions = screen.getByRole('button', { name: 'Item actions' });
     const controls = actions.parentElement;
     if (controls === null) throw new Error('The item actions control must sit in a group');
@@ -145,10 +145,10 @@ describe('an item nobody has configured', () => {
       within(controls)
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label') ?? button.textContent),
-    ).toEqual(['Ask pet', 'Item settings', 'Item actions']);
+    ).toEqual(['Ask companion', 'Item settings', 'Item actions']);
 
     await userEvent.click(actions);
-    expect(screen.queryByRole('menuitem', { name: 'Ask pet' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Ask companion' })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Bookmark' })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('menuitem', { name: 'Hide children in tree' }),

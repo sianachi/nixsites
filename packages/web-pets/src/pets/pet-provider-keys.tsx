@@ -154,8 +154,8 @@ export function PetProviderKeys({
           : inCalls
             ? 'The OpenAI key could not be saved. Check it and try again.'
             : settingsSaved
-              ? 'The key could not be saved. Your pet settings were saved; retry saving the key.'
-              : 'The pet settings could not be confirmed. Your key was not changed. Try again.',
+              ? 'The key could not be saved. Your companion settings were saved. Try saving the key again.'
+              : 'Your companion settings could not be confirmed. Your key was not changed. Try again.',
       );
     } finally {
       setPending(null);
@@ -205,7 +205,7 @@ export function PetProviderKeys({
               <Text variant="note" tone="muted">
                 {provider === 'openai'
                   ? 'Shared by OpenAI chat and personal calls.'
-                  : `Shared by all ${label} pets.`}
+                  : `Shared by all ${label} companions.`}
               </Text>
             </>
           ) : alternative ? (
@@ -358,8 +358,8 @@ export function PetProviderKeys({
           <Text variant="note" tone="muted">
             {stored
               ? provider === 'openai'
-                ? 'Removing this key stops OpenAI chat and personal calls for all your pets.'
-                : `Removing this key stops every pet using ${label} until you save another key.`
+                ? 'Removing this key stops OpenAI chat and personal calls for all your companions.'
+                : `Removing this key stops every companion using ${label} until you save another key.`
               : `Nix encrypts this key on the server. Messages and shared workspace content go to ${label} and are billed to this key.`}
           </Text>
         </>

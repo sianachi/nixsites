@@ -61,7 +61,7 @@ node scripts/generate-api-docs.mjs
 Migrations on the dev database: `scripts/dev-migrate.sh`, or `dotnet run --project
 backend/src/Nix.Migrator` with `NIX_MIGRATOR_CONNECTION_STRING` set.
 
-**Node host** (collaboration, pet companion, sites worker): `scripts/dev-node.sh`; tests with
+**Node host** (collaboration, companion, sites worker): `scripts/dev-node.sh`; tests with
 `pnpm --filter @nix/node-host test`.
 
 **Validation selection**

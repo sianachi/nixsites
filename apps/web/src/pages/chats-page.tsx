@@ -341,7 +341,7 @@ export function Chats({
                 />
               ) : (
                 <section
-                  aria-label={group !== null ? 'Group chat' : 'Pet conversation'}
+                  aria-label={group !== null ? 'Group chat' : 'Companion conversation'}
                   className={paneColumn}
                 >
                   <Suspense

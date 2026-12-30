@@ -5,6 +5,14 @@
   "type": "module",
   "description": "Pets: the companion (chat, conversation, approvals, work tools) and OpenUI generated UI (renderer, library, designer, artifacts)",
   "exports": {
+    "./pets/blob": {
+      "types": "./src/pets/blob.tsx",
+      "default": "./src/pets/blob.tsx"
+    },
+    "./pets/illustration": {
+      "types": "./src/pets/illustration.tsx",
+      "default": "./src/pets/illustration.tsx"
+    },
     "./openui/artifact-view": {
       "types": "./src/openui/artifact-view.tsx",
       "default": "./src/openui/artifact-view.tsx"

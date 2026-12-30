@@ -240,7 +240,7 @@ const featured: readonly Preview[] = [
   },
   {
     id: 'pet',
-    label: 'Pet chat',
+    label: 'Companion chat',
     icon: MessageCircle,
     recording: true,
     caption: 'Pip checks the brief, lays out launch week and updates a task after approval.',

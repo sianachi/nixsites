@@ -15,8 +15,11 @@ public sealed record GetPetSettings : IQuery<PetSettingsResponse>;
 public sealed record SavePetSettings(long ExpectedRevision, PetSettings Settings) : ICommand<PetSettingsResponse>;
 
 /// <summary>Validates settings without interpreting instructions as executable configuration.</summary>
-public static class PetSettingsValidation
+public static partial class PetSettingsValidation
 {
+    [System.Text.RegularExpressions.GeneratedRegex(@"\A(?:blob-(?:0[1-9]|1[0-9])-[0-9a-f]{6}|human-(?:0[1-9]|1[0-9]))\z")]
+    private static partial System.Text.RegularExpressions.Regex CustomAppearance();
+
     /// <summary>The most memories the settings hold.</summary>
     public const int MaxMemories = 50;
 
@@ -100,10 +103,12 @@ public static class PetSettingsValidation
         {
             if (profile is null || profile.Id == Guid.Empty || !ids.Add(profile.Id)
                 || string.IsNullOrWhiteSpace(profile.Name) || profile.Name.Length > 80
-                || profile.Appearance is not ("owl" or "cat" or "fox"
+                || profile.Appearance is null
+                || (profile.Appearance is not ("owl" or "cat" or "fox"
                     or "octopus" or "axolotl" or "moth" or "pangolin" or "phoenix-chick" or "mushroom-sprite"
                     or "origami-crane" or "jumping-spider" or "lantern-spirit" or "hermit-crab" or "kirin-fawn"
                     or "gecko" or "pocket-whale" or "crystal-golem" or "fruit-bat" or "dust-bunny")
+                    && !CustomAppearance().IsMatch(profile.Appearance))
                 || profile.Instructions is null || profile.Instructions.Length > 2000
                 || !PetProviders.IsValid(profile.Provider)
                 || profile.Model is null || profile.Model.Length > 160 || profile.Model.Any(char.IsControl))
@@ -153,7 +158,7 @@ public sealed class GetPetSettingsHandler(IPetPreferencesStore store, INixSessio
         }
 
         var settings = JsonSerializer.Deserialize(row.SettingsJson, PetJsonContext.Default.PetSettings)
-            ?? throw new InvalidOperationException("Stored pet settings are invalid.");
+            ?? throw new InvalidOperationException("Stored companion settings are invalid.");
         return new(row.Revision, PetSettingsValidation.ForRead(settings));
     }
 }
@@ -202,6 +207,6 @@ public sealed class SavePetSettingsHandler(IPetPreferencesStore store, INixSessi
             Revision = revision,
         }, command.ExpectedRevision, cancellationToken).ConfigureAwait(false);
         return saved ? Result.Success(new PetSettingsResponse(revision, settings))
-            : Result.Failure<PetSettingsResponse>(new NixError("pets.settings_conflict", "Pet settings changed on another device. Reload before saving."));
+            : Result.Failure<PetSettingsResponse>(new NixError("pets.settings_conflict", "Companion settings changed on another device. Reload before saving."));
     }
 }

@@ -87,6 +87,8 @@ describe('pet boundary schemas', () => {
     'crystal-golem',
     'fruit-bat',
     'dust-bunny',
+    'blob-01-00ffae',
+    'human-19',
   ])('accepts the %s appearance', (appearance) => {
     expect(
       petSettingsSchema.parse({

@@ -74,7 +74,7 @@ describe('companion on a phone', () => {
       },
     });
     sessionStorage.clear();
-    // These tests are about the panel on a phone; the default there is the pet page.
+    // These tests are about the panel on a phone; the default there is the companion page.
     localStorage.setItem('nix.pet.surface', 'floating');
     client.execute.mockResolvedValue(connected);
     client.query.mockResolvedValue(connected);
@@ -147,7 +147,7 @@ describe('companion on a phone', () => {
       expect(client.query).toHaveBeenCalled();
     });
     // Stays mounted for auto-run reads but is display:none, so it is not a tab stop.
-    expect(screen.getByRole('complementary', { hidden: true, name: 'Cat pet' })).toHaveClass(
+    expect(screen.getByRole('complementary', { hidden: true, name: 'Cat companion' })).toHaveClass(
       'hidden',
     );
   });
@@ -216,7 +216,7 @@ describe('companion on a phone', () => {
       </MemoryRouter>,
     );
     expect(await screen.findByRole('img', { name: 'Cat' })).toHaveClass('size-24');
-    const companion = screen.getByRole('complementary', { name: 'Cat pet' });
+    const companion = screen.getByRole('complementary', { name: 'Cat companion' });
     const wideOffset = [...companion.classList].find((name) => name.startsWith('lg:bottom-'));
     const narrowOffset = [...companion.classList].find((name) => name.startsWith('bottom-'));
     expect(wideOffset).toContain('--status-bar-height');
@@ -344,7 +344,7 @@ describe('companion on a phone', () => {
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });
-    const companion = screen.getByRole('complementary', { name: 'Cat pet' });
+    const companion = screen.getByRole('complementary', { name: 'Cat companion' });
     await waitFor(() => {
       expect(companion).toHaveStyle({ left: '318px', top: '772px' });
     });
@@ -379,7 +379,7 @@ describe('companion on a phone', () => {
       act(() => {
         window.dispatchEvent(new Event('resize'));
       });
-      const companion = screen.getByRole('complementary', { name: 'Cat pet' });
+      const companion = screen.getByRole('complementary', { name: 'Cat companion' });
       // Without the nav's 64px clearance this would land at `top: 772px` (see the plain viewport
       // clamp above) - on top of the nav's own buttons instead of clear of them.
       await waitFor(() => {
@@ -416,7 +416,7 @@ describe('companion on a phone', () => {
       act(() => {
         window.dispatchEvent(new Event('resize'));
       });
-      const companion = screen.getByRole('complementary', { name: 'Cat pet' });
+      const companion = screen.getByRole('complementary', { name: 'Cat companion' });
       await waitFor(() => {
         expect(companion).toHaveStyle({ top: '428px' });
       });
@@ -465,7 +465,7 @@ describe('companion on a phone', () => {
       act(() => {
         window.dispatchEvent(new Event('resize'));
       });
-      const companion = screen.getByRole('complementary', { name: 'Cat pet' });
+      const companion = screen.getByRole('complementary', { name: 'Cat companion' });
       await waitFor(() => {
         expect(companion).toHaveStyle({ top: '708px' });
       });
@@ -503,7 +503,7 @@ describe('companion on a phone', () => {
       vi.spyOn(launcher, 'getBoundingClientRect').mockReturnValue(
         DOMRect.fromRect({ width: 64, height: 64 }),
       );
-      const companion = screen.getByRole('complementary', { name: 'Cat pet' });
+      const companion = screen.getByRole('complementary', { name: 'Cat companion' });
       act(() => {
         root.setProperty(property, '140px');
         window.dispatchEvent(new Event('nix-message-composer-resized'));
@@ -543,7 +543,7 @@ describe('companion on a phone', () => {
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });
-    const companion = screen.getByRole('complementary', { name: 'Cat pet' });
+    const companion = screen.getByRole('complementary', { name: 'Cat companion' });
     await waitFor(() => {
       expect(companion).toHaveStyle({ left: '318px', top: '772px' });
     });
@@ -588,7 +588,7 @@ describe('companion on a phone', () => {
     act(() => {
       window.dispatchEvent(new Event('nix-pet-device-changed'));
     });
-    const companion = screen.getByRole('complementary', { name: 'Cat pet' });
+    const companion = screen.getByRole('complementary', { name: 'Cat companion' });
     await waitFor(() => {
       expect(companion).toHaveStyle({ left: '318px', top: '772px' });
     });
@@ -620,7 +620,7 @@ describe('companion on a phone', () => {
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });
-    const companion = screen.getByRole('complementary', { name: 'Cat pet' });
+    const companion = screen.getByRole('complementary', { name: 'Cat companion' });
     await waitFor(() => {
       expect(companion).toHaveStyle({ left: '318px', top: '772px' });
     });
@@ -660,7 +660,7 @@ describe('companion on a phone', () => {
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });
-    const companion = screen.getByRole('complementary', { name: 'Cat pet' });
+    const companion = screen.getByRole('complementary', { name: 'Cat companion' });
     expect(companion).toHaveStyle({ left: '5000px', top: '5000px' });
   });
 
@@ -749,7 +749,7 @@ describe('companion on a phone', () => {
   });
 
   it('closes the phone dialog when the route changes underneath it', async () => {
-    // Must-fix 6: a link followed from inside the conversation (here, "Pet settings" from the
+    // Must-fix 6: a link followed from inside the conversation (here, "AI settings" from the
     // overflow menu) has nowhere to share the screen with the dialog on a phone, so it must
     // close rather than leave the new page invisible behind it.
     stubViewport(390);

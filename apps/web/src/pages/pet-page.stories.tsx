@@ -191,6 +191,7 @@ function chatsPreview(search: string, client: NixClient = chatsClient): ReactEle
 }
 
 export const PetInChats = {
+  name: 'Companion in chats',
   parameters: { layout: 'fullscreen' },
   render: (): ReactElement => chatsPreview('pet=1'),
   play: async ({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> => {
@@ -200,7 +201,11 @@ export const PetInChats = {
     canvas.getByRole('button', { name: 'Send' });
   },
 };
-export const DarkPetInChats = { ...PetInChats, globals: { ground: 'dark' } };
+export const DarkPetInChats = {
+  ...PetInChats,
+  name: 'Dark companion in chats',
+  globals: { ground: 'dark' },
+};
 
 export const MixedGroupInChats = {
   parameters: { layout: 'fullscreen', a11y: { test: 'error' } },
@@ -438,7 +443,7 @@ function chatActionStory(author: string, action: string) {
         await canvas.findByText(/Thursday’s mobile test results/, {}, { timeout: 10000 });
         const replies = await canvas.findAllByRole('button', { name: 'Atlas reply actions' });
         const latest = replies.at(-1);
-        if (!latest) throw new Error('Missing Pet actions.');
+        if (!latest) throw new Error('Missing companion actions.');
         fireEvent.click(latest);
       } else {
         const row = within(await canvas.findByRole('article', { name: `Message from ${author}` }));
@@ -461,7 +466,14 @@ function chatActionStory(author: string, action: string) {
 
 export const TaskFromGroup = chatActionStory('Ada Admin', 'Create task');
 export const NoteFromAiReply = chatActionStory('Scout', 'Create note');
-export const ReminderFromPet = chatActionStory('Atlas', 'Remind me');
+export const ReminderFromPet = {
+  ...chatActionStory('Atlas', 'Remind me'),
+  name: 'Reminder from companion',
+};
 export const DarkTaskFromGroup = { ...TaskFromGroup, globals: { ground: 'dark' } };
 export const DarkNoteFromAiReply = { ...NoteFromAiReply, globals: { ground: 'dark' } };
-export const DarkReminderFromPet = { ...ReminderFromPet, globals: { ground: 'dark' } };
+export const DarkReminderFromPet = {
+  ...ReminderFromPet,
+  name: 'Dark reminder from companion',
+  globals: { ground: 'dark' },
+};

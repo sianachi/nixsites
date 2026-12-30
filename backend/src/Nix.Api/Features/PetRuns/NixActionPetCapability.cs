@@ -361,7 +361,7 @@ internal sealed partial class NixActionPetCapability(
         }
         if (request.Definition.Mode != "read" && itemIds.Count == 0)
         {
-            throw new InvalidPetActionException("This action has no verified revision for its complete effect. Choose an available pet action or make the change in Nix.");
+            throw new InvalidPetActionException("This action has no verified revision for its complete effect. Choose an available companion action or make the change in Nix.");
         }
         var versions = new List<string>();
         foreach (var raw in itemIds.Order())

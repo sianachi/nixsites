@@ -300,7 +300,7 @@ function OpenPanel({
     failure === 'disabled' || failure === 'unavailable' || failure === 'no_provider_key' ? (
       <Link to={`/w/${workspaceId ?? ''}/settings?tab=pets`} className={`underline ${focusRing}`}>
         <Text as="span" variant="note">
-          Open pet settings
+          Open companion settings
         </Text>
       </Link>
     ) : null;

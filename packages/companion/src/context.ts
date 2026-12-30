@@ -25,7 +25,7 @@ import {
 import { crossWorkspaceMove, type CrossWorkspaceMove } from './move.js';
 import { prepareNoteScopedTool, checkNoteScopedItem, type NoteToolScope } from './scope.js';
 import { validateBlueprint } from '@nix/structure-spec';
-import { findSandbox } from './blueprint/sandbox.js';
+import { findSandbox, SANDBOX_TITLE } from './blueprint/sandbox.js';
 import { anyUnderLock } from './read/locks.js';
 import {
   completedFlag,
@@ -173,7 +173,7 @@ export async function loadPreviewContext(
       ? await destinationPath(ports, workspaceId, parent.id, signal, scope)
       : sandbox
         ? await destinationPath(ports, workspaceId, sandbox.id, signal, scope)
-        : { title: 'Pet drafts', path: ['Pet drafts'] };
+        : { title: SANDBOX_TITLE, path: [SANDBOX_TITLE] };
     const schema = parent
       ? await ports.core.query(structure.effectiveSchema(parent.id), requestOptions)
       : {

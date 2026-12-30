@@ -38,7 +38,7 @@ vi.mock('@nix/web-platform/api/use-pet-settings', () => ({
   }),
 }));
 vi.mock('../../pages/pet-page', () => ({
-  PetConversationPane: () => <div>Current Pet chat</div>,
+  PetConversationPane: () => <div>Current companion chat</div>,
 }));
 vi.mock('../../panel/use-pet-plan-feed', () => ({
   usePetPlanFeed: () => ({
@@ -287,7 +287,7 @@ describe('the Conversations tab', () => {
       expect.stringContaining('Launch crew'),
       expect.stringContaining('Old chat'),
     ]);
-    expect(titles('Pets')).toEqual([expect.stringContaining('Pip')]);
+    expect(titles('Companions')).toEqual([expect.stringContaining('Pip')]);
     await userEvent.setup().click(screen.getByRole('button', { name: /Threads and jobs/ }));
     expect(titles('Threads and jobs')).toEqual([
       expect.stringContaining('Morning check'),
@@ -671,23 +671,23 @@ describe('the Conversations tab', () => {
     );
   });
 
-  it('leaves the active pet alone when its own conversation is resumed', async () => {
+  it('leaves the active companion alone when its own conversation is resumed', async () => {
     const user = userEvent.setup();
     open();
     await user.click(await screen.findByRole('button', { name: /Old chat/ }));
-    expect(await screen.findByText('Current Pet chat')).toBeInTheDocument();
+    expect(await screen.findByText('Current companion chat')).toBeInTheDocument();
     expect(screen.getByLabelText('address')).toHaveTextContent(`/w/${WS}/chats?pet=1`);
     expect(executed('pets.saveSettings')).toEqual([]);
     expect(screen.queryByText(/Switched to/)).toBeNull();
   });
 
-  it('highlights the linked Pet without changing the active one or resuming an archive', async () => {
+  it('highlights the linked companion without changing the active one or resuming an archive', async () => {
     mock.pets.profiles = [
       { id: PET, name: 'Pip' },
       { id: JANE, name: 'Jane' },
     ];
     open(`?pet=1&profile=${JANE}&at=turn-7`);
-    expect(await screen.findByText('Current Pet chat')).toBeVisible();
+    expect(await screen.findByText('Current companion chat')).toBeVisible();
     const target = await screen.findByRole('button', { name: /Jane.*Current conversation/ });
     expect(target).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: /Current conversation/ })).not.toHaveAttribute(
@@ -697,7 +697,7 @@ describe('the Conversations tab', () => {
     expect(executed('resume_history')).toEqual([]);
   });
 
-  it('lists every pet’s conversations by name, not only the active pet’s', async () => {
+  it('lists every companion’s conversations by name, not only the active companion’s', async () => {
     mock.pets.profiles = [
       { id: PET, name: 'Pip' },
       { id: JANE, name: 'Jane' },
@@ -712,7 +712,7 @@ describe('the Conversations tab', () => {
     expect(screen.getAllByRole('link', { name: /Current conversation/ })).toHaveLength(1);
   });
 
-  it('opening another pet’s conversation switches to that pet, says so, and Undo switches back', async () => {
+  it('opening another companion’s conversation switches to that companion, says so, and Undo switches back', async () => {
     const user = userEvent.setup();
     mock.pets.profiles = [
       { id: PET, name: 'Pip' },
@@ -743,7 +743,7 @@ describe('the Conversations tab', () => {
     });
   });
 
-  it('one pet’s conversations failing leaves the others listed and names the pet', async () => {
+  it('one companion’s conversations failing leaves the others listed and names the companion', async () => {
     mock.pets.profiles = [
       { id: PET, name: 'Pip' },
       { id: JANE, name: 'Jane' },
@@ -756,7 +756,9 @@ describe('the Conversations tab', () => {
     );
     open();
     expect(await screen.findByText(/Old chat/)).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Pet history unavailable' }));
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Companion history unavailable' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load conversations with Jane');
   });
 
@@ -795,7 +797,7 @@ describe('the Conversations tab', () => {
     expect(screen.getByLabelText('address')).toHaveTextContent(`/w/${WS}/pet/group/new?from=chats`);
   });
 
-  it('finds the group by a member and shows its people and pets together', async () => {
+  it('finds the group by a member and shows its people and companions together', async () => {
     open('?q=eli+editor');
     const group = await screen.findByRole('link', { name: /Launch crew/ });
     expect(group).toHaveTextContent('Ada Admin, Eli Editor, Pip');
@@ -848,7 +850,7 @@ describe('the Conversations tab with AI not configured', () => {
   });
 
   it.each(['disconnected', 'connecting', 'error', 'unavailable'])(
-    'keeps human chat actions available when the active pet is %s',
+    'keeps human chat actions available when the active companion is %s',
     async (status) => {
       const user = userEvent.setup();
       mock.pets.profiles = [

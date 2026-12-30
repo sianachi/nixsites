@@ -6,12 +6,12 @@ import { type Act } from './shared.ts';
 export function registerMessageCommands(program: Command, act: Act): void {
   const message = program
     .command('message')
-    .description('Messages under an item, to people, your own pets and your own agents.');
+    .description('Messages under an item, to people, your own companions and your own agents.');
 
   message
     .command('post <itemId>')
     .description(
-      'Post a message under an item, or a reply under a message. Addressing a pet or an agent needs a token with the agents scope.',
+      'Post a message under an item, or a reply under a message. Addressing a companion or an agent needs a token with the agents scope.',
     )
     .requiredOption('--text <text>', 'the message')
     .option(
@@ -22,7 +22,7 @@ export function registerMessageCommands(program: Command, act: Act): void {
     )
     .option(
       '--discuss',
-      'with 2 or more pets: they answer, respond to each other, then summarise (a person in the app only)',
+      'with 2 or more companions: they answer, respond to each other, then summarise (a person in the app only)',
     )
     .action(
       (
@@ -35,7 +35,7 @@ export function registerMessageCommands(program: Command, act: Act): void {
   message
     .command('directory <itemId>')
     .description(
-      'Who a message under this item can address (people who can read it, and your pets and agents).',
+      'Who a message under this item can address (people who can read it, and your companions and agents).',
     )
     .option('--query <text>', 'filter by name')
     .action((itemId: string, options: { query?: string }, command: Command) =>
@@ -57,7 +57,7 @@ export function registerMessageCommands(program: Command, act: Act): void {
   message
     .command('status <messageId>')
     .description(
-      'Where each pet the message addressed stands: pending, working, answered, failed, declined or expired.',
+      'Where each companion the message addressed stands: pending, working, answered, failed, declined or expired.',
     )
     .action((messageId: string, _options: unknown, command: Command) =>
       act(command, (profile, output) => messageStatus(profile, messageId, output)),

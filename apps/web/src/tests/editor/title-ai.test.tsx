@@ -180,7 +180,7 @@ describe('title suggestions beside the title', () => {
     stream.mockRejectedValue(new InlineAiError('pets.budget_exhausted', 402));
     setup();
     await choose(user, 'Suggest a title');
-    expect(await screen.findByText('This month’s pet budget is spent.')).toBeInTheDocument();
+    expect(await screen.findByText('This month’s companion budget is spent.')).toBeInTheDocument();
   });
 
   it('says so when there is nothing to read yet', async () => {

@@ -185,7 +185,7 @@ function setup({
     closed,
     open: async () => {
       await user.click(await screen.findByRole('button', { name: 'Add chat' }));
-      await screen.findByText('Pet: Owl');
+      await screen.findByText('Companion: Owl');
     },
   };
 }
@@ -338,10 +338,10 @@ describe('new chat notes', () => {
     expect(requests[0]).toBe(requests[1]);
   });
 
-  it('starts the chat with the pet picked when the account has several', async () => {
+  it('starts the chat with the companion picked when the account has several', async () => {
     const { user, calls } = setup({ secondPet: true });
     await user.click(screen.getByRole('button', { name: 'Add chat' }));
-    const pet = await screen.findByRole('combobox', { name: 'Pet' });
+    const pet = await screen.findByRole('combobox', { name: 'Companion' });
     expect(pet).toHaveValue(id);
     await user.selectOptions(pet, 'Fox');
     await confirm(user);

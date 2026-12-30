@@ -8,7 +8,7 @@ export function registerTokenCommands(program: Command, act: Act): void {
   token
     .command('create <name>')
     .description(
-      'Mint a token. The secret is shown once. Needs a browser sign-in. agents makes it an agent: it can address your pets and other agents and read its inbox (with write).',
+      'Mint a token. The secret is shown once. Needs a browser sign-in. agents makes it an agent: it can address your companions and other agents and read its inbox (with write).',
     )
     .requiredOption('--scopes <list>', 'comma-separated: read, write, admin, agents')
     .requiredOption('--days <n>', 'expiry in days, 1 to 365')

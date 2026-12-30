@@ -138,7 +138,7 @@ public sealed class ConversationService(IItemTree tree, IVisibleItems visible, I
                 || string.IsNullOrWhiteSpace(message.Text) || message.Text.Length > 32000) == true
             || !await SourcesAvailable(request.SourceWorkspaceIds, cancellationToken).ConfigureAwait(false))
         {
-            return Result.Failure<ConversationResponse>(Invalid("Choose accessible source workspaces, a pet, and a title."));
+            return Result.Failure<ConversationResponse>(Invalid("Choose accessible source workspaces, a companion, and a title."));
         }
 
         var foreign = NewForeignSources(workspaceId, request.SourceWorkspaceIds, null);
@@ -150,7 +150,7 @@ public sealed class ConversationService(IItemTree tree, IVisibleItems visible, I
         var settings = await dispatcher.QueryAsync<GetPetSettings, PetSettingsResponse>(new(), cancellationToken).ConfigureAwait(false);
         if (!settings.Settings.Profiles.Any(pet => pet.Id == request.PetId))
         {
-            return Result.Failure<ConversationResponse>(Invalid("Choose one of your saved pets."));
+            return Result.Failure<ConversationResponse>(Invalid("Choose one of your saved companions."));
         }
 
         var schema = new PropertySchema
@@ -232,7 +232,7 @@ public sealed class ConversationService(IItemTree tree, IVisibleItems visible, I
         var settings = await dispatcher.QueryAsync<GetPetSettings, PetSettingsResponse>(new(), cancellationToken).ConfigureAwait(false);
         if (!settings.Settings.Profiles.Any(pet => pet.Id == request.PetId))
         {
-            return Result.Failure<ConversationResponse>(Invalid("Choose one of your saved pets."));
+            return Result.Failure<ConversationResponse>(Invalid("Choose one of your saved companions."));
         }
         var foreign = NewForeignSources(item.WorkspaceId.Value, request.SourceWorkspaceIds, null);
         if (foreign.Length > 0 && !request.AcknowledgeSharedSources)
@@ -472,7 +472,7 @@ public sealed class ConversationService(IItemTree tree, IVisibleItems visible, I
         var petId = request.PetId ?? (settings.Settings.Profiles.Any(pet => pet.Id == config.PetId) ? config.PetId : settings.Settings.ActivePetId);
         if (petId is null || !settings.Settings.Profiles.Any(pet => pet.Id == petId))
         {
-            return Result.Failure<ConversationResponse>(Invalid("Choose one of your saved pets before sending."));
+            return Result.Failure<ConversationResponse>(Invalid("Choose one of your saved companions before sending."));
         }
         var messageId = await Append(found.Value, "user", request.Text, cancellationToken, request.RequestId).ConfigureAwait(false);
         await tree.RecordCreationReceiptAsync(request.RequestId, receiptText, messageId, cancellationToken).ConfigureAwait(false);

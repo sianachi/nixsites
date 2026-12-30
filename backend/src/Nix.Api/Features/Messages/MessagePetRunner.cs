@@ -58,11 +58,11 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
         + "and do not cite or confirm other replies. When the person asks you to choose between options, read their container with its declared fields (list_items with properties) and compare them on every field of their records and on the criteria written on their parent (budget or band, must-haves). Do not end with a \"To:\" line.\n";
 
     private const string ReplyNote =
-        "\nThis is a discussion between the pets the person addressed, and everyone can see the whole thread. Before replying, pick one source relevant to the question that no earlier reply used (or a field of a record already read that no reply used), "
+        "\nThis is a discussion between the companions the person addressed, and everyone can see the whole thread. Before replying, pick one source relevant to the question that no earlier reply used (or a field of a record already read that no reply used), "
         + "read it, and report only what it adds (a fact, a risk, an option such as asking for more time); if nothing is left, say so in one sentence. Do not restate what anyone said. Do not end with a \"To:\" line.\n";
 
     private const string SummaryNote =
-        "\nThis closes a discussion between the pets the person addressed. Post at most five short lines: lead with the answer to the person's question, then any real disagreement. "
+        "\nThis closes a discussion between the companions the person addressed. Post at most five short lines: lead with the answer to the person's question, then any real disagreement. "
         + "Do not repeat facts already stated more than once. Do not end with a \"To:\" line.\n";
 
     /// <summary>A turn of a discussion: no <c>To:</c> chaining, and <paramref name="Note"/> is the round's extra instruction.</summary>
@@ -163,7 +163,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
         // The pets of round 1 that never got their turn would stay "working" otherwise.
         for (var left = step; left < pets.Length; left++)
         {
-            await Release(context, messageId, pets[left], "The discussion ended before this pet's turn.").ConfigureAwait(false);
+            await Release(context, messageId, pets[left], "The discussion ended before this companion's turn.").ConfigureAwait(false);
         }
     }
 
@@ -347,7 +347,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
                     // The turn may start long after the post (approval) or chain from a reply; this session has no workspace unlock.
                     if ((await services.GetRequiredService<IWorkspaceLocks>().GetStateAsync(message.WorkspaceId, token).ConfigureAwait(false)).PasswordProtected)
                     {
-                        failure = "Pets are not available in a password-protected workspace.";
+                        failure = "Companions are not available in a password-protected workspace.";
                         return new IsolatedOutcome<bool>(false, false);
                     }
 
@@ -365,7 +365,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
                         message, token, addressable.Keys, rememberOffered, discussion?.Note).ConfigureAwait(false);
                     if (prompt is null)
                     {
-                        failure = "That item is not available to pets.";
+                        failure = "That item is not available to companions.";
                         return new IsolatedOutcome<bool>(false, false);
                     }
 
@@ -466,7 +466,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
             if (message is null || pet is null || message.LifecycleState != ItemLifecycleState.Active || audience is not null && !audience.Allows("pet", petId))
             {
                 await services.GetRequiredService<MessagePetTurnStore>().FinishAsync(messageId, petId, "failed",
-                    pet is null ? "The pet was removed." : "The message is no longer available.", token).ConfigureAwait(false);
+                    pet is null ? "The companion was removed." : "The message is no longer available.", token).ConfigureAwait(false);
                 return new IsolatedOutcome<(Guid Reply, Guid[] Pets)>((Guid.Empty, []), true);
             }
 
@@ -833,9 +833,9 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
             names.Add(encoded);
             remaining -= encoded.Length + 1;
         }
-        return names.Count == 0 ? "" : "\nEveryone in this thread can already see your reply. Each pet addressed in the original message has its own turn. "
+        return names.Count == 0 ? "" : "\nEveryone in this thread can already see your reply. Each companion addressed in the original message has its own turn. "
             + "For an independent answer, acknowledgement or finished task, end with the answer. "
-            + "Naming a pet on a final To: line starts another turn. Use it only to hand off a concrete new question or task that needs that pet's reply. "
+            + "Naming a companion on a final To: line starts another turn. Use it only to hand off a concrete new question or task that needs that companion's reply. "
             + "When a handoff is needed or the sender asks you to notify someone, end with \"To: Name, Name\" using only these names: "
             + "{\"names\":[" + string.Join(',', names) + "]}\n";
     }

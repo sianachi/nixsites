@@ -6,7 +6,9 @@ export const petProviderLabels: Record<PetProfile['provider'], string> = {
   openrouter: 'OpenRouter',
 };
 
-export const petCatalog = [
+import { blobs, humans } from './styles';
+
+export const animalCatalog = [
   {
     appearance: 'owl',
     name: 'Owl',
@@ -20,7 +22,7 @@ export const petCatalog = [
   {
     appearance: 'fox',
     name: 'Fox',
-    description: 'A bright, inventive pet.',
+    description: 'A bright, inventive fox.',
   },
   {
     appearance: 'octopus',
@@ -90,7 +92,7 @@ export const petCatalog = [
   {
     appearance: 'crystal-golem',
     name: 'Crystal Golem',
-    description: 'A patient stone pet with glowing lavender crystals.',
+    description: 'A patient stone companion with glowing lavender crystals.',
   },
   {
     appearance: 'fruit-bat',
@@ -104,12 +106,43 @@ export const petCatalog = [
   },
 ] as const;
 
+type Appearance = PetProfile['appearance'];
+export const petCatalog = [
+  ...animalCatalog,
+  ...blobs.map(([id, name, colour, description]) => ({
+    appearance: `blob-${id}-${colour}` as const,
+    name,
+    description,
+  })),
+  ...humans.map(([id, name, style]) => ({
+    appearance: `human-${id}` as const,
+    name,
+    description: style,
+  })),
+] as const;
+export function category(appearance: Appearance): 'Animals' | 'Blobs' | 'Humans' {
+  return appearance.startsWith('blob-')
+    ? 'Blobs'
+    : appearance.startsWith('human-')
+      ? 'Humans'
+      : 'Animals';
+}
+export function presetFor(appearance: Appearance): (typeof petCatalog)[number] {
+  return (
+    petCatalog.find(
+      (entry) =>
+        entry.appearance === appearance ||
+        (category(appearance) === 'Blobs' &&
+          entry.appearance.slice(0, 8) === appearance.slice(0, 8)),
+    ) ?? petCatalog[0]
+  );
+}
 export function newPet(appearance: PetProfile['appearance'] = 'owl'): PetProfile {
-  const preset = petCatalog.find((entry) => entry.appearance === appearance) ?? petCatalog[0];
+  const preset = presetFor(appearance);
   return {
     id: crypto.randomUUID(),
     name: preset.name,
-    appearance: preset.appearance,
+    appearance,
     instructions: '',
     applyWithoutAsking: false,
     provider: 'anthropic',

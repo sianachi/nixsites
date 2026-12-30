@@ -166,7 +166,7 @@ export const SavedMessages = {
     const canvas = within(canvasElement);
     await canvas.findByRole('link', { name: /mobile layout/ });
     canvas.getByRole('link', { name: /Attachment/ });
-    canvas.getByRole('link', { name: /Pet message/ });
+    canvas.getByRole('link', { name: /Companion message/ });
   },
 };
 

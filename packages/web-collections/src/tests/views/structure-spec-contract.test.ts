@@ -61,7 +61,7 @@ function tiesBothWays() {
 void tiesBothWays;
 
 describe('the structure-spec contract tie', () => {
-  it('carries every recipe the creation studio and the pet share', () => {
+  it('carries every recipe the creation studio and the companion share', () => {
     expect(STRUCTURED_RECIPES.map(({ id }) => id).sort()).toEqual([
       'board',
       'calendar',

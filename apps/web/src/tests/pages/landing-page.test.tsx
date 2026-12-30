@@ -99,16 +99,14 @@ describe('the landing page', () => {
   it('changes views and devices without losing the choice to stop animations', async () => {
     stubAppearance({});
     render(<LandingPage onSignIn={() => undefined} demo />);
-    await userEvent.click(screen.getByRole('button', { name: 'Pet chat' }));
-    expect(screen.getByRole('img', { name: 'Pet chat in the desktop workspace' })).toHaveAttribute(
-      'src',
-      '/landing/pet.gif',
-    );
+    await userEvent.click(screen.getByRole('button', { name: 'Companion chat' }));
+    expect(
+      screen.getByRole('img', { name: 'Companion chat in the desktop workspace' }),
+    ).toHaveAttribute('src', '/landing/pet.gif');
     await userEvent.click(screen.getByRole('button', { name: 'Mobile' }));
-    expect(screen.getByRole('img', { name: 'Pet chat in the mobile workspace' })).toHaveAttribute(
-      'src',
-      '/landing/pet-phone.gif',
-    );
+    expect(
+      screen.getByRole('img', { name: 'Companion chat in the mobile workspace' }),
+    ).toHaveAttribute('src', '/landing/pet-phone.gif');
     await userEvent.click(screen.getByRole('button', { name: 'Stop animation' }));
     await userEvent.click(screen.getByRole('button', { name: 'Chart' }));
     expect(screen.getByRole('button', { name: 'Chart' })).toHaveAttribute('aria-pressed', 'true');

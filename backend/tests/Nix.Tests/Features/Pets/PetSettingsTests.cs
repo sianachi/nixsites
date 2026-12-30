@@ -34,6 +34,9 @@ public sealed class PetSettingsTests
     [InlineData("crystal-golem")]
     [InlineData("fruit-bat")]
     [InlineData("dust-bunny")]
+    [InlineData("blob-01-00ffae")]
+    [InlineData("blob-19-ffffff")]
+    [InlineData("human-19")]
     public async Task New_appearances_can_be_saved_and_read(string appearance)
     {
         var session = new ScopedNixSessionContextAccessor();
@@ -49,6 +52,11 @@ public sealed class PetSettingsTests
     [Fact]
     public void Invalid_profiles_and_dangling_active_references_are_refused()
     {
+        foreach (var invalid in new[] { "blob-00-ffffff", "blob-01-red", "blob-20-000000", "human-20", "human-01x" })
+        {
+            Assert.False(PetSettingsValidation.IsValid(Settings with { Profiles = [Owl with { Appearance = invalid }] }));
+        }
+
         Assert.False(PetSettingsValidation.IsValid(Settings with { Profiles = [Owl, Owl] }));
         Assert.True(PetSettingsValidation.IsValid(Settings with { Profiles = [Owl, Owl with { Id = Guid.NewGuid() }] }));
         Assert.False(PetSettingsValidation.IsValid(Settings with { Profiles = [Owl with { Name = " " }] }));
