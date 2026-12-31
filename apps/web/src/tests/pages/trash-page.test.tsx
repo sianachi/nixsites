@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Item } from '@nix/api-client';
-import { UndoProvider } from '@nix/ui';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrashPage } from '../../pages/trash-page';
@@ -21,6 +21,7 @@ vi.mock('@nix/web-platform/api/api-client-provider', () => ({
             type: title === 'Private group' ? 'chat' : 'note',
             title,
             parentId: null,
+            updatedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
           } as unknown as Item;
       })(),
     execute: (endpoint: { operation: string; path: string }) => {
@@ -38,6 +39,7 @@ function renderPage(): void {
   render(
     <UndoProvider>
       <TrashPage />
+      <StatusLine />
     </UndoProvider>,
   );
 }
@@ -64,6 +66,31 @@ describe('the trash page', () => {
       expect(screen.getByRole('status')).toHaveTextContent(/Restored “Gamma”/);
     });
     expect(calls.ops).toEqual(['items.restore:id-Gamma']);
+  });
+
+  it('says what each item is and when it was deleted, and offers bulk actions only for a selection', async () => {
+    calls.titles = ['Alpha', 'Private group'];
+    const user = userEvent.setup();
+    renderPage();
+    const rows = within(await screen.findByRole('list', { name: 'Trash' })).getAllByRole(
+      'listitem',
+    );
+    expect(rows[0]).toHaveTextContent('Note · Deleted 2 days ago');
+    expect(rows[1]).toHaveTextContent('Chat · Deleted 2 days ago');
+    expect(screen.queryByRole('button', { name: /^Delete .*permanently/ })).toBeNull();
+
+    await user.click(screen.getByRole('checkbox', { name: 'Select Alpha' }));
+    expect(screen.getByRole('button', { name: 'Restore 1' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Delete 1 permanently' })).toBeEnabled();
+  });
+
+  it('moves the keyboard to the next row when one is restored', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Restore Beta' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Restore Gamma' })).toHaveFocus();
+    });
   });
 
   it('puts restored rows back in Trash on undo, in their old place', async () => {

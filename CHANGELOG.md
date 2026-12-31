@@ -72,6 +72,8 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- Trash shows full names, what each item is and when it was deleted, in one column on every screen. Bulk buttons appear once something is selected, and the page no longer says items are removed after a retention period, because nothing removes them automatically
+- The Undo message now shows over Trash, Settings, Attachments and Workspaces instead of behind them
 - The Check again button on the companion call screen is readable in light mode.
 - The companion can find a row by ID or unique title even beyond the first 500 matches in a saved view. If two entries share a title, give a distinguishing value such as the owner or date. The same filters and permissions apply.
 - Reopening a calendar link returns to the event’s current date, even after you move the event. Numeric filters on saved views now skip text that looks like a number, matching Core and the companion.

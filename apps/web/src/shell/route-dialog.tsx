@@ -209,7 +209,13 @@ const SCREENS: Record<
 };
 
 /** The open screen, as a dialog. Rendered inside the shell, so it has the shell's providers. */
-export function RouteDialog({ tree }: Pick<ShellContext, 'tree'>): ReactNode {
+export function RouteDialog({
+  tree,
+  statusHost,
+}: Pick<ShellContext, 'tree'> & {
+  /** Where the shell shows its status line meanwhile: behind the dialog nobody would see it. */
+  readonly statusHost: (host: HTMLDivElement | null) => void;
+}): ReactNode {
   const dialog = useRouteDialog();
   const realLocation = useMemo(
     () =>
@@ -261,6 +267,7 @@ export function RouteDialog({ tree }: Pick<ShellContext, 'tree'>): ReactNode {
           <Suspense fallback={null}>
             <Screen />
           </Suspense>
+          <div ref={statusHost} className="flex shrink-0 justify-center" />
         </Dialog>
       </InRouteDialogContext.Provider>
     </UNSAFE_LocationContext.Provider>

@@ -17,7 +17,7 @@ const bodyLabels: Readonly<Record<string, string>> = {
 
 /** Use the registered view vocabulary, falling back to the item's body. */
 export function itemPresentation(
-  item: TreeItem | null | undefined,
+  item: Pick<TreeItem, 'type' | 'title' | 'defaultViewKind'> | null | undefined,
   viewKind?: string,
 ): { readonly label: string; readonly icon: LucideIcon } {
   const view = findViewKind(viewKind ?? item?.defaultViewKind ?? '');

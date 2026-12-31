@@ -10,9 +10,17 @@ import {
   useUndo,
   type MenuEntry,
 } from '@nix/ui';
-import { MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react';
+import { MoreHorizontal, RotateCcw } from 'lucide-react';
 import { isNixApiError, items as coreItems, type Item } from '@nix/api-client';
-import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from 'react';
 
 const LEAVE_MS = 150;
 const nameOf = (item: Item): string => item.title || 'Untitled';
@@ -33,13 +41,23 @@ import { paneScroller } from '@nix/web-foundation/layout/regions';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { useDocumentTitle } from '@nix/web-foundation/lib/use-document-title';
 import { notifyItemChildrenChanged } from '@nix/web-foundation/lib/item-children-changed';
+import { formatRelativeTime } from '@nix/web-foundation/lib/date-format';
+import { itemPresentation } from '../items/item-presentation';
 import { useInRouteDialog } from '@nix/web-foundation/layout/route-dialog-context';
 
-function Frame({ children }: { readonly children: ReactNode }): ReactElement {
+function Frame({
+  children,
+  ref,
+}: {
+  readonly children: ReactNode;
+  readonly ref?: Ref<HTMLDivElement>;
+}): ReactElement {
   const inDialog = useInRouteDialog();
   return (
     <div
-      className={`${paneScroller} scroll-pt-24 flex flex-col gap-4 break-words ${inDialog ? '' : 'p-3 sm:p-4'}`}
+      ref={ref}
+      tabIndex={-1}
+      className={`flex h-full min-h-0 flex-col gap-3 break-words outline-none ${inDialog ? '' : 'px-3 pt-3 sm:px-4 sm:pt-4'}`}
     >
       {inDialog ? null : (
         <Text variant="h3" as="h1">
@@ -87,6 +105,9 @@ export function TrashPage(): ReactElement {
   /** The items awaiting the permanent-delete confirmation. Null when the dialog is closed. */
   const [purgeTarget, setPurgeTarget] = useState<readonly Item[] | null>(null);
   const purgeCancelRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   const load = useCallback(async (): Promise<void> => {
     setState((current) => ({ ...current, loading: true, error: null }));
@@ -104,6 +125,17 @@ export function TrashPage(): ReactElement {
     void Promise.resolve().then(load);
   }, [load]);
 
+  /** The row the keyboard goes to once the buttons work again; '' is the search box. */
+  const focusNext = useRef<string | null>(null);
+  useEffect(() => {
+    if (focusNext.current === null || busy !== null) return;
+    const row = listRef.current?.querySelector<HTMLElement>(
+      `[data-restore="${focusNext.current}"]`,
+    );
+    focusNext.current = null;
+    (row ?? searchRef.current ?? frameRef.current)?.focus();
+  }, [busy]);
+
   const needle = filter.trim().toLowerCase();
   const visible = state.items.filter((item) => nameOf(item).toLowerCase().includes(needle));
   // Hidden rows are never acted on: the selection is read through the filter.
@@ -113,6 +145,12 @@ export function TrashPage(): ReactElement {
   /** Fade the rows out, close the gap, then drop them. */
   const dropRows = async (list: readonly Item[]): Promise<void> => {
     const ids = new Set(list.map((item) => item.id));
+    // The rows take the pressed button with them, so the keyboard moves on to the next row left.
+    const last = visible.findLastIndex((item) => ids.has(item.id));
+    const next = [
+      ...visible.slice(last + 1),
+      ...visible.slice(0, Math.max(last, 0)).reverse(),
+    ].find((item) => !ids.has(item.id));
     setLeaving(ids);
     await new Promise((resolve) => setTimeout(resolve, LEAVE_MS));
     setLeaving(new Set());
@@ -121,6 +159,7 @@ export function TrashPage(): ReactElement {
       ...current,
       items: current.items.filter((candidate) => !ids.has(candidate.id)),
     }));
+    focusNext.current = ids.size > 0 ? (next?.id ?? '') : null;
   };
 
   /** Put rows back where they were, from the current list. */
@@ -160,10 +199,8 @@ export function TrashPage(): ReactElement {
     }
     await dropRows(done);
     setBusy(null);
+    // The undo message already says what was restored; this names only what needs attention.
     const parts = [
-      done.length > 0
-        ? `Restored ${describe(done)} to ${done.length === 1 ? 'its place' : 'their places'} in the workspace.`
-        : '',
       hidden.length > 0
         ? `${describe(hidden)} stays hidden because ${hidden.length === 1 ? 'its' : 'their'} parent is still in Trash.`
         : '',
@@ -171,7 +208,7 @@ export function TrashPage(): ReactElement {
         ? `${failed === 1 ? '1 item' : `${String(failed)} items`} could not be restored.`
         : '',
     ];
-    setNotice(parts.filter(Boolean).join(' '));
+    setNotice(parts.filter(Boolean).join(' ') || null);
     if (done.length === 0) return;
     undo.push(`Restored ${describe(done)}`, async () => {
       const back: (readonly [Item, number])[] = [];
@@ -250,86 +287,100 @@ export function TrashPage(): ReactElement {
     );
   if (state.items.length === 0)
     return (
-      <Frame>
+      <Frame ref={frameRef}>
         {notice ? <Notice>{notice}</Notice> : null}
         <EmptyPanel
           title="Trash is empty"
-          detail="Items you delete can be restored here until their retention period ends."
+          detail="Items you delete stay here until you restore them or delete them permanently."
         />
       </Frame>
     );
   return (
     <Frame>
       {notice ? <Notice>{notice}</Notice> : null}
-      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-divider bg-background py-2">
-        <div className="min-w-0 basis-full sm:basis-64">
-          <Input
-            type="search"
-            aria-label="Search Trash"
-            placeholder="Search Trash"
-            value={filter}
-            onChange={(event) => {
-              setFilter(event.target.value);
-            }}
-          />
-        </div>
-        <Checkbox
-          label={
-            chosen.length > 0
-              ? `${String(chosen.length)} of ${String(visible.length)} selected`
-              : `Select all (${String(visible.length)})`
-          }
-          checked={chosen.length > 0 && chosen.length === visible.length}
-          indeterminate={chosen.length > 0 && chosen.length < visible.length}
-          disabled={working || visible.length === 0}
-          onChange={(event) => {
-            setSelected(event.target.checked ? new Set(visible.map((item) => item.id)) : new Set());
-          }}
-        />
-        <div className="ml-auto flex flex-wrap gap-2">
-          <Button
-            variant="secondary"
-            disabled={working || chosen.length === 0}
-            onClick={() => {
-              void restore(chosen);
-            }}
-          >
-            <Icon icon={RotateCcw} size="sm" />
-            {busy?.kind === 'restore'
-              ? progress('restore', '')
-              : chosen.length > 0
-                ? `Restore ${String(chosen.length)}`
-                : 'Restore'}
-          </Button>
+      <div className="flex shrink-0 flex-col gap-2 border-b border-divider pb-2">
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <Input
+              ref={searchRef}
+              type="search"
+              aria-label="Search Trash"
+              placeholder="Search Trash"
+              value={filter}
+              onChange={(event) => {
+                setFilter(event.target.value);
+              }}
+            />
+          </div>
           <Button
             variant="danger"
-            disabled={working || chosen.length === 0}
-            onClick={() => {
-              setPurgeTarget(chosen);
-            }}
-          >
-            {busy?.kind === 'purge'
-              ? progress('purge', '')
-              : chosen.length > 0
-                ? `Delete ${String(chosen.length)} permanently`
-                : 'Delete permanently'}
-          </Button>
-          <Button
-            variant="danger"
+            className="shrink-0"
             disabled={working}
             onClick={() => {
               setPurgeTarget(state.items);
             }}
           >
-            {`Empty Trash (${String(state.items.length)})`}
+            {chosen.length === 0
+              ? progress('purge', `Empty Trash (${String(state.items.length)})`)
+              : `Empty Trash (${String(state.items.length)})`}
           </Button>
+        </div>
+        {/* As tall as its buttons, so ticking the first row does not move the list. */}
+        <div className="flex min-h-(--control-md) flex-wrap items-center gap-2 px-2 any-pointer-coarse:min-h-(--control-lg)">
+          <Checkbox
+            label={
+              chosen.length > 0
+                ? `${String(chosen.length)} selected`
+                : `Select all (${String(visible.length)})`
+            }
+            checked={chosen.length > 0 && chosen.length === visible.length}
+            indeterminate={chosen.length > 0 && chosen.length < visible.length}
+            disabled={working || visible.length === 0}
+            onChange={(event) => {
+              setSelected(
+                event.target.checked ? new Set(visible.map((item) => item.id)) : new Set(),
+              );
+            }}
+          />
+          {chosen.length > 0 ? (
+            <div className="ml-auto flex flex-wrap gap-2">
+              {/* Short on a phone, where both must share the line with the checkbox. */}
+              <Button
+                variant="secondary"
+                aria-label={progress('restore', `Restore ${String(chosen.length)}`)}
+                disabled={working}
+                onClick={() => {
+                  void restore(chosen);
+                }}
+              >
+                <Icon icon={RotateCcw} size="sm" className="max-sm:hidden" />
+                {progress('restore', 'Restore')}
+              </Button>
+              <Button
+                variant="danger"
+                aria-label={progress('purge', `Delete ${String(chosen.length)} permanently`)}
+                disabled={working}
+                onClick={() => {
+                  setPurgeTarget(chosen);
+                }}
+              >
+                <span className="sm:hidden">{progress('purge', 'Delete')}</span>
+                <span className="max-sm:hidden">{progress('purge', 'Delete permanently')}</span>
+              </Button>
+            </div>
+          ) : null}
         </div>
       </div>
       {visible.length === 0 ? (
         <EmptyPanel title="No matches" detail={`Nothing in Trash matches “${filter.trim()}”.`} />
       ) : (
-        <ul aria-label="Trash" className="grid grid-cols-1 gap-px lg:grid-cols-2 lg:gap-x-3">
+        <ul
+          ref={listRef}
+          aria-label="Trash"
+          className={`${paneScroller} flex flex-col gap-px pb-3`}
+        >
           {visible.map((item) => {
+            const { icon, label: kind } = itemPresentation(item);
             const label = `Actions for ${nameOf(item)}`;
             const deleteAction = {
               label: 'Delete permanently',
@@ -359,7 +410,7 @@ export function TrashPage(): ReactElement {
                     {...target}
                     {...(leaving.has(item.id) ? { 'data-leave': '' } : {})}
                     {...(entering.has(item.id) ? { 'data-enter': '', 'data-flash': 'a' } : {})}
-                    className={`flex flex-col gap-2 rounded-sm px-2 py-2 hover:bg-surface sm:flex-row sm:items-center sm:gap-3 ${selected.has(item.id) ? 'bg-surface' : ''}`}
+                    className={`flex shrink-0 items-center gap-2 rounded-sm px-2 py-1 hover:bg-surface sm:gap-3 ${selected.has(item.id) ? 'bg-surface' : ''}`}
                   >
                     <div className="flex min-w-0 flex-1 items-center gap-3">
                       <Checkbox
@@ -376,29 +427,39 @@ export function TrashPage(): ReactElement {
                           });
                         }}
                       />
-                      <Icon icon={Trash2} size="sm" className="shrink-0 text-muted" />
-                      <Text
-                        variant="note"
-                        as="span"
-                        className="min-w-0 flex-1 break-words sm:truncate"
-                      >
-                        {nameOf(item)}
-                      </Text>
+                      <Icon icon={icon} size="sm" className="shrink-0 text-muted" />
+                      <div className="flex min-w-0 flex-1 flex-col">
+                        <Text
+                          variant="bodySmall"
+                          as="span"
+                          className="line-clamp-2 sm:line-clamp-1"
+                          title={nameOf(item)}
+                        >
+                          {nameOf(item)}
+                        </Text>
+                        <Text variant="caption" as="span" tone="muted">
+                          {kind} · Deleted {formatRelativeTime(new Date(item.updatedAt))}
+                        </Text>
+                      </div>
                     </div>
-                    <div className="flex min-w-0 items-center justify-end gap-2 sm:ml-auto">
+                    <div className="flex shrink-0 items-center gap-1 sm:gap-2">
                       <Button
-                        className="min-w-0 justify-center"
+                        className="max-sm:px-3"
                         variant="secondary"
+                        data-restore={item.id}
                         aria-label={`Restore ${nameOf(item)}`}
+                        title="Restore"
                         disabled={working}
                         onClick={() => {
                           void restore([item]);
                         }}
                       >
                         <Icon icon={RotateCcw} size="sm" />
-                        {busy?.kind === 'restore' && busy.ids.has(item.id)
-                          ? 'Restoring…'
-                          : 'Restore'}
+                        <span className="max-sm:hidden">
+                          {busy?.kind === 'restore' && busy.ids.has(item.id)
+                            ? 'Restoring…'
+                            : 'Restore'}
+                        </span>
                       </Button>
                       <Menu label={label} items={[deleteAction]}>
                         {(trigger) => (

@@ -458,6 +458,7 @@ function WorkspaceShell({
   }, []);
   // Both tablet layouts take the phone's touch sizes through one root attribute (theme.css).
   const [companionDock, setCompanionDock] = useState<HTMLDivElement | null>(null);
+  const [routeStatusHost, setRouteStatusHost] = useState<HTMLDivElement | null>(null);
   const [chatStatusHost, setChatStatusHost] = useState<HTMLDivElement | null>(null);
   const companionSlot = (
     <>
@@ -1140,7 +1141,7 @@ function WorkspaceShell({
                               }
                             />
                             {/* Route dialogs share the workspace providers with the outlet. */}
-                            <RouteDialog tree={tree} />
+                            <RouteDialog tree={tree} statusHost={setRouteStatusHost} />
                           </SettingsNavigationContext.Provider>
                         </ZenPresentationContext>
                       </ItemDialogProvider>
@@ -1503,7 +1504,7 @@ function WorkspaceShell({
         id="nix-status-line"
         className="pointer-events-none fixed inset-x-0 bottom-[max(var(--mobile-nav-height,0%),var(--mobile-note-toolbar-clearance,0%),var(--desktop-note-toolbar-clearance,0%))] z-[25] flex justify-center p-3 *:pointer-events-auto"
       >
-        <StatusLine portalTarget={inboxStatusHost ?? chatStatusHost} />
+        <StatusLine portalTarget={inboxStatusHost ?? routeStatusHost ?? chatStatusHost} />
       </div>
     </div>
   );
