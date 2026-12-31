@@ -8,9 +8,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
 import { Button } from './Button';
+import { Icon } from '../primitives/Icon';
 import { Text } from '../primitives/Text';
 
 /**
@@ -143,7 +145,9 @@ export function useUndo(): UndoApi {
 }
 
 /** How long a status message stays; shared by every caller so they all feel the same. */
-export const UNDO_VISIBLE_MS = 5000;
+export const UNDO_VISIBLE_MS = 3000;
+/** How soon a held message goes once the mouse or keyboard leaves it. */
+const RELEASE_CHECK_MS = 500;
 
 /** The one thing to do about a status message ("Open", "Undo"). */
 export interface StatusAction {
@@ -154,9 +158,10 @@ export interface StatusAction {
 }
 
 /**
- * One quiet line of text with at most one text button. It calls `onExpire` after a few seconds,
- * but not while a mouse is over it or the keyboard is on it. It never takes focus. The caller owns
- * the `role="status"` region around it, kept mounted so a new message is announced.
+ * One quiet line of text with at most one text button, and a close button. It calls `onExpire` when
+ * closed or after a few seconds, but not while a mouse is over it or the keyboard is on it. It never
+ * takes focus. The caller owns the `role="status"` region around it, kept mounted so a new message
+ * is announced.
  */
 export function StatusMessage({
   id,
@@ -182,7 +187,7 @@ export function StatusMessage({
     function expire(): void {
       // Asked at expiry rather than tracked: focus left by a mouse click or a touch must not hold it.
       if (mouseOverRef.current || lineRef.current?.querySelector(':focus-visible')) {
-        timer = setTimeout(expire, UNDO_VISIBLE_MS);
+        timer = setTimeout(expire, RELEASE_CHECK_MS);
         return;
       }
       onExpireRef.current();
@@ -204,6 +209,10 @@ export function StatusMessage({
       onPointerLeave={() => {
         mouseOverRef.current = false;
       }}
+      onClick={() => {
+        // The reader has acted: a mouse still resting here must not hold the "Undid" line open.
+        mouseOverRef.current = false;
+      }}
       className="flex w-fit max-w-full items-center gap-3 rounded-md bg-background px-2"
     >
       <Text variant="bodySmall" as="p" className="min-w-0">
@@ -219,6 +228,15 @@ export function StatusMessage({
           {action.label}
         </Button>
       )}
+      <Button
+        variant="subtle"
+        aria-label="Dismiss message"
+        title="Dismiss message"
+        className="shrink-0"
+        onClick={onExpire}
+      >
+        <Icon icon={X} size="sm" />
+      </Button>
     </div>
   );
 }

@@ -98,7 +98,7 @@ describe('undo history', () => {
     vi.useRealTimers();
   });
 
-  it('goes after five seconds, keeping the history', () => {
+  it('goes after three seconds, keeping the history', () => {
     vi.useFakeTimers();
     const onUndo = vi.fn();
     render(
@@ -110,7 +110,7 @@ describe('undo history', () => {
       screen.getByText('go').click();
     });
     act(() => {
-      vi.advanceTimersByTime(4999);
+      vi.advanceTimersByTime(2999);
     });
     expect(screen.getByRole('button', { name: 'Undo (2)' })).toBeVisible();
     act(() => {
@@ -171,10 +171,42 @@ describe('undo history', () => {
     expect(screen.getByRole('button', { name: 'Undo (2)' })).toBeVisible();
     fireEvent.pointerLeave(bar, { pointerType: 'mouse' });
     act(() => {
-      vi.advanceTimersByTime(8000);
+      vi.advanceTimersByTime(500);
     });
     expect(screen.queryByRole('button', { name: /undo/i })).toBeNull();
     vi.useRealTimers();
+  });
+
+  it('goes after Undo is clicked even if the mouse stays on it', () => {
+    vi.useFakeTimers();
+    render(
+      <UndoProvider>
+        <Harness onUndo={vi.fn()} />
+      </UndoProvider>,
+    );
+    fireEvent.click(screen.getByText('go'));
+    fireEvent.pointerEnter(screen.getByText('Removed B'), { pointerType: 'mouse' });
+    fireEvent.click(screen.getByRole('button', { name: 'Undo (2)' }));
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    vi.useRealTimers();
+  });
+
+  it('closes on request, keeping the history', async () => {
+    const onUndo = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <UndoProvider>
+        <Harness onUndo={onUndo} />
+      </UndoProvider>,
+    );
+    await user.click(screen.getByText('go'));
+    await user.click(screen.getByRole('button', { name: 'Dismiss message' }));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    expect(onUndo).toHaveBeenCalledWith(2);
   });
 
   it('push is a no-op without a provider', () => {

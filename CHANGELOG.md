@@ -76,6 +76,7 @@ follows semantic versioning (`0.x` pre-1.0).
 - When editors split the same plain paragraph at the same position together, keep each line break and a single copy of the unchanged ending.
 - Notes already open in another editor pick up changes to comments and suggestions without a page reload.
 - Simultaneous replies now respect the existing 2,000-comment limit on a note. Notes that previously crossed it show every accepted reply. Writing a reply now loads only its own thread.
+- Status messages such as “Link copied” now leave after three seconds instead of five and have a close button. They no longer stay open when the mouse rests on them after you click Undo. Ctrl/Command + Z still works after a message closes.
 - During a call, ask to see the day, week or month on an open calendar without changing its saved settings. Short time slots keep the title and time readable and give the reschedule button more room.
 - Companion calls use your local date and time zone for scheduling. New schedules support timed and all-day events together. Calls can edit the current note, add views, build lists with totals and comparison charts and move rows between board columns, including back to an earlier state. Calls follow your automatic read preference and leave approval prompts to Nix. You can turn off automatic access during a pending read without blocking the next request.
 - Automatic updates wait for unsent messages, attachments and edits to chat forms, even when you close the chat panel with a draft.
