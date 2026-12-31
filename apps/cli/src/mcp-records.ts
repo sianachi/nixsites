@@ -13,6 +13,7 @@ import {
   isNixApiError,
   references,
   structure,
+  workspaceQuery,
   type PropertyDefinition,
 } from '@nix/api-client';
 import {
@@ -20,13 +21,14 @@ import {
   assertTokenSession,
   beginUploadValue,
   completeUploadValue,
+  exportDownloadValue,
   EXPIRY_KEY,
   exportToFileValue,
   lookupByProperty,
   queryWorkspace,
 } from './commands/agent-records.ts';
 import { compactPageSetup, exportPageSetupShape } from './commands/export-page-setup.ts';
-import { identifier, jsonObjectInput, toolResult } from './mcp-support.ts';
+import { confirmed, identifier, jsonObjectInput, toolResult } from './mcp-support.ts';
 import type { McpToolDeps } from './mcp-support.ts';
 
 const FIXED_VERSION =
@@ -111,6 +113,41 @@ export function registerRecordTools(server: McpServer, { session }: McpToolDeps)
       },
     },
     (input) => toolResult(async () => queryWorkspace(await session(), input)),
+  );
+
+  server.registerTool(
+    'summarize_items',
+    {
+      description:
+        'Count items, or get the sum, average, lowest or highest of a number property, without reading the rows. ' +
+        'Rules are ANDed as in query_items; parentId covers its whole subtree. groupBy gives one value per group. ' +
+        '`skipped` counts values that are not numbers. Day operators need `today` as yyyy-MM-dd.',
+      inputSchema: {
+        workspaceId: identifier,
+        parentId: identifier.optional(),
+        filters: z.array(filterRule).max(8).optional(),
+        function: z.enum(['count', 'sum', 'avg', 'min', 'max']).default('count'),
+        property: z.string().min(1).optional().describe('Required unless function is count.'),
+        groupBy: z.string().min(1).optional(),
+        today: z.iso.date().optional(),
+      },
+    },
+    ({ workspaceId, parentId, filters, function: fold, property, groupBy, today }) =>
+      toolResult(async () => {
+        if (fold !== 'count' && property === undefined)
+          throw new Error(`Name the number property to use with ${fold}.`);
+        return (await session()).client.execute(
+          workspaceQuery.aggregateWorkspaceQuery(workspaceId, {
+            ...(parentId === undefined ? {} : { scope: { parentId } }),
+            ...(filters === undefined
+              ? {}
+              : { filters: filters.map((rule) => ({ ...rule, value: rule.value ?? null })) }),
+            ...(groupBy === undefined ? {} : { groupBy: { property: groupBy } }),
+            ...(today === undefined ? {} : { today }),
+            aggregate: { function: fold, ...(property === undefined ? {} : { property }) },
+          }),
+        );
+      }),
   );
 
   server.registerTool(
@@ -286,6 +323,7 @@ export function registerRecordTools(server: McpServer, { session }: McpToolDeps)
         itemId: identifier,
         versionId: identifier,
         state: z.enum(['draft', 'in_review', 'approved', 'revoked']),
+        confirm: confirmed,
       },
     },
     ({ itemId, versionId, state }) =>
@@ -321,6 +359,31 @@ export function registerRecordTools(server: McpServer, { session }: McpToolDeps)
           targetItemId,
           page: compactPageSetup(page),
         }),
+      ),
+  );
+
+  server.registerTool(
+    'export_items',
+    {
+      description:
+        'Export an item, or an item with everything under it (scope subtree), to PDF, DOCX, Markdown or a .nix ' +
+        'archive and get a short-lived download url. Nothing is saved in the workspace; to keep the result as a ' +
+        'file there, use export_note_to_file. GET the url yourself without credentials. `omissions` and `loss` ' +
+        'say what the file leaves out.',
+      inputSchema: {
+        itemId: identifier,
+        format: z.enum(['pdf', 'docx', 'md', 'nix']),
+        scope: z.enum(['item', 'subtree']).default('item'),
+        ...exportPageSetupShape,
+      },
+    },
+    ({ itemId, format, scope, ...page }, { signal }) =>
+      toolResult(async () =>
+        exportDownloadValue(
+          await session(),
+          { itemId, format, scope, page: compactPageSetup(page) },
+          signal,
+        ),
       ),
   );
 
@@ -406,6 +469,7 @@ export function registerRecordTools(server: McpServer, { session }: McpToolDeps)
           .max(64)
           .nullable()
           .describe('A future time with its offset, such as 2027-04-02T17:00:00Z. Null clears it.'),
+        confirm: confirmed,
       },
     },
     ({ itemId, expiresAt }) =>
@@ -457,7 +521,7 @@ export function registerRecordTools(server: McpServer, { session }: McpToolDeps)
       description:
         'Revoke the public link of an item. No new download can start more than 60 seconds later; a transfer ' +
         'already under way may finish. Trashing the item also ends the link for good.',
-      inputSchema: { itemId: identifier },
+      inputSchema: { itemId: identifier, confirm: confirmed },
     },
     ({ itemId }) =>
       toolResult(async () => {

@@ -3,15 +3,25 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createWorkspaceMcpServer } from './mcp.ts';
 import { browserOrigin, itemUrl } from './mcp-support.ts';
-import { workspaceTools } from '@nix/companion/tool-catalog';
-import { checkSharedReview } from './mcp-shared.ts';
 import { openSession, type FetchImpl } from './session.ts';
 import { z } from 'zod';
 
 const workspaceId = '11111111-1111-4111-8111-111111111111';
-const credential = () =>
-  openSession({ profile: { apiUrl: 'http://localhost', token: 'unused-test-only' } }).tokens;
-describe('shared workspace tool review', () => {
+const row = (id: string) => ({
+  id,
+  workspaceId,
+  parentId: null,
+  type: 'note',
+  title: 'Row',
+  hasChildren: false,
+  seq: 1,
+  lifecycleState: 'active',
+  properties: {},
+  createdAt: '2026-10-09T09:00:00.000Z',
+  updatedAt: '2026-10-09T09:00:00.000Z',
+});
+
+describe('shared workspace tools', () => {
   it('keeps host addresses private on HTTP and supports split web and API origins on stdio', () => {
     const session = openSession({
       profile: { apiUrl: 'https://core.private.test/api', token: 'unused-test-only' },
@@ -33,27 +43,7 @@ describe('shared workspace tool review', () => {
     }
   });
 
-  it('binds one confirmation to the session and expires it even without a change', () => {
-    const first = credential(),
-      second = credential();
-    const preview = checkSharedReview(first, 'request A', false, undefined, 10);
-    expect(preview).toBeTruthy();
-    expect(() => checkSharedReview(second, 'request A', true, preview, 11)).toThrow(/preview/);
-    expect(checkSharedReview(first, 'request A', true, preview, 12)).toBeUndefined();
-    expect(() => checkSharedReview(first, 'request A', true, preview, 13)).toThrow(/preview/);
-    const expired = checkSharedReview(first, 'request A', false, undefined, 20);
-    expect(() => checkSharedReview(first, 'request A', true, expired, 300020)).toThrow(/expired/);
-  });
-  it('invalidates a replaced review and consumes mismatched attempts without applying', () => {
-    const owner = credential();
-    const original = checkSharedReview(owner, 'request A', false);
-    const replacement = checkSharedReview(owner, 'request A', false);
-    expect(() => checkSharedReview(owner, 'request A', true, original)).toThrow(/preview/);
-    expect(() => checkSharedReview(owner, 'request B', true, replacement)).toThrow(/preview/);
-    expect(() => checkSharedReview(owner, 'request A', true, replacement)).toThrow(/preview/);
-    expect(() => checkSharedReview(owner, 'request B', true)).toThrow(/preview/);
-  });
-  it('withholds old values if the view container is protected when the row is reviewed', async () => {
+  it('writes nothing if the view container is protected when a row is edited through it', async () => {
     const containerId = '11111111-1111-4111-8111-111111111112';
     const itemId = '11111111-1111-4111-8111-111111111113';
     const requests: string[] = [];
@@ -64,6 +54,7 @@ describe('shared workspace tool review', () => {
         );
       const path = new URL(url).pathname;
       requests.push(path);
+      if (path === `/api/v1/items/${itemId}`) return Promise.resolve(Response.json(row(itemId)));
       const locked = path.endsWith('/' + containerId + '/lock');
       return Promise.resolve(
         Response.json({
@@ -87,9 +78,8 @@ describe('shared workspace tool review', () => {
     try {
       await Promise.all([server.connect(b), client.connect(a)]);
       const result = await client.callTool({
-        name: 'nix_set_properties',
+        name: 'set_item_properties',
         arguments: {
-          workspaceId,
           itemId,
           view: { containerId, viewId: 'schedule' },
           properties: { due: '2099-10-09' },
@@ -97,8 +87,9 @@ describe('shared workspace tool review', () => {
       });
       expect(result.isError).toBe(true);
       const [error] = z.array(z.object({ text: z.string() })).parse(result.content);
-      expect(error?.text).toContain('Protected changes');
+      expect(error?.text).toContain(`Item ${containerId} is locked. Nothing was changed`);
       expect(requests).toEqual([
+        `/api/v1/items/${itemId}`,
         `/api/v1/items/${itemId}/lock`,
         `/api/v1/items/${containerId}/lock`,
       ]);
@@ -109,7 +100,7 @@ describe('shared workspace tool review', () => {
     }
   });
 
-  it('advertises exact shared tools on HTTP and refuses hidden host capabilities before opening a session', async () => {
+  it('keeps one name for each action, without companion names or an approval step', async () => {
     let sessions = 0;
     const server = await createWorkspaceMcpServer({
       transport: 'http',
@@ -118,59 +109,39 @@ describe('shared workspace tool review', () => {
         return Promise.reject(new Error('unexpected session'));
       },
     });
-    const client = new Client({ name: 'shared-review-test', version: '1' });
+    const client = new Client({ name: 'shared-names-test', version: '1' });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await Promise.all([server.connect(b), client.connect(a)]);
     try {
       for (const query of [
-        'nix_read_view',
-        'nix_add_view',
-        'nix_update_view',
-        'nix_remove_view',
-        'nix_set_properties',
-        'nix_create_entries',
-        'nix_run_action',
+        'read_view',
+        'add_view',
+        'create_entries',
+        'edit_fields',
+        'complete_task',
       ]) {
         const result = await client.callTool({
           name: 'find_nix_action',
           arguments: { query, limit: 1 },
         });
-        const text = z.array(z.object({ text: z.string() })).parse(result.content)[0]?.text;
-        const found = z
-          .object({ tools: z.array(z.object({ tool: z.string(), description: z.string() })) })
-          .parse(JSON.parse(text ?? '{}'));
-        expect(found.tools[0]?.tool).toBe(query);
-        const shared = workspaceTools().find((tool) => tool.name === query);
-        expect(shared).toBeDefined();
-        expect(found.tools[0]?.description.startsWith(shared?.description ?? '')).toBe(true);
+        const text = z.array(z.object({ text: z.string() })).parse(result.content)[0]?.text ?? '';
+        expect(text).toContain(`"tool":"${query}"`);
+        expect(text).not.toMatch(/\bnix_|previewId|approval/);
       }
       for (const [name, input] of [
-        ['nix_remember', { workspaceId, fact: 'private' }],
-        ['nix_web_read', { workspaceId, url: 'https://example.org' }],
-        ['nix_run_action', { workspaceId, actionId: 'SavePetProviderKey', body: {} }],
-        ['nix_run_action', { workspaceId, actionId: 'CreateAccessToken', body: {} }],
-        ['nix_run_action', { workspaceId, actionId: 'DeleteWorkspace', body: {} }],
-        ['nix_run_action', { workspaceId, actionId: 'GetItem', path: { itemId: workspaceId } }],
-        ['nix_run_action', { workspaceId, actionId: 'ListTrash' }],
+        ['nix_read_item', { workspaceId, itemId: workspaceId }],
+        ['nix_run_action', { workspaceId, actionId: 'CreateAutomation', body: {} }],
+        ['remember', { workspaceId, fact: 'private' }],
+        ['web_read', { workspaceId, url: 'https://example.org' }],
+        ['read_view', { itemId: workspaceId, query: { viewId: 'one' } }],
         [
-          'nix_run_action',
-          { workspaceId, actionId: 'CreatePetRun', body: { brief: 'Unattended' } },
-        ],
-        ['nix_run_action', { workspaceId, actionId: 'ListWorkspacePetRuns' }],
-        [
-          'nix_run_action',
-          { workspaceId, actionId: 'GetPetRun', path: { itemId: workspaceId, runId: workspaceId } },
-        ],
-        [
-          'nix_set_properties',
+          'set_item_properties',
           {
-            workspaceId,
             itemId: workspaceId,
             properties: { stage: 'Done' },
             view: { containerId: workspaceId, viewId: 'x', other: true },
           },
         ],
-        ['nix_read_view', { itemId: workspaceId, query: { viewId: 'one' } }],
       ] as const) {
         const result = await client.callTool({ name, arguments: input });
         expect(result.isError, name).toBe(true);

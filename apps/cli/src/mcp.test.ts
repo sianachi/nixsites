@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createWorkspaceMcpServer } from './mcp.ts';
-import { CONFIRM_TOOLS, CORE_TOOLS } from './mcp-actions.ts';
+import { operationById } from '@nix/api-client';
+import { CONFIRM_TOOLS, CORE_TOOLS, toolHints } from './mcp-actions.ts';
 import { openSession, type FetchImpl } from './session.ts';
 
 const API = 'http://nix.test';
@@ -661,9 +662,9 @@ describe('nixctl mcp notification, reminder and automation tools', () => {
         expect(result.isError, name).toBe(true);
         expect(JSON.stringify(result.content), name).toContain('disabled draft');
       };
-      await denied('create_automation', { workspaceId: WORKSPACE, ...rule });
-      await denied('update_automation', { ruleId: RULE, enabled: true });
-      await denied('set_automation_enabled', { ruleId: RULE, enabled: true });
+      await denied('create_automation', { workspaceId: WORKSPACE, ...rule, confirm: true });
+      await denied('update_automation', { ruleId: RULE, enabled: true, confirm: true });
+      await denied('set_automation_enabled', { ruleId: RULE, enabled: true, confirm: true });
       await denied('run_nix_action', {
         operationId: 'CreateAutomation',
         path: { workspaceId: WORKSPACE },
@@ -679,7 +680,7 @@ describe('nixctl mcp notification, reminder and automation tools', () => {
       expect(calls.every((call) => call.method === 'GET')).toBe(true);
       const saved = await connected.client.callTool({
         name: 'create_automation',
-        arguments: { workspaceId: WORKSPACE, ...rule, enabled: false },
+        arguments: { workspaceId: WORKSPACE, ...rule, enabled: false, confirm: true },
       });
       expect(saved.isError).toBeFalsy();
       expect(calls.filter((call) => call.method === 'POST').map((call) => call.body)).toEqual([
@@ -705,12 +706,13 @@ describe('nixctl mcp notification, reminder and automation tools', () => {
           name: 'Morning review',
           trigger: { type: 'schedule', freq: 'daily', interval: 1, time: '08:00' },
           actions: [{ type: 'notify', title: 'Review' }],
+          confirm: true,
         },
       });
       expect(created.isError).toBeFalsy();
       const updated = await connected.client.callTool({
         name: 'update_automation',
-        arguments: { ruleId: RULE, name: 'Evening' },
+        arguments: { ruleId: RULE, name: 'Evening', confirm: true },
       });
       expect(updated.isError).toBeFalsy();
 
@@ -752,7 +754,7 @@ describe('nixctl mcp notification, reminder and automation tools', () => {
     try {
       const result = await connected.client.callTool({
         name: 'run_automation',
-        arguments: { ruleId: RULE, itemId: ITEM },
+        arguments: { ruleId: RULE, itemId: ITEM, confirm: true },
       });
       expect(result.isError).toBe(true);
       const text = JSON.stringify(result.content);
@@ -890,8 +892,10 @@ describe('nixctl mcp item and generic action tools', () => {
         arguments: { query: 'access token create revoke', limit: 20 },
       });
       expect(found.isError).toBeFalsy();
-      const { operations } = JSON.parse(text(found)) as { operations: { path: string }[] };
-      expect(operations.some((entry) => entry.path.startsWith('/api/v1/me/tokens'))).toBe(false);
+      const { operations } = JSON.parse(text(found)) as { operations: { operationId: string }[] };
+      expect(operations.length).toBeGreaterThan(0);
+      for (const { operationId } of operations)
+        expect(operationById(operationId)?.path).not.toMatch(/^\/api\/v1\/me\/tokens/);
       const move = JSON.parse(
         text(
           await connected.client.callTool({
@@ -899,8 +903,76 @@ describe('nixctl mcp item and generic action tools', () => {
             arguments: { query: 'move an item to a new parent' },
           }),
         ),
-      ) as { operations: { operationId: string }[] };
-      expect(move.operations.map((entry) => entry.operationId)).toContain('MoveItem');
+      ) as { tools: { tool: string }[]; operations: { operationId: string }[] };
+      expect(move.tools[0]?.tool).toBe('move_item');
+      // The raw operation behind a tool is not offered beside it.
+      expect(move.operations.map((entry) => entry.operationId)).not.toContain('MoveItem');
+    } finally {
+      await connected.close();
+    }
+  });
+
+  it('answers a name with that one tool, and gives only the best match its input', async () => {
+    const connected = await connect('owner', async () => unexpectedRequest());
+    try {
+      const find = async (query: string) =>
+        JSON.parse(
+          text(await connected.client.callTool({ name: 'find_nix_action', arguments: { query } })),
+        ) as { tools: Record<string, unknown>[]; operations: Record<string, unknown>[] };
+      const named = await find('add view');
+      expect(named.tools.map((entry) => entry.tool)).toEqual(['add_view']);
+      expect(named.operations).toEqual([]);
+      expect((await find('SetContainerViews')).operations).toMatchObject([
+        { operationId: 'SetContainerViews', method: 'PUT' },
+      ]);
+      const plain = await find('add a board view');
+      expect(plain.tools.length).toBeGreaterThan(1);
+      expect(plain.tools.map((entry) => 'inputSchema' in entry)).toEqual(
+        plain.tools.map((_, index) => index === 0),
+      );
+    } finally {
+      await connected.close();
+    }
+  });
+
+  it('labels every listed tool, tells clients how to start, and never calls a risky tool read-only', async () => {
+    const connected = await connect('owner', async () => unexpectedRequest());
+    try {
+      const { tools } = await connected.client.listTools();
+      const hints = new Map(tools.map((tool) => [tool.name, tool.annotations]));
+      expect(hints.get('search_items')?.readOnlyHint).toBe(true);
+      expect(hints.get('create_item')).toEqual({ readOnlyHint: false, destructiveHint: false });
+      expect(hints.get('trash_item')?.destructiveHint).toBe(true);
+      expect([...hints.values()].every((hint) => hint !== undefined)).toBe(true);
+      for (const tool of CONFIRM_TOOLS) expect(toolHints(tool).destructiveHint, tool).toBe(true);
+      expect(connected.client.getInstructions()).toContain('find_nix_action');
+    } finally {
+      await connected.close();
+    }
+  });
+
+  it('lists items without their settings and protections', async () => {
+    const { fetchImpl } = stub(() =>
+      Response.json({ items: [itemRow], nextCursor: null, hasMore: false }),
+    );
+    const connected = await connect('owner', fetchImpl);
+    try {
+      const listed = await connected.client.callTool({
+        name: 'list_items',
+        arguments: { workspaceId: OTHER },
+      });
+      const { items } = JSON.parse(text(listed)) as { items: object[] };
+      expect(items).toEqual([
+        {
+          id: ITEM,
+          title: 'Moved',
+          type: 'note',
+          parentId: null,
+          hasChildren: false,
+          properties: { status: 'done' },
+          updatedAt: itemRow.updatedAt,
+        },
+      ]);
     } finally {
       await connected.close();
     }
@@ -1001,8 +1073,20 @@ describe('nixctl mcp item and generic action tools', () => {
         });
         expect(refused.isError, tool).toBe(true);
         expect(JSON.stringify(refused.content), tool).toContain('confirm: true');
+        // A direct call names the missing confirm too, among whatever else it lacks.
+        const direct = await connected.client.callTool({ name: tool, arguments: {} });
+        expect(direct.isError, tool).toBe(true);
+        expect(JSON.stringify(direct.content), tool).toContain('confirm');
       }
+      const trash = { workspaceId: WORKSPACE, itemId: ITEM };
+      const unconfirmed = await connected.client.callTool({ name: 'trash_item', arguments: trash });
+      expect(unconfirmed.isError).toBe(true);
       expect(calls).toHaveLength(0);
+      await connected.client.callTool({
+        name: 'trash_item',
+        arguments: { ...trash, confirm: true },
+      });
+      expect(calls).toHaveLength(1);
     } finally {
       await connected.close();
     }

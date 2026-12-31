@@ -90,7 +90,11 @@ describe('the PAT token provider', () => {
     );
     const tokens = createPatTokenProvider({ profile, fetchImpl });
 
-    await expect(tokens.getAccessToken()).rejects.toThrow('That token was revoked.');
+    await expect(tokens.getAccessToken()).rejects.toMatchObject({
+      message: 'That token was revoked.',
+      code: 'auth.token_revoked',
+      status: 401,
+    });
   });
 });
 

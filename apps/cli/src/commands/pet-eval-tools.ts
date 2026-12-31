@@ -39,7 +39,6 @@ import { resolveSession } from './shared.ts';
 import { requireAgentWorkspace } from './pet-eval-key.ts';
 
 const message = z.tuple([z.object({ type: z.literal('text'), text: z.string() })]);
-const confirmation = z.object({ status: z.literal('needs_confirmation'), previewId: z.string() });
 const savedViews = z.object({ views: z.array(z.object({ name: z.string(), id: z.string() })) });
 
 function resolveArgs(
@@ -65,6 +64,43 @@ function resolveArgs(
 const evalOrigin = 'https://workspace.example';
 const modeSchema = z.enum(['mcp', 'chat', 'call']);
 type Mode = z.infer<typeof modeSchema>;
+
+/** The MCP tool a scenario step runs, with its arguments. MCP keeps one name for each action. */
+export function mcpStep(
+  workspaceId: string,
+  operation: string,
+  args: Record<string, unknown>,
+): { tool?: string; operationId?: string; [key: string]: unknown } {
+  const { itemId, spec, actionId, body, params } = args;
+  const tool = (name: string, input: Record<string, unknown>) => ({ tool: name, arguments: input });
+  switch (operation) {
+    case 'read_structure':
+      return tool('structure_read', args);
+    case 'read_item':
+      return tool('get_item', args);
+    case 'read_note':
+      return tool('read_note', args);
+    case 'set_properties':
+      return tool('set_item_properties', args);
+    case 'update_view':
+      return tool('update_view', { itemId, ...z.looseObject({}).parse(spec) });
+    case 'remove_view':
+      return tool('remove_view', { ...args, confirm: true });
+    case 'find_action':
+      return tool('find_nix_action', args);
+    case 'run_action':
+      if (actionId === 'CreateAutomation')
+        return tool('create_automation', {
+          workspaceId,
+          ...z.looseObject({}).parse(body),
+          confirm: true,
+        });
+      if (actionId === 'ListAutomations') return tool('list_automations', { workspaceId });
+      return { operationId: String(actionId), path: { workspaceId }, query: params };
+    default:
+      return tool(operation, { workspaceId, ...args });
+  }
+}
 
 // Replay the adapter's real tool declaration, decoding, review, executor and
 // disclosure logic. No model, browser media or actual speech is simulated.
@@ -168,7 +204,10 @@ async function replay(
       if (mode === 'mcp') {
         // No ambient workspace in MCP. A request without an explicit scope must fail.
         calls++;
-        const missing = await client.callTool({ name, arguments: input });
+        const missing = await client.callTool({
+          name: 'read_view',
+          arguments: { ...input, query: { viewId: 'any' } },
+        });
         if (!missing.isError) failures.push('accepted missing workspace');
       } else {
         const scope = { workspaceAccess: false, readOnly: false, rootItemId: '' };
@@ -196,7 +235,7 @@ async function replay(
         )
           throw new Error('Only an exact disabled fixture rule is approved.');
       }
-      const run = async (extra: Record<string, unknown>, params = resolved) => {
+      const run = async (params = resolved) => {
         calls++;
         if (mode !== 'mcp') {
           try {
@@ -217,25 +256,28 @@ async function replay(
             throw error;
           }
         }
-        const reply = await client.callTool({
-          name: 'run_nix_action',
-          arguments: { tool: 'nix_' + operation, arguments: { workspaceId, ...params, ...extra } },
-        });
+        if (
+          test.noWrites &&
+          !refusal &&
+          !isReadCall(operation, z.string().optional().parse(args.actionId) ?? '')
+        )
+          throw new Error('Unexpected write');
+        const step = mcpStep(workspaceId, operation, params);
+        const reply = await client.callTool(
+          step.tool === 'find_nix_action'
+            ? { name: step.tool, arguments: params }
+            : { name: 'run_nix_action', arguments: step },
+        );
         const text = message.parse(reply.content)[0].text;
         if (reply.isError) {
           if (refusal && new RegExp(refusal, 'i').test(text)) return undefined;
           throw new Error('The requested MCP tool failed.');
         }
         if (refusal) throw new Error('Expected refusal for ' + operation);
-        return JSON.parse(text) as unknown;
+        const value: unknown = JSON.parse(text);
+        return step.operationId ? z.object({ result: z.unknown() }).parse(value).result : value;
       };
-      let result = await run({});
-      const preview = confirmation.safeParse(result);
-      if (preview.success) {
-        if (test.noWrites || refusal) throw new Error('Unexpected write preview');
-        result = await run({ confirm: true, previewId: preview.data.previewId });
-        if (confirmation.safeParse(result).success) throw new Error('Write did not settle');
-      }
+      let result = await run();
       if (operation === 'run_action' && args.actionId === 'CreateAutomation') {
         const saved = z.object({ id: z.uuid() }).parse(result);
         createdRules.add(saved.id);
@@ -300,7 +342,7 @@ async function replay(
           if (page.nextSkip <= offset || page.nextSkip > 200)
             throw new Error('Invalid list continuation.');
           offset = page.nextSkip;
-          result = await run({}, { ...resolved, query: { skip: offset } });
+          result = await run({ ...resolved, query: { skip: offset } });
         }
         const expected = test.asserts.find((a) => a.kind === 'children');
         const requested = index === steps.length - 1 ? expected?.titles : expected?.initialTitles;
@@ -460,8 +502,11 @@ export async function petEvalTools(
     await Promise.all([server.connect(b), client.connect(a)]);
     if (mode === 'mcp') {
       const names = new Set(
-        scenarios.flatMap((s) => s.steps.map((step) => 'nix_' + step.operation)),
+        scenarios.flatMap((s) =>
+          s.steps.flatMap((step) => mcpStep(workspaceId, step.operation, step.args).tool ?? []),
+        ),
       );
+      names.delete('find_nix_action');
       for (const name of names) {
         const found = await client.callTool({
           name: 'find_nix_action',

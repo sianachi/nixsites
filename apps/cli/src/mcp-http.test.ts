@@ -262,7 +262,7 @@ describe('nixctl mcp over HTTP', () => {
           jsonrpc: '2.0',
           id: 1,
           method: 'tools/call',
-          params: { name: 'nix_read_item', arguments: { workspaceId, itemId } },
+          params: { name: 'get_item', arguments: { itemId } },
         }),
       });
       const { result } = z
@@ -275,69 +275,39 @@ describe('nixctl mcp over HTTP', () => {
         .parse(await response.json());
       expect(result.isError).not.toBe(true);
       const href = '/w/' + workspaceId + '?item=' + itemId;
-      const parsed = z
-        .object({ href: z.string(), url: z.string().optional() })
-        .parse(JSON.parse(result.content[0].text));
-      expect(parsed.href).toEqual(href);
-      expect(parsed.url).toEqual(publicOrigin ? publicOrigin + href : undefined);
+      const parsed = z.object({ url: z.string() }).parse(JSON.parse(result.content[0].text));
+      expect(parsed.url).toEqual((publicOrigin ?? '') + href);
       expect(result.content[0].text).not.toMatch(/core\.test|other\.example/);
     },
     25000,
   );
 
-  it('carries one review across HTTP requests only for the credential that previewed it', async () => {
+  it('saves an ordinary edit in one call and resolves a reminder in its named zone', async () => {
     const url = await listen();
-    const call = async (token: string, review?: string) => {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          authorization: 'Bearer ' + token,
-          'content-type': 'application/json',
-          accept: 'application/json, text/event-stream',
-        },
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'tools/call',
-          params: {
-            name: 'nix_set_properties',
-            arguments: {
-              workspaceId: '22222222-2222-4222-8222-222222222222',
-              itemId: '11111111-1111-4111-8111-111111111111',
-              properties: { reminder: '2099-05-01T08:15[Europe/London]' },
-              ...(review ? { confirm: true, previewId: review } : {}),
-            },
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer nixpat_remote_owner',
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'set_item_properties',
+          arguments: {
+            itemId: '11111111-1111-4111-8111-111111111111',
+            properties: { reminder: '2099-05-01T08:15[Europe/London]' },
           },
-        }),
-      });
-      const { result } = z
-        .object({
-          result: z.object({
-            isError: z.boolean().optional(),
-            content: z.tuple([z.object({ text: z.string() })]),
-          }),
-        })
-        .parse(await response.json());
-      return result;
-    };
-    const owner = 'nixpat_remote_owner';
-    const initial = await call(owner);
-    expect(initial.isError, initial.content[0].text).not.toBe(true);
-    const { previewId, changes } = z
-      .object({
-        status: z.literal('needs_confirmation'),
-        previewId: z.uuid(),
-        changes: z.object({ properties: z.object({ reminder: z.string() }) }),
-      })
-      .parse(JSON.parse(initial.content[0].text));
-    expect(changes.properties.reminder).toBe('2099-05-01T08:15:00+01:00[Europe/London]');
-    const writes = () => toolCalls().filter((entry) => entry.path.endsWith('/properties'));
-    expect((await call('nixpat_remote_other', previewId)).isError).toBe(true);
-    expect(writes()).toHaveLength(0);
-    const applied = await call(owner, previewId);
-    expect(applied.isError, applied.content[0].text).not.toBe(true);
-    expect((await call(owner, previewId)).isError).toBe(true);
-    expect(writes()).toHaveLength(1);
+        },
+      }),
+    });
+    const text = await response.text();
+    expect(text).not.toContain('"isError":true');
+    expect(text).toContain('2099-05-01T08:15:00+01:00[Europe/London]');
+    expect(toolCalls().filter((entry) => entry.path.endsWith('/properties'))).toHaveLength(1);
   });
 
   it('checks Core again for a repeated read after the personal access token is revoked', async () => {
@@ -497,7 +467,9 @@ describe('nixctl mcp over HTTP', () => {
       toolsList(url, 'nixpat_remote_third'),
       toolsList(url, 'nixpat_remote_third'),
     ]);
-    expect(refused.every((answer) => answer.status !== 200)).toBe(true);
+    // A refused token is a 401 with a challenge, so the client signs in again.
+    expect(refused.map((answer) => answer.status)).toEqual([401, 401]);
+    expect(refused[0].headers.get('www-authenticate')).toContain('error="invalid_token"');
     revoked = false;
     expect((await toolsList(url, 'nixpat_remote_third')).status).toBe(200);
   });

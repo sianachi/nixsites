@@ -1,32 +1,14 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { views, type ViewConfiguration } from '@nix/api-client';
+import { updateViewSpecSchema } from '@nix/structure-spec';
 import { patchViewNow, removeViewNow } from '@nix/companion/update-view';
-import { identifier, jsonObjectInput, toolResult } from './mcp-support.ts';
+import { confirmed, identifier, jsonObjectInput, toolResult } from './mcp-support.ts';
 import type { McpToolDeps } from './mcp-support.ts';
 
 const viewInput = jsonObjectInput.describe(
   'View fields as structure_read shows them: name, kind, columns, groupBy, filters, sorts and so on.',
 );
-
-/** Core's closed view shape wants every nullable field present; fill the ones a caller leaves out. */
-const emptyView = {
-  columns: null,
-  groupBy: null,
-  groupOrder: null,
-  dateProperty: null,
-  sortBy: null,
-  sortDescending: false,
-  mode: null,
-  coverProperty: null,
-  endDateProperty: null,
-  cardSize: null,
-  filters: null,
-  companionViewId: null,
-  companionPlacement: null,
-  interactiveForm: null,
-};
 
 export function registerViewTools(server: McpServer, { session }: McpToolDeps): void {
   // Read the whole set, change it, write it back with the version it was read at (Core refuses a stale write).
@@ -39,13 +21,11 @@ export function registerViewTools(server: McpServer, { session }: McpToolDeps): 
       forceRefresh: true,
     });
     const next = edit([...current.views]);
-    if (next.length === 0) throw new Error('A container keeps at least one view.');
-    const stays = next.some((view) => view.id === current.default);
     return client.execute(
       views.setContainerViews(itemId, {
         // The stored configuration and the request carry the same fields.
         views: next,
-        default: stays ? current.default : (next[0]?.id ?? null),
+        default: current.default,
         hideDocument: current.hideDocument,
         ...(current.version === null ? {} : { expectedVersion: current.version }),
       }),
@@ -59,21 +39,6 @@ export function registerViewTools(server: McpServer, { session }: McpToolDeps): 
   };
 
   server.registerTool(
-    'add_view',
-    {
-      description:
-        'Add a view (board, table, calendar, chart and so on) to an item. Read its fields with structure_read first.',
-      inputSchema: { itemId: identifier, view: viewInput },
-    },
-    ({ itemId, view }) =>
-      toolResult(() =>
-        change(itemId, (list) => [
-          ...list,
-          { id: randomUUID(), ...emptyView, ...view } as unknown as ViewConfiguration,
-        ]),
-      ),
-  );
-  server.registerTool(
     'update_view',
     {
       description:
@@ -85,7 +50,7 @@ export function registerViewTools(server: McpServer, { session }: McpToolDeps): 
       inputSchema: {
         itemId: identifier,
         viewId: z.string().min(1),
-        patch: jsonObjectInput.optional(),
+        patch: updateViewSpecSchema.shape.patch.optional(),
         changes: viewInput.optional(),
         position: z.number().int().min(0).optional(),
       },
@@ -118,7 +83,7 @@ export function registerViewTools(server: McpServer, { session }: McpToolDeps): 
     'remove_view',
     {
       description: 'Remove one view by id. The last view of an item cannot be removed.',
-      inputSchema: { itemId: identifier, viewId: z.string().min(1) },
+      inputSchema: { itemId: identifier, viewId: z.string().min(1), confirm: confirmed },
     },
     ({ itemId, viewId }) =>
       toolResult(async () =>

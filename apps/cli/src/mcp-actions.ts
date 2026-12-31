@@ -3,6 +3,7 @@ import {
   ListToolsRequestSchema,
   type CallToolResult,
   type Tool,
+  type ToolAnnotations,
 } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import {
@@ -12,6 +13,7 @@ import {
   isHumanOnlyForTokens,
   operationById,
   operationRisk,
+  type OperationEntry,
 } from '@nix/api-client';
 import { destinationLabels } from '@nix/companion/call-shortcuts';
 import { assertGenericGate } from './commands/agent-records.ts';
@@ -38,8 +40,8 @@ export const CORE_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Tools that remove or change who can reach something, or make or end a public link. A hidden tool has no
- * annotations, so run_nix_action asks for the same explicit yes the operationId path does before it runs one.
+ * Tools that remove something, change who can reach it, or run or change an automation. Each takes its own
+ * `confirm: true`, so a direct call needs the same explicit yes the operationId path asks for.
  */
 export const CONFIRM_TOOLS: ReadonlySet<string> = new Set([
   'remove_workspace_member',
@@ -56,13 +58,48 @@ export const CONFIRM_TOOLS: ReadonlySet<string> = new Set([
   'set_item_expiry',
   'create_automation',
   'update_automation',
+  'set_automation_enabled',
   'delete_automation',
   'run_automation',
   'restore_note_version',
   'replace_file',
   'unlink_calendar',
   'remove_view',
+  'publish_site',
 ]);
+
+const READ_NAMES = /^(list|get|read|search|find|query)_/;
+const READ_TOOLS: ReadonlySet<string> = new Set([
+  'structure_read',
+  'blueprint_validate',
+  'blueprint_describe',
+  'workspace_link',
+  'calendar_link_log',
+  'watch_chat_note',
+  'message_directory',
+  'message_status',
+  'inbox',
+  'pet_run_status',
+  'pet_run_result',
+  'test_automation',
+  'summarize_items',
+]);
+/** These overwrite what was there. They save in one call, but a client should not call them additive. */
+const OVERWRITE_TOOLS: ReadonlySet<string> = new Set([
+  'write_note',
+  'set_item_schema',
+  'run_nix_action',
+]);
+
+/** Without these a client must assume any tool may destroy something, and asks the user before a search. */
+export function toolHints(name: string): ToolAnnotations {
+  if (READ_TOOLS.has(name) || READ_NAMES.test(name))
+    return { readOnlyHint: true, openWorldHint: false };
+  return {
+    readOnlyHint: false,
+    destructiveHint: CONFIRM_TOOLS.has(name) || OVERWRITE_TOOLS.has(name),
+  };
+}
 
 type Handler = (request: unknown, extra: unknown) => Promise<unknown>;
 
@@ -93,35 +130,35 @@ function words(text: string): string[] {
 // Nix beside the underlying operation names, without adding tools or authority.
 const topics = new Map([
   [
-    'nix_read_structure',
+    'structure_read',
     'inspect list show saved views ids fields properties schema configuration collection',
   ],
-  ['structure_read', 'fields'],
   ['add_item_reference', 'link connect together'],
   ['list_trash', 'contents trashed'],
   [
-    'nix_workspace_link',
+    'workspace_link',
     'open navigate go take destination background jobs long running ' +
       Object.values(destinationLabels).join(' '),
   ],
-  ['nix_read_view', 'open name title find visible filtered row card board event owner owns'],
+  ['read_view', 'open name title find visible filtered row card board event owner owns'],
   [
-    'nix_add_view',
+    'add_view',
     'new create kanban convert document note table sheet board gallery timeline calendar',
   ],
-  ['nix_update_view', 'rename saved reorder column sort filter group grouping default mode'],
-  ['update_view', 'reorder'],
-  ['nix_remove_view', 'drop delete saved'],
+  ['update_view', 'rename saved reorder column sort filter group grouping default mode'],
+  ['remove_view', 'drop delete saved'],
   [
-    'nix_set_properties',
+    'set_item_properties',
     'edit update change item row owner status adjust move reschedule calendar event date deadline due meeting appointment reminder remind cancel',
   ],
-  ['nix_set_recurrence', 'repeat recurring task schedule'],
-  ['nix_create_entries', 'items rows notes import multiple batch continue resume remaining'],
-  [
-    'nix_find_action',
-    'create schedule weekly automation notification routine rule recurring background free time available availability slots',
-  ],
+  ['set_recurrence', 'repeat recurring task schedule'],
+  ['create_entries', 'items rows notes import multiple batch continue resume remaining'],
+  ['create_automation', 'schedule weekly notification routine recurring background task briefing'],
+  ['find_free_time', 'available availability slots open gap meeting when'],
+  ['open_daily_note', 'today journal'],
+  ['summarize_items', 'how many count total average mean number tally'],
+  ['export_items', 'download pdf docx word markdown'],
+  ['publish_site', 'website live'],
 ]);
 
 // Changing a setting and changing the entire view can have the same verb.
@@ -145,39 +182,42 @@ function viewIntent(terms: readonly string[]): string | undefined {
       target === 'date' &&
       rest.includes('field'))
   )
-    return 'nix_update_view';
+    return 'update_view';
   if (['show', 'read', 'list'].includes(verb) && target === 'entry' && rest.includes('view'))
-    return 'nix_read_view';
+    return 'read_view';
   const add = ['add', 'create', 'make'].includes(verb);
   const remove = ['remove', 'delete', 'drop'].includes(verb);
   const attributes = ['filter', 'column', 'grouping', 'sort'];
   if (target === 'view') {
     if (setting && attributes.includes(setting) && (add || remove || verb === 'clear'))
-      return 'nix_update_view';
-    if (add) return 'nix_add_view';
-    if (remove) return 'nix_remove_view';
+      return 'update_view';
+    if (add) return 'add_view';
+    if (remove) return 'remove_view';
     if (['change', 'edit', 'move', 'rename', 'set', 'sort', 'group'].includes(verb))
-      return 'nix_update_view';
+      return 'update_view';
   }
   if (
     attributes.includes(target) &&
     (add || remove || ['clear', 'set', 'change', 'hide'].includes(verb))
   )
-    return 'nix_update_view';
+    return 'update_view';
   return undefined;
 }
 
 // Opening a page, reading its contents and connecting an external calendar
 // need different tools. Preserve "to" here because "link to" is navigation.
 function pageIntent(query: string, terms: readonly string[]): string | undefined {
+  // The page is called Daily notes; one day's note is a different request.
+  if (/\bdaily notes\b/i.test(query)) return 'workspace_link';
+  if (terms.includes('today') && terms.includes('note')) return 'open_daily_note';
   if (
     terms.includes('trash') &&
     !terms.includes('link') &&
     ['see', 'list', 'show', 'read', 'inspect'].includes(terms[0] ?? '')
   )
     return 'list_trash';
-  if (terms[0] === 'link' && terms[1] === 'calendar' && !/\blink\s+to\b/i.test(query))
-    return 'list_calendar_links';
+  if (terms[0] === 'link' && terms[1] === 'calendar')
+    return /\blink\s+to\b/i.test(query) ? 'workspace_link' : 'list_calendar_links';
   return undefined;
 }
 
@@ -212,13 +252,15 @@ export function findTools(query: string, limit: number, tools: readonly Tool[]):
     .filter(({ score }) => score > 0)
     .sort(
       (a, b) =>
-        Number(b.tool.name === intent) - Number(a.tool.name === intent) ||
-        b.score - a.score ||
-        Number(b.tool.name.startsWith('nix_')) - Number(a.tool.name.startsWith('nix_')),
+        Number(b.tool.name === intent) - Number(a.tool.name === intent) || b.score - a.score,
     )
     .slice(0, limit)
     .map(({ tool }) => tool);
 }
+
+const snakeCase = (id: string): string =>
+  id.replace(/(?<=[a-z0-9])[A-Z]/g, (letter) => '_' + letter).toLowerCase();
+const firstSentence = (text: string): string => /^.*?[.!?](?=\s|$)/s.exec(text)?.[0] ?? text;
 
 /**
  * Registers find_nix_action and run_nix_action. Returns a function to call after every other tool is
@@ -230,17 +272,19 @@ export function registerActionTools(server: McpServer, { session }: McpToolDeps)
   const handlers = (server.server as unknown as { _requestHandlers: Map<string, Handler> })
     ._requestHandlers;
   let allTools: Handler | undefined;
-  const hiddenTools = async (extra: unknown): Promise<Tool[]> => {
-    const listed = (await allTools?.({ method: 'tools/list' }, extra)) as { tools: Tool[] };
-    return listed.tools.filter((tool) => !CORE_TOOLS.has(tool.name));
-  };
+  // Listed tools too: when one is the best answer, leaving it out would suggest a worse one.
+  const everyTool = async (extra: unknown): Promise<Tool[]> =>
+    ((await allTools?.({ method: 'tools/list' }, extra)) as { tools: Tool[] }).tools;
+  const findable = async (extra: unknown): Promise<Tool[]> =>
+    (await everyTool(extra)).filter((tool) => !tool.name.endsWith('_nix_action'));
   server.registerTool(
     'find_nix_action',
     {
       description:
-        'Find shared companion tools by exact name (nix_workspace_link, nix_read_structure, nix_read_view, nix_add_view, nix_update_view, nix_remove_view, nix_set_properties) or by plain-language query (views, canvas, history, ' +
+        'Find tools by exact name (structure_read, read_view, add_view, update_view, create_entries, workspace_link) or by plain-language query (views, canvas, history, ' +
         'members, reminders, automations, files, companions, credentials, anything else). ' +
-        'Returns tools (run with run_nix_action tool+arguments) and raw operations (run with operationId).',
+        'Returns tools (run with run_nix_action tool+arguments) and raw operations (run with operationId). ' +
+        'The best match comes with its input; find another one by its exact name to see its input.',
       inputSchema: {
         query: z.string().min(1).max(300),
         limit: z.number().int().min(1).max(20).optional(),
@@ -249,29 +293,54 @@ export function registerActionTools(server: McpServer, { session }: McpToolDeps)
     ({ query, limit }, extra) =>
       toolResult(async () => {
         const wanted = limit ?? 8;
+        const all = await findable(extra);
+        const tool = ({ name, description, inputSchema }: Tool) => ({
+          tool: name,
+          description,
+          inputSchema,
+        });
+        const operation = (entry: OperationEntry) => ({
+          operationId: entry.id,
+          method: entry.method,
+          path: entry.path,
+          summary: entry.summary,
+          detail: entry.detail,
+          pathParams: entry.pathParams,
+          queryParams: entry.queryParams,
+          body: entry.body,
+          risk: operationRisk(entry),
+        });
+        // A name is a lookup, so answer with that one thing.
+        const name = query
+          .trim()
+          .toLowerCase()
+          .replace(/[\s-]+/g, '_');
+        const named = all.find((entry) => entry.name === name);
+        if (named) return { tools: [tool(named)], operations: [] };
+        const known = operationById(query.trim());
+        if (known && !isHumanOnlyForTokens(known))
+          return { tools: [], operations: [operation(known)] };
         // Tools first, but never all of the room: a raw operation may be the better answer.
-        const tools = findTools(query, Math.ceil(wanted / 2), await hiddenTools(extra));
+        const tools = findTools(query, Math.ceil(wanted / 2), all);
+        const names = new Set(all.map((entry) => entry.name));
+        const operations = findOperations(
+          query,
+          wanted - tools.length,
+          (entry) => !isHumanOnlyForTokens(entry) && !names.has(snakeCase(entry.id)),
+        );
         return {
-          tools: tools.map(({ name, description, inputSchema }) => ({
-            tool: name,
-            description,
-            inputSchema,
-          })),
-          operations: findOperations(
-            query,
-            wanted - tools.length,
-            (entry) => !isHumanOnlyForTokens(entry),
-          ).map((entry) => ({
-            operationId: entry.id,
-            method: entry.method,
-            path: entry.path,
-            summary: entry.summary,
-            detail: entry.detail,
-            pathParams: entry.pathParams,
-            queryParams: entry.queryParams,
-            body: entry.body,
-            risk: operationRisk(entry),
-          })),
+          // Only the best match carries its input: the rest are choices, and their schemas are long.
+          tools: tools.map((entry, index) =>
+            index === 0
+              ? tool(entry)
+              : { tool: entry.name, description: firstSentence(entry.description ?? '') },
+          ),
+          operations: operations.map((entry, index) =>
+            index === 0 && tools.length === 0
+              ? operation(entry)
+              : { operationId: entry.id, summary: entry.summary, risk: operationRisk(entry) },
+          ),
+          hint: 'For the input of a match shown without one, find it again by its exact name.',
         };
       }),
   );
@@ -298,16 +367,9 @@ export function registerActionTools(server: McpServer, { session }: McpToolDeps)
       if (tool !== undefined) {
         if (tool === 'run_nix_action' || tool === 'find_nix_action')
           return toolResult(() => Promise.reject(new Error(`Call ${tool} directly.`)));
-        const definition = (await hiddenTools(extra)).find((entry) => entry.name === tool);
-        const hint = definition?.annotations;
+        const definition = (await findable(extra)).find((entry) => entry.name === tool);
         const ownConfirm = definition?.inputSchema.properties?.confirm !== undefined;
-        const risky =
-          CONFIRM_TOOLS.has(tool) || hint?.destructiveHint === true || hint?.openWorldHint === true;
-        // A tool with its own confirm argument gets the yes passed through; any other risky tool needs it here.
-        // A shared tool always previews without a write on its first call. Its own
-        // confirmation binds the credential, reviewed request and current target.
-        const previews = ownConfirm && definition.inputSchema.properties?.previewId !== undefined;
-        if (risky && !previews && confirm !== true && toolArguments?.confirm !== true)
+        if (CONFIRM_TOOLS.has(tool) && confirm !== true && toolArguments?.confirm !== true)
           return toolResult(() =>
             Promise.reject(
               new Error(
@@ -358,7 +420,12 @@ export function registerActionTools(server: McpServer, { session }: McpToolDeps)
     const listAll = allTools;
     server.server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => {
       const listed = (await listAll?.(request, extra)) as { tools: Tool[] };
-      return { ...listed, tools: listed.tools.filter((tool) => CORE_TOOLS.has(tool.name)) };
+      return {
+        ...listed,
+        tools: listed.tools
+          .filter((tool) => CORE_TOOLS.has(tool.name))
+          .map((tool) => ({ ...tool, annotations: toolHints(tool.name) })),
+      };
     });
   };
 }

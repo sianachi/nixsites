@@ -10,7 +10,7 @@ import {
 } from './commands/notifications.ts';
 import { executeClearReminder, executeSetReminder } from './commands/reminders.ts';
 import { executeProtect } from './commands/protection.ts';
-import { identifier, toolResult } from './mcp-support.ts';
+import { confirmed, identifier, toolResult } from './mcp-support.ts';
 import type { McpToolDeps } from './mcp-support.ts';
 
 export function registerNotificationAndReminderTools(
@@ -126,6 +126,7 @@ export function registerNotificationAndReminderTools(
         delete: z.enum(['on', 'off']).optional(),
         children: z.enum(['on', 'off']).optional(),
         collaboration: z.enum(['on', 'off']).optional(),
+        confirm: confirmed,
       },
     },
     ({ itemId, delete: deletion, children, collaboration }) =>

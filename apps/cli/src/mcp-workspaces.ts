@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { operations, workspaces } from '@nix/api-client';
-import { identifier, workspaceRole, pageInput, toolResult } from './mcp-support.ts';
+import { confirmed, identifier, workspaceRole, pageInput, toolResult } from './mcp-support.ts';
 import type { McpToolDeps } from './mcp-support.ts';
 
 export function registerWorkspaceTools(server: McpServer, { session }: McpToolDeps): void {
@@ -51,6 +51,7 @@ export function registerWorkspaceTools(server: McpServer, { session }: McpToolDe
         workspaceId: identifier,
         membershipLocked: z.boolean().optional(),
         collaboration: z.boolean().optional(),
+        confirm: confirmed,
       },
     },
     ({ workspaceId, membershipLocked, collaboration }) =>
@@ -113,6 +114,7 @@ export function registerWorkspaceTools(server: McpServer, { session }: McpToolDe
         workspaceId: identifier,
         principalId: identifier,
         role: workspaceRole,
+        confirm: confirmed,
       },
     },
     ({ workspaceId, principalId, role }) =>

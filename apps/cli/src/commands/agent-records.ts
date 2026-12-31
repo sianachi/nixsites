@@ -10,6 +10,7 @@ import {
   type ExportPageSetup,
   files,
   operations,
+  sites,
   workspaceQuery,
 } from '@nix/api-client';
 import { randomUUID } from 'node:crypto';
@@ -230,6 +231,92 @@ export async function exportToFileValue(
       throw new Error(status.failureCode ?? 'The exported file did not publish.');
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
+}
+
+/** An MCP client gives up on a call after about a minute, so answer before that. */
+const WAIT_MS = 45_000;
+
+/** Exports to a short-lived download link. One still running after the wait answers with how to pick it up. */
+export async function exportDownloadValue(
+  session: Session,
+  input: {
+    itemId: string;
+    format: string;
+    scope: 'item' | 'subtree';
+    page?: ExportPageSetup | undefined;
+  },
+  signal?: AbortSignal,
+  waitMs = WAIT_MS,
+): Promise<unknown> {
+  const { page, ...what } = input;
+  const begun = await session.client.execute(
+    exportResource.begin({ ...page, ...what, idempotencyKey: newKey('agent-export') }),
+  );
+  const finished = await exportResource
+    .waitForExport(session.client, begun, { ...(signal ? { signal } : {}), timeoutMs: waitMs })
+    .catch((error: unknown) => {
+      if (signal?.aborted) throw error;
+      return undefined;
+    });
+  if (finished === undefined)
+    return {
+      exportId: begun.id,
+      status: 'running',
+      next: 'Do not export again. Run GetExport with this exportId until it is completed, then AuthorizeExportDownload, both with run_nix_action.',
+    };
+  if (finished.status !== 'completed')
+    throw new Error(
+      finished.failureDetail ?? finished.failureCode ?? `The export ${finished.status}.`,
+    );
+  const { itemCount, loss, omissions } = finished;
+  const download = await exportResource.downloadCapability(session.client, finished.id, signal);
+  return { exportId: finished.id, status: 'completed', itemCount, loss, omissions, ...download };
+}
+
+/** Publishes the site rooted at an item and reports how its build ended, or that it is still going. */
+export async function publishSiteValue(
+  session: Session,
+  input: { itemId: string; refreshPaths: boolean },
+  signal?: AbortSignal,
+  waitMs = WAIT_MS,
+): Promise<unknown> {
+  const site = await session.client.query(sites.getItemSite(input.itemId), { forceRefresh: true });
+  const queued = await session.client.execute(
+    sites.publishSite(site.id, {
+      idempotencyKey: newKey('agent-site-publish'),
+      refreshPaths: input.refreshPaths,
+      acknowledgeDisclosure: true,
+    }),
+  );
+  const build = await sites
+    .waitForBuild(session.client, queued, { ...(signal ? { signal } : {}), timeoutMs: waitMs })
+    .catch((error: unknown) => {
+      if (signal?.aborted) throw error;
+      return undefined;
+    });
+  if (build === undefined)
+    return {
+      siteId: site.id,
+      buildId: queued.id,
+      status: 'building',
+      next: 'Do not publish again. Run GetSiteBuild with this siteId and buildId, using run_nix_action, until it is live or failed.',
+    };
+  if (build.status === 'superseded')
+    throw new Error('A newer publish replaced this one. Check the site with GetItemSite.');
+  if (build.status !== 'live')
+    throw new Error(
+      `The build ended ${build.status}${build.failureCode === null ? '' : ` (${build.failureCode})`}. ` +
+        'The site was not updated.',
+    );
+  const url = site.hostnames.find((host) => host.primary)?.url;
+  return {
+    siteId: site.id,
+    buildId: build.id,
+    status: build.status,
+    pageCount: build.pageCount,
+    loss: build.loss,
+    ...(url === undefined ? {} : { url }),
+  };
 }
 
 /** The key the expiry property is stored under; Core moves the item to trash at that moment. */

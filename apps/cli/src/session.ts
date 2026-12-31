@@ -13,7 +13,14 @@
  * browser session. Refreshing access does not extend that session or widen a PAT's scope.
  */
 
-import { createNixClient, type NixClient, type TokenProvider } from '@nix/api-client';
+import {
+  createNixClient,
+  httpStatusCode,
+  NixApiError,
+  NixErrorKind,
+  type NixClient,
+  type TokenProvider,
+} from '@nix/api-client';
 import type { Profile } from './config.ts';
 import { cliAuthRequest, cliTokenSchema } from './cli-auth.ts';
 
@@ -280,13 +287,17 @@ function deriveUrl(apiUrl: string, port: number): string {
 }
 
 async function exchangeError(response: Response): Promise<Error> {
+  let message = `The session could not be minted (${String(response.status)}).`;
+  let code = httpStatusCode(response.status);
   try {
     const body = (await response.json()) as { detail?: unknown; code?: unknown };
-    if (typeof body.detail === 'string' && body.detail.length > 0) {
-      return new Error(body.detail);
-    }
+    if (typeof body.detail === 'string' && body.detail.length > 0) message = body.detail;
+    if (typeof body.code === 'string' && body.code.length > 0) code = body.code;
   } catch {
-    // Falls through to the status line below.
+    // Not a problem document: the status line above stands.
   }
-  return new Error(`The session could not be minted (${String(response.status)}).`);
+  // Only a refused credential is typed: the MCP server answers it with a 401 so clients sign in again.
+  return response.status === 401
+    ? new NixApiError({ kind: NixErrorKind.Http, code, message, status: 401, detail: message })
+    : new Error(message);
 }

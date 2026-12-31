@@ -226,8 +226,8 @@ describe('agent record tools: request shapes', () => {
       await c.call('list_item_references', { itemId: ITEM, limit: 5 });
       await c.call('list_referenced_by', { itemId: ITEM });
       await c.call('list_backlinks', { itemId: ITEM, limit: 7 });
-      await c.call('set_item_expiry', { itemId: ITEM, expiresAt: '2099-01-01' });
-      await c.call('set_item_expiry', { itemId: ITEM, expiresAt: null });
+      await c.call('set_item_expiry', { itemId: ITEM, expiresAt: '2099-01-01', confirm: true });
+      await c.call('set_item_expiry', { itemId: ITEM, expiresAt: null, confirm: true });
       const [add, remove, list, usedBy, back, expire, clear] = api(c.calls);
       expect(add).toMatchObject({
         method: 'POST',
@@ -278,6 +278,7 @@ describe('agent record tools: request shapes', () => {
         itemId: ITEM,
         versionId: VERSION,
         state: 'approved',
+        confirm: true,
       });
       const download = await c.call('get_file_download_url', { itemId: ITEM, versionId: VERSION });
       expect(download.json).toMatchObject({ url: 'https://store.example.com/get?sig=1' });
@@ -289,7 +290,7 @@ describe('agent record tools: request shapes', () => {
       expect(exported.json).toMatchObject({ itemId: ITEM, publishedVersionId: VERSION });
       await c.call('get_public_link', { itemId: ITEM });
       await c.call('create_public_link', { itemId: ITEM, versionId: VERSION, confirm: true });
-      await c.call('revoke_public_link', { itemId: ITEM });
+      await c.call('revoke_public_link', { itemId: ITEM, confirm: true });
       await c.call('list_attachments', {
         workspaceId: WORKSPACE,
         state: 'approved',
@@ -337,7 +338,7 @@ describe('agent record tools: request shapes', () => {
 });
 
 describe('the mistake guard', () => {
-  const approve = { itemId: ITEM, versionId: VERSION, state: 'approved' };
+  const approve = { itemId: ITEM, versionId: VERSION, state: 'approved', confirm: true };
   const generic = (operationId: string, body: unknown, path: Record<string, string>) => ({
     operationId,
     path,

@@ -18,6 +18,36 @@ export const pageInput = {
   cursor: z.string().max(512).optional(),
 };
 
+/** Risky tools take this, so a direct call needs the same explicit yes as run_nix_action. */
+export const confirmed = z
+  .literal(true)
+  .describe('Required: pass true only after the user agrees to this change.');
+
+// The companion's names for tools MCP already offers under another name. The rest only lose the prefix.
+const mcpToolNames = new Map([
+  ['read_structure', 'structure_read'],
+  ['read_item', 'get_item'],
+  ['search', 'search_items'],
+  ['set_properties', 'set_item_properties'],
+  ['create_note', 'create_item'],
+  ['append_note', 'edit_note with kind append'],
+  ['replace_passage', 'edit_note with kind passage'],
+  ['replace_section', 'edit_note with kind section'],
+  ['find_action', 'find_nix_action'],
+  ['run_action', 'run_nix_action'],
+]);
+
+/** Shared code words its descriptions and refusals for the companion; these are the names here. */
+export function mcpNames(text: string): string {
+  return text
+    .replace(/\bnix_([a-z]+(?:_[a-z]+)*)/g, (_, name: string) => mcpToolNames.get(name) ?? name)
+    .replaceAll('run_action BatchRecords', 'batch_records')
+    .replace(
+      'This item is unavailable to companions.',
+      'This item is withheld from companions in its settings, so this tool cannot use it. Ask the user to do this in Nix.',
+    );
+}
+
 export const jsonObjectInput = z.record(z.string(), z.unknown());
 /** Rule members Core validates; carried as JSON so the grammar lives once, in Core. */
 export const ruleDocumentInput = {

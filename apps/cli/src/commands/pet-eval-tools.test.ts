@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { items } from '@nix/api-client';
 import { openSession } from '../session.ts';
 import { buildFixture } from './pet-eval-chat.ts';
-import { petEvalTools } from './pet-eval-tools.ts';
+import { agentScenarios } from './agent-scenarios.ts';
+import { mcpStep, petEvalTools } from './pet-eval-tools.ts';
 
 const fixture = vi.hoisted(() => ({ build: vi.fn(), session: vi.fn(), requireEmpty: vi.fn() }));
 vi.mock(import('@nix/companion'), async (original) => ({
@@ -123,4 +124,13 @@ it('preserves previous results and stops before building in a workspace that is 
     { failurePhase: 'setup', pass: false },
     { failurePhase: 'workspace', pass: false, calls: 0 },
   ]);
+});
+
+it('maps every scenario step to an MCP tool or operation without companion names', () => {
+  for (const { steps } of agentScenarios())
+    for (const { operation, args } of steps) {
+      const step = mcpStep(workspaceId, operation, args);
+      expect(step.tool === undefined, operation).toBe(step.operationId !== undefined);
+      expect(step.tool ?? '', operation).not.toMatch(/^nix_/);
+    }
 });

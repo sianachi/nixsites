@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { workspaces } from '@nix/api-client';
-import { identifier, workspaceRole, toolResult } from './mcp-support.ts';
+import { confirmed, identifier, workspaceRole, toolResult } from './mcp-support.ts';
 import type { McpToolDeps } from './mcp-support.ts';
 
 export function registerMemberTools(server: McpServer, { session }: McpToolDeps): void {
@@ -9,7 +9,12 @@ export function registerMemberTools(server: McpServer, { session }: McpToolDeps)
     'change_workspace_member_role',
     {
       description: "Change a principal's direct membership role when permitted by the server.",
-      inputSchema: { workspaceId: identifier, principalId: identifier, role: workspaceRole },
+      inputSchema: {
+        workspaceId: identifier,
+        principalId: identifier,
+        role: workspaceRole,
+        confirm: confirmed,
+      },
     },
     ({ workspaceId, principalId, role }) =>
       toolResult(async () =>

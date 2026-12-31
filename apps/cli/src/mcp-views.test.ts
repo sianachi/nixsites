@@ -5,6 +5,7 @@ import { createWorkspaceMcpServer } from './mcp.ts';
 import { openSession, type FetchImpl } from './session.ts';
 
 const ITEM = '11111111-1111-4111-8111-111111111111';
+const WORKSPACE = '33333333-3333-4333-8333-333333333333';
 const view = (id: string) => ({ id, name: id, kind: 'table' });
 
 async function connect(ids: string[], puts: unknown[]) {
@@ -47,6 +48,26 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const item = {
+  id: ITEM,
+  workspaceId: WORKSPACE,
+  parentId: null,
+  type: 'note',
+  title: 'Tasks',
+  hasChildren: false,
+  seq: 1,
+  lifecycleState: 'active',
+  properties: {},
+  createdAt: '2026-10-09T09:00:00.000Z',
+  updatedAt: '2026-10-09T09:00:00.000Z',
+};
+const schema = {
+  declared: [],
+  inherit: true,
+  properties: [
+    { key: 'status', label: 'Status', type: 'select', options: ['New'], required: false },
+  ],
+};
 const VERSION = 'a'.repeat(64);
 
 /** A server with real view shapes and a schema, for the checked `patch` path. */
@@ -57,16 +78,26 @@ async function connectChecked(puts: unknown[], ids = ['a', 'b']) {
       return Promise.resolve(
         Response.json({ accessToken: 'jwt-owner', tokenType: 'Bearer', expiresInSeconds: 600 }),
       );
-    if (url.endsWith('/schema'))
+    if (url.endsWith('/lock'))
       return Promise.resolve(
-        Response.json({
-          declared: [],
-          inherit: true,
-          properties: [
-            { key: 'status', label: 'Status', type: 'select', options: ['New'], required: false },
-          ],
-        }),
+        Response.json({ locked: false, selfLocked: false, unlockedUntil: null, lockItemId: null }),
       );
+    if (url.endsWith(`/items/${ITEM}`)) return Promise.resolve(Response.json(item));
+    if (url.endsWith('/schema')) return Promise.resolve(Response.json(schema));
+    if (url.endsWith('/view-setups')) {
+      const body = JSON.parse(init?.body as string) as { views: unknown[] };
+      if (JSON.stringify(body).includes('Refused'))
+        return Promise.resolve(
+          Response.json(
+            { title: 'Refused', status: 403, code: 'auth.forbidden', detail: 'It requires write.' },
+            { status: 403, headers: { 'content-type': 'application/problem+json' } },
+          ),
+        );
+      if (JSON.stringify(body).includes('Broken'))
+        return Promise.resolve(Response.json({}, { status: 500 }));
+      puts.push(body);
+      return Promise.resolve(Response.json({ item, publicForm: null }));
+    }
     if (init?.method === 'PUT') {
       const body = JSON.parse(init.body as string) as { views: unknown[] };
       puts.push(body);
@@ -117,7 +148,7 @@ describe('view tools', () => {
     try {
       const result = await client.callTool({
         name: 'remove_view',
-        arguments: { itemId: ITEM, viewId: 'a' },
+        arguments: { itemId: ITEM, viewId: 'a', confirm: true },
       });
       expect(result.isError).toBeFalsy();
       expect(puts).toMatchObject([
@@ -138,11 +169,11 @@ describe('view tools', () => {
     const client = await connectChecked(puts, ['a']);
     const last = await client.callTool({
       name: 'remove_view',
-      arguments: { itemId: ITEM, viewId: 'a' },
+      arguments: { itemId: ITEM, viewId: 'a', confirm: true },
     });
     const unknown = await client.callTool({
       name: 'remove_view',
-      arguments: { itemId: ITEM, viewId: 'zzz' },
+      arguments: { itemId: ITEM, viewId: 'zzz', confirm: true },
     });
     expect(last.isError).toBe(true);
     expect(unknown.isError).toBe(true);
@@ -179,6 +210,33 @@ describe('view tools', () => {
     expect(result.isError).toBe(true);
     expect(JSON.stringify(result.content)).toContain('is not a column of this view');
     expect(puts).toEqual([]);
+    await client.close();
+  });
+
+  it('adds a checked view in one call and refuses one that groups by a missing field', async () => {
+    const puts: { views: { id: string; name: string }[] }[] = [];
+    const client = await connectChecked(puts);
+    const add = (groupBy: string, name = 'By status') =>
+      client.callTool({
+        name: 'add_view',
+        arguments: {
+          workspaceId: WORKSPACE,
+          itemId: ITEM,
+          spec: { views: [{ kind: 'board', name, groupBy }] },
+        },
+      });
+    const refused = await add('missing');
+    expect(refused.isError).toBe(true);
+    expect(puts).toEqual([]);
+    const added = await add('status');
+    expect(added.isError, JSON.stringify(added.content)).toBeFalsy();
+    expect(puts).toHaveLength(1);
+    expect(puts[0]?.views.map((entry) => entry.name)).toEqual(['By status']);
+    // Core's refusal keeps its words; a failure that may have saved says what to read first.
+    expect(JSON.stringify((await add('status', 'Refused')).content)).toContain('requires write');
+    expect(JSON.stringify((await add('status', 'Broken')).content)).toContain(
+      `structure_read with itemId ${ITEM}`,
+    );
     await client.close();
   });
 });

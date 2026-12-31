@@ -13,6 +13,7 @@ import {
   type RulePatch,
 } from './commands/automations.ts';
 import {
+  confirmed,
   identifier,
   jsonObjectInput,
   ruleDocumentInput,
@@ -52,6 +53,7 @@ export function registerAutomationTools(server: McpServer, { session }: McpToolD
         trigger: jsonObjectInput,
         conditions: ruleDocumentInput.conditions,
         actions: ruleDocumentInput.actions.unwrap(),
+        confirm: confirmed,
       },
     },
     ({ workspaceId, name, enabled, scopeItemId, trigger, conditions, actions }) =>
@@ -84,6 +86,7 @@ export function registerAutomationTools(server: McpServer, { session }: McpToolD
         enabled: z.boolean().optional(),
         scopeItemId: identifier.nullable().optional(),
         ...ruleDocumentInput,
+        confirm: confirmed,
       },
     },
     ({ ruleId, expectedRevision, ...members }) =>
@@ -111,7 +114,7 @@ export function registerAutomationTools(server: McpServer, { session }: McpToolD
     {
       description:
         'Switch an automation rule on or off. Enabling clears an automatic disable. Writes need the admin access scope (choose it when you create the access credential in Settings).',
-      inputSchema: { ruleId: identifier, enabled: z.boolean() },
+      inputSchema: { ruleId: identifier, enabled: z.boolean(), confirm: confirmed },
     },
     ({ ruleId, enabled }) =>
       toolResult(async () =>
@@ -149,7 +152,7 @@ export function registerAutomationTools(server: McpServer, { session }: McpToolD
     {
       description:
         'Run an automation rule now, as you, optionally on a triggering item. Writes need the admin access scope (choose it when you create the access credential in Settings).',
-      inputSchema: { ruleId: identifier, itemId: identifier.optional() },
+      inputSchema: { ruleId: identifier, itemId: identifier.optional(), confirm: confirmed },
     },
     ({ ruleId, itemId }) =>
       toolResult(async () => executeRunAutomation(await session(), ruleId, itemId)),

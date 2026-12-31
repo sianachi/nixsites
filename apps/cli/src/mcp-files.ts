@@ -9,7 +9,7 @@ import {
   commitDocumentImportFromSession,
   getDocumentImportFromSession,
 } from './commands/document-import.ts';
-import { identifier, toolResult } from './mcp-support.ts';
+import { confirmed, identifier, toolResult } from './mcp-support.ts';
 import type { McpToolDeps } from './mcp-support.ts';
 
 export function registerDocumentAndFileTools(
@@ -111,7 +111,12 @@ export function registerDocumentAndFileTools(
     'replace_file',
     {
       description: 'Upload a new immutable current version for an existing file item.',
-      inputSchema: { workspaceId: identifier, itemId: identifier, path: z.string().min(1) },
+      inputSchema: {
+        workspaceId: identifier,
+        itemId: identifier,
+        path: z.string().min(1),
+        confirm: confirmed,
+      },
     },
     ({ workspaceId, itemId, path }) =>
       toolResult(() =>

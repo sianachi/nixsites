@@ -1,21 +1,49 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { items, search, structure } from '@nix/api-client';
+import { items, search, structure, workspaces } from '@nix/api-client';
 import { requireAccessToken } from './commands/shared.ts';
 import { appendNoteDocument, editNoteDocument, rawNote } from '@nix/companion/bodies';
+import { viewTargetSchema } from '@nix/companion/tool-args';
+import { zonedReminder } from '@nix/companion/reminder-time';
 import { editBody, readBodyMarkdown, writeBodyMarkdown } from './body.ts';
-import { identifier, itemUrl, jsonObjectInput, toolResult } from './mcp-support.ts';
+import {
+  confirmed,
+  identifier,
+  itemUrl,
+  jsonObjectInput,
+  mcpNames,
+  toolResult,
+} from './mcp-support.ts';
+import { runSharedTool } from './mcp-shared.ts';
 import type { McpToolDeps } from './mcp-support.ts';
 
-export function registerItemTools(server: McpServer, { session, options }: McpToolDeps): void {
+export function registerItemTools(server: McpServer, deps: McpToolDeps): void {
+  const { session, options } = deps;
   // Notes and items (requirement 9): the general read/write surface a remote client needs, through
   // the same Core and Collab paths the CLI's `item` and `note` commands use. Core authorizes each
   // call; a locked or invisible note is refused with Core's words, never read around.
   server.registerTool(
+    'open_daily_note',
+    {
+      description:
+        "Open the daily note for a date, creating it when there is none yet. Use the user's own date. " +
+        'Returns its itemId for read_note and edit_note, and whether it was created.',
+      inputSchema: { workspaceId: identifier, date: z.iso.date() },
+    },
+    ({ workspaceId, date }) =>
+      toolResult(async () => {
+        const current = await session();
+        const note = await current.client.execute(workspaces.openDailyNote(workspaceId, date));
+        return { ...note, url: itemUrl(current, workspaceId, note.itemId, options) };
+      }),
+  );
+
+  server.registerTool(
     'list_items',
     {
       description:
-        'List the children of an item, or the roots of a workspace when no parent is given, up to `limit` (default 200); `truncated` says when there were more.',
+        'List the children of an item, or the roots of a workspace when no parent is given, up to `limit` (default 200); `truncated` says when there were more. ' +
+        'Each row has the id, title, type, parent, properties and last change; get_item has the rest.',
       inputSchema: {
         workspaceId: identifier,
         parentId: identifier.optional(),
@@ -38,7 +66,16 @@ export function registerItemTools(server: McpServer, { session, options }: McpTo
             truncated = true;
             break;
           }
-          rows.push(item);
+          const { id, title, type, hasChildren, properties, updatedAt } = item;
+          rows.push({
+            id,
+            title,
+            type,
+            parentId: item.parentId,
+            hasChildren,
+            properties,
+            updatedAt,
+          });
         }
         return { items: rows, count: rows.length, truncated };
       }),
@@ -46,10 +83,15 @@ export function registerItemTools(server: McpServer, { session, options }: McpTo
   server.registerTool(
     'get_item',
     {
-      description: 'Read one item: title, type, parent, properties and protections.',
+      description: 'Read one item: title, type, parent, properties, protections and its link.',
       inputSchema: { itemId: identifier },
     },
-    ({ itemId }) => toolResult(async () => (await session()).client.query(items.itemById(itemId))),
+    ({ itemId }) =>
+      toolResult(async () => {
+        const current = await session();
+        const item = await current.client.query(items.itemById(itemId));
+        return { ...item, url: itemUrl(current, item.workspaceId, itemId, options) };
+      }),
   );
   server.registerTool(
     'create_item',
@@ -89,14 +131,28 @@ export function registerItemTools(server: McpServer, { session, options }: McpTo
   server.registerTool(
     'search_items',
     {
-      description: 'Full-text search over the items you may read.',
+      description:
+        'Full-text search over the items you may read. Pass workspaceId to search one workspace and also get the ' +
+        'passages that best answer the query, matched by meaning as well as words.',
       inputSchema: {
+        workspaceId: identifier.optional(),
         query: z.string().min(1).max(500),
         limit: z.number().int().min(1).max(100).optional(),
       },
     },
-    ({ query, limit }) =>
-      toolResult(async () => (await session()).client.query(search.searchItems(query, limit))),
+    ({ query, limit, workspaceId }) =>
+      toolResult(async () => {
+        const { client } = await session();
+        if (workspaceId === undefined) return client.query(search.searchItems(query, limit));
+        // A passage search that fails costs only its passages, never the item matches.
+        const [found, { passages }] = await Promise.all([
+          client.query(search.searchItems(query, limit, workspaceId)),
+          client
+            .query(search.workspacePassages(query, workspaceId, 8))
+            .catch(() => ({ passages: [] })),
+        ]);
+        return { ...found, passages };
+      }),
   );
   server.registerTool(
     'read_note',
@@ -182,12 +238,7 @@ export function registerItemTools(server: McpServer, { session, options }: McpTo
           return { seq, ...result, url: itemUrl(current, workspaceId, itemId, options) };
         } catch (error) {
           // The shared edit code words its refusals for the pet; these are the names here.
-          if (error instanceof Error)
-            error.message = error.message
-              .replaceAll('nix_replace_passage', 'edit_note with kind passage')
-              .replaceAll('nix_replace_section', 'edit_note with kind section')
-              .replaceAll('nix_append_note', 'edit_note with kind append')
-              .replaceAll('nix_read_note', 'read_note');
+          if (error instanceof Error) error.message = mcpNames(error.message);
           throw error;
         }
       }),
@@ -237,7 +288,7 @@ export function registerItemTools(server: McpServer, { session, options }: McpTo
     'trash_item',
     {
       description: 'Move an item to the trash. It can be restored with restore_item until purged.',
-      inputSchema: { workspaceId: identifier, itemId: identifier },
+      inputSchema: { workspaceId: identifier, itemId: identifier, confirm: confirmed },
     },
     ({ workspaceId, itemId }) =>
       toolResult(async () => {
@@ -281,16 +332,31 @@ export function registerItemTools(server: McpServer, { session, options }: McpTo
       description:
         'Merge property values onto an item by key; a null value clears that key. Strict by default: undeclared ' +
         'keys are refused with per-field violations and nothing is written; pass strict:false to opt out. Setting a ' +
-        'workflow field such as status="sent" only records it: it sends nothing and changes no file version or pin.',
+        'workflow field such as status="sent" only records it: it sends nothing and changes no file version or pin. ' +
+        'Set reminder to a local time with its zone, such as 2027-06-01T09:00[Europe/London]. To edit a row of a saved ' +
+        'view, pass view with the item that owns it: nothing is written if the row is no longer in that view.',
       inputSchema: {
         itemId: identifier,
         properties: jsonObjectInput,
+        view: viewTargetSchema.shape.view.optional(),
         strict: z.boolean().default(true),
       },
     },
-    ({ itemId, properties, strict }) =>
-      toolResult(async () =>
-        (await session()).client.execute(structure.setItemProperties(itemId, properties, strict)),
-      ),
+    ({ itemId, properties, view, strict }, { signal }) =>
+      toolResult(async () => {
+        const { client } = await session();
+        if (view !== undefined) {
+          if (!strict) throw new Error('strict: false does not work with view.');
+          const { workspaceId } = await client.query(items.itemById(itemId));
+          const input = { itemId, properties, view };
+          return runSharedTool(deps, 'set_properties', workspaceId, input, signal);
+        }
+        const { reminder } = properties;
+        const values =
+          typeof reminder === 'string' && reminder.includes('[')
+            ? { ...properties, reminder: zonedReminder(reminder) }
+            : properties;
+        return client.execute(structure.setItemProperties(itemId, values, strict));
+      }),
   );
 }
