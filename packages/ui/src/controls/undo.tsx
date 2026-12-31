@@ -209,10 +209,6 @@ export function StatusMessage({
       onPointerLeave={() => {
         mouseOverRef.current = false;
       }}
-      onClick={() => {
-        // The reader has acted: a mouse still resting here must not hold the "Undid" line open.
-        mouseOverRef.current = false;
-      }}
       className="flex w-fit max-w-full items-center gap-3 rounded-md bg-background px-2"
     >
       <Text variant="bodySmall" as="p" className="min-w-0">
@@ -223,7 +219,13 @@ export function StatusMessage({
           variant="ghost"
           {...(action.unavailable === true
             ? { 'aria-disabled': true, className: 'opacity-50' }
-            : { onClick: action.onAction })}
+            : {
+                onClick: () => {
+                  // A mouse still resting here after the click must not hold the "Undid" line open.
+                  mouseOverRef.current = false;
+                  action.onAction();
+                },
+              })}
         >
           {action.label}
         </Button>
