@@ -171,8 +171,8 @@ export const Models = {
   render: (): ReactNode => <Example />,
   play: async ({ canvasElement }: { readonly canvasElement: HTMLElement }): Promise<void> => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByText('Chat model', { selector: 'summary' }));
-    await canvas.findByRole('option', { name: 'Claude Fast' });
+    await userEvent.click(await canvas.findByRole('button', { name: 'Chat model' }));
+    await within(canvasElement.ownerDocument.body).findByRole('option', { name: 'Claude Fast' });
   },
 };
 

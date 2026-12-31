@@ -107,7 +107,7 @@ it('sends a saved read-only analysis turn without a sharing prompt, also after t
     expect(calls.filter((call) => call.path.endsWith('/turns'))).toHaveLength(1);
   });
   expect(screen.queryByRole('region', { name: 'Share context with AI' })).toBeNull();
-  await user.click(screen.getByRole('button', { name: 'Change sources' }));
+  await user.click(screen.getByRole('button', { name: 'Using: Research + Planning' }));
   await user.click(screen.getByRole('checkbox', { name: 'Planning' }));
   await user.click(screen.getByRole('button', { name: 'Apply sources' }));
   await user.type(draft, 'Question from Research only');

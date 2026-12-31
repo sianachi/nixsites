@@ -1,11 +1,13 @@
 import { chatBubble } from '@nix/web-foundation/layout/chat-surface';
-import { type ConversationMessage } from '@nix/api-client';
+import { type ConversationMessage, type PetProfile } from '@nix/api-client';
 import { Button, Icon, Text } from '@nix/ui';
 import { Copy, FilePlus, Pencil } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { type ProgramPiece } from '../../openui/fence';
 import { PetMessageText } from '../pet-message-text';
+import { ChatByline } from '../shared/chat-byline';
+import { FollowUpChips } from '../shared/follow-up-chips';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
 
 const messageTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -28,6 +30,8 @@ const actionButton = 'w-(--control-md) px-0 any-pointer-coarse:w-(--control-lg)'
  * reply full width, a quiet icon to keep a reply as a note. */
 export function ChatMessage({
   message,
+  authorName,
+  appearance,
   latest,
   workspaceId,
   sourceWorkspaceIds,
@@ -38,10 +42,12 @@ export function ChatMessage({
   saved,
   below,
   onEdit,
-  suggestions,
   onSuggest,
 }: {
   readonly message: ConversationMessage;
+  /** The companion that answers here. */
+  readonly authorName: string;
+  readonly appearance?: PetProfile['appearance'] | undefined;
   readonly latest: boolean;
   readonly workspaceId: string;
   readonly sourceWorkspaceIds: readonly string[];
@@ -56,8 +62,7 @@ export function ChatMessage({
   readonly below?: ReactNode | undefined;
   /** Loads this message into the composer; omitted when the person cannot send. */
   readonly onEdit?: (() => void) | undefined;
-  /** Follow-up chips under the latest reply; they fill the composer and never send. */
-  readonly suggestions?: readonly string[] | undefined;
+  /** Offers next steps under the latest reply; a text one fills the composer and never sends. */
   readonly onSuggest?: ((text: string) => void) | undefined;
 }): ReactNode {
   if (message.role === 'system')
@@ -70,24 +75,31 @@ export function ChatMessage({
     );
   const fromUser = message.role === 'user';
   const sentAt = Date.parse(message.createdAt);
+  const time = Number.isFinite(sentAt) ? (
+    <time dateTime={message.createdAt}>
+      <Text as="span" variant="caption" tone="muted">
+        {messageTime.format(sentAt)}
+      </Text>
+    </time>
+  ) : null;
   return (
     <article
       data-pet-latest-message={latest ? '' : undefined}
       data-pet-from-user={fromUser ? '' : undefined}
       className={`flex min-w-0 shrink-0 flex-col gap-1 ${fromUser ? 'items-end' : 'items-start'}`}
     >
-      <div className="flex items-center gap-2">
-        <Text as="span" variant="caption" tone="muted">
-          {fromUser ? 'You' : 'AI'}
-        </Text>
-        {Number.isFinite(sentAt) && (
-          <time dateTime={message.createdAt}>
-            <Text as="span" variant="caption" tone="muted">
-              {messageTime.format(sentAt)}
-            </Text>
-          </time>
-        )}
-      </div>
+      {fromUser ? (
+        <div className="flex items-center gap-2">
+          <Text as="span" className="sr-only">
+            You
+          </Text>
+          {time}
+        </div>
+      ) : (
+        <ChatByline name={authorName} appearance={appearance}>
+          {time}
+        </ChatByline>
+      )}
       {sourceNames.length ? (
         <Text variant="caption" tone="muted">
           Answered from {sourceNames.join(', ')}
@@ -112,7 +124,7 @@ export function ChatMessage({
       {fromUser ? (
         <div className="flex items-center gap-2">
           <Button
-            variant="ghost"
+            variant="subtle"
             className={actionButton}
             aria-label="Copy message"
             title="Copy message"
@@ -124,7 +136,7 @@ export function ChatMessage({
           </Button>
           {onEdit ? (
             <Button
-              variant="ghost"
+              variant="subtle"
               className={actionButton}
               aria-label="Edit and resend"
               title="Edit and resend"
@@ -138,7 +150,7 @@ export function ChatMessage({
       {message.role === 'assistant' ? (
         <div className="flex items-center gap-2">
           <Button
-            variant="ghost"
+            variant="subtle"
             className={actionButton}
             aria-label="Copy reply"
             title="Copy reply"
@@ -149,7 +161,7 @@ export function ChatMessage({
             <Icon icon={Copy} size="sm" />
           </Button>
           <Button
-            variant="ghost"
+            variant="subtle"
             className={actionButton}
             aria-label="Save insight as note"
             title="Save insight as note"
@@ -166,21 +178,7 @@ export function ChatMessage({
           ) : null}
         </div>
       ) : null}
-      {suggestions && suggestions.length > 0 && onSuggest ? (
-        <div role="group" aria-label="Follow-up suggestions" className="flex flex-wrap gap-2">
-          {suggestions.map((suggestion) => (
-            <Button
-              key={suggestion}
-              variant="secondary"
-              onClick={() => {
-                onSuggest(suggestion);
-              }}
-            >
-              {suggestion}
-            </Button>
-          ))}
-        </div>
-      ) : null}
+      {onSuggest && !fromUser ? <FollowUpChips reply={message.text} onPick={onSuggest} /> : null}
       {below}
     </article>
   );

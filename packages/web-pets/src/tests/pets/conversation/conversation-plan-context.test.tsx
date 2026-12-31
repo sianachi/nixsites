@@ -140,7 +140,9 @@ it('defaults new-plan chat to current-workspace context after availability resol
 
 it('preserves an explicit message-only choice when new-plan availability changes', async () => {
   const { user, send, requests, rerenderMode } = setup();
-  await user.click(screen.getByRole('button', { name: 'Remove Workspace' }));
+  await user.click(screen.getByRole('button', { name: /^Using: .*workspace/ }));
+  await user.click(screen.getByRole('checkbox', { name: 'Workspace' }));
+  await user.keyboard('{Escape}');
   rerenderMode(false);
   rerenderMode(true);
   const input = screen.getByRole('textbox', { name: 'Message Pip' });

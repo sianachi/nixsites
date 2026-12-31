@@ -363,7 +363,7 @@ function Companion({
     <Button
       ref={launcher}
       variant="ghost"
-      className={`relative ${docked ? 'size-(--control-lg) shrink-0 p-0' : 'h-auto p-1 hover:bg-transparent active:bg-transparent'} ${movable ? 'touch-none' : ''} ${launcherHidden ? 'hidden' : ''}`}
+      className={`relative ${docked ? 'size-(--control-lg) shrink-0 p-0' : 'h-auto p-1 hover:bg-transparent active:bg-transparent'} ${movable ? 'touch-none' : ''} ${launcherHidden ? 'hidden' : ''} ${open || needsAttention || unseenReply ? '' : 'group-has-[[data-companion-chat]]/workspace:hidden'}`}
       aria-expanded={opensAsPage ? undefined : open}
       aria-label={`${open ? `Close ${pet.name}` : opensAsPage ? `Open ${pet.name}` : `Talk with ${pet.name}`}${
         !open && toolPending

@@ -104,6 +104,7 @@ export function usePetDialogJobs({
   );
   const [quote, setQuote] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const startPending = useRef(false);
   // "New conversation" hides the finished work before it; kept per device so a reload agrees.
   const freshKey = `nix.pet-fresh:${workspaceId}:${petId ?? ''}:${planAnchorItemId ?? ''}`;
@@ -335,11 +336,22 @@ export function usePetDialogJobs({
       }
     },
     ...(enabled ? { attachMessage } : {}),
+    ...(target !== null && availabilityKnown && client !== null
+      ? {
+          settings: {
+            label: jobSettingsLabel(planEnabled),
+            open: settingsOpen,
+            onToggle: () => {
+              setSettingsOpen(!settingsOpen);
+            },
+          },
+        }
+      : {}),
     panel: (): ReactNode =>
       client === null || (feed.status === 'loading' && error === null) ? null : (
         <section
           aria-label="Companion work"
-          className="flex min-w-0 flex-col gap-2 border-t border-divider p-3"
+          className="flex min-w-0 flex-col gap-2 border-t border-divider p-3 empty:hidden"
         >
           {activeRunId !== undefined &&
           (feed.status === 'unavailable' ||
@@ -410,7 +422,7 @@ export function usePetDialogJobs({
               </div>
             </>
           )}
-          {target !== null && availabilityKnown ? (
+          {settingsOpen && target !== null && availabilityKnown ? (
             <JobOptions
               key={target.id}
               client={client}
@@ -588,6 +600,10 @@ function validBrief(text: string): boolean {
   );
 }
 
+function jobSettingsLabel(planMode: boolean): string {
+  return planMode ? 'Connected tools' : 'Job options';
+}
+
 function JobOptions({
   client,
   workspaceId,
@@ -607,59 +623,46 @@ function JobOptions({
   readonly starting: boolean;
   readonly planMode?: boolean;
 }): ReactElement {
-  const [open, setOpen] = useState(false);
   return (
-    <details
-      className="min-w-0"
-      onToggle={(event) => {
-        setOpen(event.currentTarget.open);
-      }}
+    <div
+      role="group"
+      aria-label={jobSettingsLabel(planMode)}
+      className="flex min-w-0 flex-col gap-2"
     >
-      <summary
-        className={`min-h-11 cursor-pointer py-2 any-pointer-coarse:min-h-(--control-lg) ${focusRing}`}
-      >
-        <Text as="span" variant="bodySmall">
-          {planMode ? 'Connected tools' : 'Job options'}
-        </Text>
-      </summary>
-      {open ? (
-        <div className="mt-2 flex min-w-0 flex-col gap-2">
-          {enabled && !planMode ? (
-            <>
-              <SourcePicker
-                client={client}
-                itemId={target.id}
-                workspaceId={workspaceId}
-                sources={scope.sources}
-                setSources={(sources) => {
-                  onScopeChange({ ...scope, sources });
-                }}
-                disabled={starting}
-              />
-              {target.type === 'note' ? (
-                <Checkbox
-                  label="Include note text"
-                  checked={scope.includeTargetText}
-                  disabled={starting}
-                  onChange={(event) => {
-                    onScopeChange({ ...scope, includeTargetText: event.target.checked });
-                  }}
-                />
-              ) : null}
-              <Checkbox
-                label="Use the whole workspace"
-                checked={scope.workspaceScope}
-                disabled={starting}
-                onChange={(event) => {
-                  onScopeChange({ ...scope, workspaceScope: event.target.checked });
-                }}
-              />
-            </>
+      {enabled && !planMode ? (
+        <>
+          <SourcePicker
+            client={client}
+            itemId={target.id}
+            workspaceId={workspaceId}
+            sources={scope.sources}
+            setSources={(sources) => {
+              onScopeChange({ ...scope, sources });
+            }}
+            disabled={starting}
+          />
+          {target.type === 'note' ? (
+            <Checkbox
+              label="Include note text"
+              checked={scope.includeTargetText}
+              disabled={starting}
+              onChange={(event) => {
+                onScopeChange({ ...scope, includeTargetText: event.target.checked });
+              }}
+            />
           ) : null}
-          <PetPeerSection itemId={target.id} workEnabled={enabled} />
-        </div>
+          <Checkbox
+            label="Use the whole workspace"
+            checked={scope.workspaceScope}
+            disabled={starting}
+            onChange={(event) => {
+              onScopeChange({ ...scope, workspaceScope: event.target.checked });
+            }}
+          />
+        </>
       ) : null}
-    </details>
+      <PetPeerSection itemId={target.id} workEnabled={enabled} />
+    </div>
   );
 }
 

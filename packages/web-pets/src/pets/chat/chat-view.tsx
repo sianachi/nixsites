@@ -15,8 +15,12 @@ import {
   type Conversation,
   type ConversationMessage,
 } from '@nix/api-client';
-import { Button, Icon, Text, Textarea, Checkbox, ScrollRegion, useUndo } from '@nix/ui';
-import { Search } from 'lucide-react';
+import { Button, Icon, Popover, Text, Checkbox, useUndo } from '@nix/ui';
+import { chatAction } from '@nix/web-foundation/layout/chat-surface';
+import { ChatByline } from '../shared/chat-byline';
+import { ComposerBox } from '../shared/composer-box';
+import { UsingControl } from '../shared/using-control';
+import { Plus, Search } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { PetChatViewport } from '../pet-chat-viewport';
@@ -26,8 +30,6 @@ import { useAccessibleWorkspaces } from '@nix/web-workspaces/workspaces/workspac
 import { isAborted } from '@nix/web-foundation/lib/guards';
 import { browserStorage } from '@nix/web-foundation/lib/browser-storage';
 
-// Generic next steps: they only fill the composer, so no request and no prompt is involved.
-const FOLLOW_UPS = ['Summarise this', 'Turn this into tasks', 'What should I do next?'];
 // Unsent text is kept per device and chat, and cleared once it is sent.
 const draftKey = (itemId: string) => `nix.chat.draft:${itemId}`;
 
@@ -63,13 +65,15 @@ export function ChatView({
     requestId?: string | undefined;
   } | null>(null);
   const { saved: petSettings } = usePetSettings();
-  const [showModels, setShowModels] = useState(false);
   const { modelFor, chooseModel } = useChatModels(itemId);
   const profiles = petSettings?.settings.profiles;
   const pet =
     profiles?.find((entry) => entry.id === chat?.petId) ??
     profiles?.find((entry) => entry.id === petSettings?.settings.activePetId);
   const model = pet ? modelFor(pet) : '';
+  // A shared chat can be answered by someone else's companion, which these settings cannot name.
+  const author = profiles?.find((entry) => entry.id === chat?.petId);
+  const authorName = author?.name ?? 'Companion';
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [editingSources, setEditingSources] = useState(false);
@@ -101,7 +105,6 @@ export function ChatView({
         draftOf.current = itemId;
         setFinding(false);
         setSendError(null);
-        setShowModels(false);
         setError('');
         setEditingSources(false);
         setSources(null);
@@ -216,6 +219,14 @@ export function ChatView({
       setBusy(false);
     }
   }
+  function stop() {
+    void client
+      .execute(conversations.cancel(itemId), { signal: lifetime.current?.signal })
+      .then(setChat)
+      .catch(() => {
+        setError('The reply could not be cancelled.');
+      });
+  }
   async function more() {
     if (!cursor) return;
     setBusy(true);
@@ -282,13 +293,80 @@ export function ChatView({
       );
     });
   }
+  const using = chat ? (
+    <UsingControl
+      summary={currentSources.map(nameOf).join(' + ') || 'no available sources'}
+      open={editingSources}
+      onOpenChange={(open) => {
+        setSources(null);
+        setEditingSources(open);
+      }}
+    >
+      {chat.canEdit ? (
+        <fieldset aria-label="AI answers from" className="flex flex-col gap-2">
+          <legend>
+            <Text as="span" variant="h5">
+              Sources for future turns
+            </Text>
+          </legend>
+          {workspaces
+            .filter((entry) => entry.lifecycleState === 'active')
+            .map((entry) => (
+              <Checkbox
+                key={entry.id}
+                label={entry.name}
+                checked={checked.includes(entry.id)}
+                onChange={(event) => {
+                  setSources(
+                    event.currentTarget.checked
+                      ? [...checked, entry.id]
+                      : checked.filter((id) => id !== entry.id),
+                  );
+                }}
+              />
+            ))}
+          {checked.some((id) => id !== workspaceId && !chat.sourceWorkspaceIds.includes(id)) ? (
+            <Text variant="note">
+              People who can read this chat will see answers drawn from{' '}
+              {checked
+                .filter((id) => id !== workspaceId && !chat.sourceWorkspaceIds.includes(id))
+                .map(nameOf)
+                .join(', ')}
+              .
+            </Text>
+          ) : null}
+          <Text variant="note" tone="muted">
+            {running ? 'Applies to your next question.' : 'Your companion reads these only.'}
+          </Text>
+          <Button
+            disabled={
+              busy ||
+              !checked.length ||
+              (checked.length === currentSources.length &&
+                checked.every((id) => currentSources.includes(id)))
+            }
+            onClick={() => {
+              applySources(checked, chat.sourceWorkspaceIds, chat.revision);
+            }}
+          >
+            Apply sources
+          </Button>
+        </fieldset>
+      ) : null}
+    </UsingControl>
+  ) : null;
   function questionBefore(index: number): string {
     for (let at = index - 1; at >= 0; at--)
       if (messages[at]?.role === 'user') return messages[at]?.text ?? '';
     return '';
   }
   return (
-    <section aria-label="Chat note" className="@container flex h-full min-h-0 flex-col gap-2">
+    <section
+      aria-label="Chat note"
+      // The floating companion steps aside while a chat of its own is on screen.
+      data-companion-chat=""
+      className="@container flex h-full min-h-0 flex-col gap-2"
+    >
       {needsSetup ? (
         <NewChatNote
           existingItemId={itemId}
@@ -317,23 +395,11 @@ export function ChatView({
                 >
                   <Icon icon={Search} size="sm" />
                 </Button>
-                <Text variant="note" tone="muted" className="min-w-0 flex-1 truncate">
-                  Sources: {chat.sourceWorkspaceIds.map(nameOf).join(', ')}
-                </Text>
-                <NewGroupChatLink workspaceId={workspaceId} />
                 {chat.canEdit ? (
-                  <Button
-                    variant="ghost"
-                    disabled={busy}
-                    aria-expanded={editingSources}
-                    onClick={() => {
-                      setSources(null);
-                      setEditingSources(!editingSources);
-                    }}
-                  >
-                    Change sources
-                  </Button>
+                  <ChatSkills compact itemId={itemId} workspaceId={workspaceId} />
                 ) : null}
+                <span className="flex-1" />
+                <NewGroupChatLink workspaceId={workspaceId} />
               </div>
               {finding ? (
                 <ChatFind
@@ -344,75 +410,13 @@ export function ChatView({
                   }}
                 />
               ) : null}
-              {chat.canEdit ? <ChatSkills itemId={itemId} workspaceId={workspaceId} /> : null}
-              {chat.canEdit && editingSources ? (
-                <ScrollRegion
-                  aria-label="Chat sources"
-                  className="max-h-48 overflow-y-auto px-3 pb-2 @sm:px-4"
-                >
-                  <fieldset aria-label="AI answers from" className="flex flex-col gap-2">
-                    <legend>
-                      <Text as="span" variant="h5">
-                        Sources for future turns
-                      </Text>
-                    </legend>
-                    {workspaces
-                      .filter((entry) => entry.lifecycleState === 'active')
-                      .map((entry) => (
-                        <Checkbox
-                          key={entry.id}
-                          label={entry.name}
-                          checked={checked.includes(entry.id)}
-                          onChange={(event) => {
-                            setSources(
-                              event.currentTarget.checked
-                                ? [...checked, entry.id]
-                                : checked.filter((id) => id !== entry.id),
-                            );
-                          }}
-                        />
-                      ))}
-                    {checked.some(
-                      (id) => id !== workspaceId && !chat.sourceWorkspaceIds.includes(id),
-                    ) ? (
-                      <Text variant="note">
-                        People who can read this chat will see answers drawn from{' '}
-                        {checked
-                          .filter(
-                            (id) => id !== workspaceId && !chat.sourceWorkspaceIds.includes(id),
-                          )
-                          .map(nameOf)
-                          .join(', ')}
-                        .
-                      </Text>
-                    ) : null}
-                    <Text variant="note" tone="muted">
-                      {running
-                        ? 'Applies to your next question.'
-                        : 'Your companion reads these only.'}
-                    </Text>
-                    <Button
-                      disabled={
-                        busy ||
-                        !checked.length ||
-                        (checked.length === currentSources.length &&
-                          checked.every((id) => currentSources.includes(id)))
-                      }
-                      onClick={() => {
-                        applySources(checked, chat.sourceWorkspaceIds, chat.revision);
-                      }}
-                    >
-                      Apply sources
-                    </Button>
-                  </fieldset>
-                </ScrollRegion>
-              ) : null}
             </div>
             <div ref={thread} className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
               <PetChatViewport
                 // Not the streamed length: the reply grows in place and the viewport must not re-anchor per token.
                 latestKey={`${messages.at(-1)?.id ?? ''}:${String(streaming)}`}
                 showLatestOnScroll
+                bare
               >
                 {messages.map((message, index) => {
                   const kept = saved[message.id];
@@ -431,6 +435,8 @@ export function ChatView({
                       ) : null}
                       <ChatMessage
                         message={message}
+                        authorName={authorName}
+                        appearance={author?.appearance}
                         latest={index === messages.length - 1 && !streaming}
                         workspaceId={workspaceId}
                         sourceWorkspaceIds={chat.sourceWorkspaceIds}
@@ -443,14 +449,13 @@ export function ChatView({
                               }
                             : undefined
                         }
-                        suggestions={
+                        onSuggest={
                           chat.canSend && !running && index === messages.length - 1 && !streaming
-                            ? FOLLOW_UPS
+                            ? (text) => {
+                                fill(text, 'Suggestion put in the message box');
+                              }
                             : undefined
                         }
-                        onSuggest={(text) => {
-                          fill(text, 'Suggestion put in the message box');
-                        }}
                         onSave={() => {
                           setInsight(insight?.id === message.id ? null : message);
                         }}
@@ -499,9 +504,7 @@ export function ChatView({
                     aria-live="off"
                     className="flex shrink-0 flex-col gap-1"
                   >
-                    <Text as="span" variant="caption" tone="muted">
-                      AI
-                    </Text>
+                    <ChatByline name={authorName} appearance={author?.appearance} />
                     <PetMessageText
                       text={streamedText}
                       workspaceId={workspaceId}
@@ -525,102 +528,89 @@ export function ChatView({
                 />
               ) : null}
               {running ? (
-                <div className="mx-auto flex w-full max-w-2xl items-center gap-2 px-3 @sm:px-4">
-                  <Text role="status" tone="muted" className="flex-1">
-                    A reply is in progress, answering from {currentSources.map(nameOf).join(', ')}…
-                  </Text>
-                  {chat.canSend ? (
-                    <Button
-                      variant="secondary"
-                      onClick={() =>
-                        void client
-                          .execute(conversations.cancel(itemId), {
-                            signal: lifetime.current?.signal,
-                          })
-                          .then(setChat)
-                          .catch(() => {
-                            setError('The reply could not be cancelled.');
-                          })
-                      }
-                    >
-                      Stop reply
-                    </Button>
-                  ) : null}
-                </div>
+                <Text role="status" variant="note" tone="muted" className="px-3 @sm:px-4">
+                  {authorName} is answering from {currentSources.map(nameOf).join(', ')}…
+                </Text>
               ) : null}
               {chat.canSend ? (
-                <form
-                  className="mx-auto flex w-full max-w-2xl flex-col gap-1 p-3 @sm:p-4"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void send();
-                  }}
-                >
-                  <Text variant="caption" tone="muted">
-                    Chat note · {currentSources.map(nameOf).join(', ') || 'No available sources'}
-                  </Text>
-                  {pet ? (
-                    <details
-                      key={itemId}
-                      onToggle={(event) => {
-                        setShowModels(event.currentTarget.open);
-                      }}
-                    >
-                      <summary className="min-h-8 cursor-pointer text-sm">Chat model</summary>
-                      {showModels ? (
-                        <PetModelPicker
-                          key={[pet.id, pet.provider].join(':')}
-                          pet={pet}
-                          label={pet.name + ' model'}
-                          value={model}
-                          onChange={(next) => {
-                            chooseModel(pet, next);
-                          }}
-                          disabled={running || busy}
-                        />
-                      ) : null}
-                    </details>
-                  ) : null}
-                  <div className="flex min-w-0 items-end gap-2">
-                    <Textarea
-                      ref={composer}
-                      aria-label="Message"
-                      placeholder="Ask a follow-up…"
-                      value={draft}
-                      maxLength={8000}
-                      onChange={(event) => {
-                        pending.current = null;
-                        setDraft(event.currentTarget.value);
-                      }}
-                      onKeyDown={(event) => {
-                        // Ctrl or Cmd with Enter always sends; plain Enter sends only with a mouse and
-                        // keyboard (a phone has no Shift, so there it stays a newline).
-                        if (
-                          event.key === 'Enter' &&
-                          !event.nativeEvent.isComposing &&
-                          (event.metaKey ||
-                            event.ctrlKey ||
-                            (!event.shiftKey && window.matchMedia('(pointer: fine)').matches))
-                        ) {
-                          event.preventDefault();
-                          void send();
-                        }
-                      }}
-                    />
-                    <Button type="submit" disabled={busy || running || !draft.trim()}>
-                      Send
-                    </Button>
-                  </div>
-                </form>
+                <div className="shrink-0 px-3 pb-3 pt-2 @sm:px-4 @sm:pb-4">
+                  <ComposerBox
+                    input={composer}
+                    above={using}
+                    leading={
+                      pet ? (
+                        <Popover
+                          label="Chat model"
+                          className="w-80"
+                          trigger={(trigger) => (
+                            <Button
+                              {...trigger}
+                              variant="subtle"
+                              className={chatAction}
+                              aria-label="Chat model"
+                              title="Chat model"
+                            >
+                              <Icon icon={Plus} />
+                            </Button>
+                          )}
+                        >
+                          <PetModelPicker
+                            key={[pet.id, pet.provider].join(':')}
+                            pet={pet}
+                            label={pet.name + ' model'}
+                            value={model}
+                            onChange={(next) => {
+                              chooseModel(pet, next);
+                            }}
+                            disabled={running || busy}
+                          />
+                        </Popover>
+                      ) : null
+                    }
+                    aria-label="Message"
+                    placeholder={`Message ${authorName}`}
+                    value={draft}
+                    onChange={(event) => {
+                      pending.current = null;
+                      setDraft(event.currentTarget.value);
+                    }}
+                    onKeyDown={(event) => {
+                      // Ctrl or Cmd with Enter always sends; plain Enter sends only with a mouse and
+                      // keyboard (a phone has no Shift, so there it stays a newline).
+                      if (
+                        event.key === 'Enter' &&
+                        !event.nativeEvent.isComposing &&
+                        (event.metaKey ||
+                          event.ctrlKey ||
+                          (!event.shiftKey && window.matchMedia('(pointer: fine)').matches))
+                      ) {
+                        event.preventDefault();
+                        void send();
+                      }
+                    }}
+                    action={{
+                      label: running ? 'Stop reply' : 'Send',
+                      stop: running,
+                      disabled: !running && (busy || !draft.trim()),
+                      onClick: () => {
+                        if (running) stop();
+                        else void send();
+                      },
+                    }}
+                  />
+                </div>
               ) : (
-                <Text
-                  role="status"
-                  tone="muted"
-                  className="mx-auto w-full max-w-2xl px-3 pb-3 @sm:px-4"
-                >
-                  Sending is unavailable. An editor can check source access and the AI connection,
-                  or update the sources.
-                </Text>
+                <>
+                  {using}
+                  <Text
+                    role="status"
+                    tone="muted"
+                    className="mx-auto w-full max-w-2xl px-3 pb-3 @sm:px-4"
+                  >
+                    Sending is unavailable. An editor can check source access and the AI connection,
+                    or update the sources.
+                  </Text>
+                </>
               )}
             </div>
           </div>

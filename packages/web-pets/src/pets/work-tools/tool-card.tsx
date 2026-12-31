@@ -19,6 +19,7 @@ import {
 import { WriteTextSection } from '../approval/write-text';
 import { prepareWrite, type PreparedPreview } from '../approval/prepare-write';
 import type { EditedRequest } from '../approval/edit-request';
+import { UndoProperties, propertyChangeSentence, writtenProperties } from './property-change';
 import { ReadActivityRow, WriteReceiptRow, type Resolver } from './activity-rows';
 import { IncompleteBuildCleanup } from './incomplete-build';
 import { PendingWriteCard } from './pending-write-card';
@@ -33,6 +34,8 @@ interface ToolPreviewState {
   loading: boolean;
   arguments?: string;
   prepared?: PreparedPreview;
+  /** The fields' values from before this change ran; unset when the preview loaded after it. */
+  before?: Record<string, unknown> | undefined;
   error?: string;
 }
 
@@ -117,6 +120,12 @@ export function PetWorkToolCard({
   const isBodyEdit = args !== undefined && BODY_EDIT_OPERATIONS.has(args.operation);
   const settledBodyEdit = isBodyEdit && tool.status !== 'pending';
 
+  // The earlier values are only true if they were read before the change ran.
+  const stillPending = useRef(true);
+  useEffect(() => {
+    stillPending.current = tool.status === 'pending';
+  }, [tool.status]);
+
   useEffect(() => {
     const controller = new AbortController();
     let current: ReturnType<typeof workspaceToolSchema.safeParse>;
@@ -154,6 +163,7 @@ export function PetWorkToolCard({
             loading: false,
             arguments: effectiveArguments,
             prepared,
+            ...(stillPending.current ? { before: prepared.model.previousProperties } : {}),
           });
       } catch (reason) {
         if (!controller.signal.aborted)
@@ -351,8 +361,28 @@ export function PetWorkToolCard({
       ) : (
         (restore ?? undefined)
       );
+    const written =
+      tool.status === 'completed' && args.operation === 'set_properties' && model
+        ? writtenProperties(args)
+        : undefined;
+    const title = model?.destination.title ?? '';
+    const headline = receiptSentence(
+      model?.headline ?? (state.loading ? 'Preparing a summary…' : 'This change'),
+    );
     return (
       <WriteReceiptRow
+        undo={
+          written && state.before ? (
+            <UndoProperties
+              client={client}
+              workspaceId={workspaceId}
+              args={args}
+              title={title}
+              written={written}
+              previous={state.before}
+            />
+          ) : undefined
+        }
         applied={applied}
         ownerReason={ownerReason}
         tool={tool}
@@ -360,9 +390,11 @@ export function PetWorkToolCard({
           // A settled body edit never borrows the preview's "I will..." beside its outcome.
           settledBodyEdit
             ? settledBodyEditHeadline(args)
-            : receiptSentence(
-                model?.headline ?? (state.loading ? 'Preparing a summary…' : 'This change'),
-              )
+            : written
+              ? propertyChangeSentence(title, written, state.before)
+              : model && ['append_note', 'trash_item'].includes(args.operation)
+                ? headline.replace(/the linked (?:item|note)/, `“${title}”`)
+                : headline
         }
         problems={problems}
         petName={petName}

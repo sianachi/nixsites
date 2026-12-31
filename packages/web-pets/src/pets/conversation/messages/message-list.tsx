@@ -278,6 +278,7 @@ export function MessageList({
                   onRegenerate={
                     !quiet && index === lastReplyIndex ? stable.onRegenerate : undefined
                   }
+                  followUp={!quiet && !approvalPending && index === lastReplyIndex}
                   onAttachToJob={
                     !quiet &&
                     !runtime.lockedRead &&

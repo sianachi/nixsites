@@ -75,6 +75,13 @@ async function chooseFromPlus(
   await user.click(await screen.findByRole(role, { name }));
 }
 
+/** Turns workspace access on or off in the "Using" control above the message box. */
+async function toggleWorkspace(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: /^Using: / }));
+  await user.click(await screen.findByRole('checkbox', { name: 'Workspace' }));
+  await user.keyboard('{Escape}');
+}
+
 describe('companion workflow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -270,7 +277,7 @@ describe('companion workflow', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Talk with Cat' }));
     await screen.findByRole('dialog', { name: 'Conversation with Cat' });
-    await chooseFromPlus(user, 'Use workspace');
+    await toggleWorkspace(user);
     await user.type(screen.getByRole('textbox', { name: 'Message Cat' }), 'What is due?');
     await user.click(screen.getByRole('button', { name: 'Send' }));
     const sends = () =>
@@ -332,7 +339,7 @@ describe('companion workflow', () => {
     try {
       await user.click(screen.getByRole('button', { name: 'Talk with Cat' }));
       await screen.findByRole('dialog', { name: 'Conversation with Cat' });
-      await chooseFromPlus(user, 'Use workspace');
+      await toggleWorkspace(user);
       const field = screen.getByRole('textbox', { name: 'Message Cat' });
       await user.clear(field);
       await user.type(field, 'What is due?');
@@ -967,8 +974,10 @@ describe('companion workflow', () => {
       const user = userEvent.setup();
       const view = openNote({ locked: false, unlockedUntil: null });
       await user.click(await screen.findByRole('button', { name: 'Talk with Cat' }));
-      await chooseFromPlus(user, 'Use workspace');
-      expect(await screen.findByText('This page: Weekly plan')).toBeVisible();
+      await toggleWorkspace(user);
+      expect(
+        await screen.findByRole('button', { name: 'Using: this page + workspace' }),
+      ).toBeVisible();
 
       await sendMessage(user, 'What is due?');
       await waitFor(() => {
@@ -977,8 +986,10 @@ describe('companion workflow', () => {
       expect(sends()[0]).toMatchObject({ itemId: note, sharedText: '' });
       expect(sends()[0]?.itemIds ?? null).toBeNull();
 
+      await user.click(screen.getByRole('button', { name: 'Using: this page + workspace' }));
       await user.click(screen.getByRole('button', { name: 'Remove This page: Weekly plan' }));
-      expect(screen.queryByText('This page: Weekly plan')).not.toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      expect(screen.getByRole('button', { name: 'Using: workspace' })).toBeVisible();
       await sendMessage(user, 'And tomorrow?');
       await waitFor(() => {
         expect(sends()).toHaveLength(2);
@@ -991,12 +1002,12 @@ describe('companion workflow', () => {
       const user = userEvent.setup();
       const view = openNote({ locked: true, unlockedUntil: null });
       await user.click(await screen.findByRole('button', { name: 'Talk with Cat' }));
-      await chooseFromPlus(user, 'Use workspace');
+      await toggleWorkspace(user);
       await sendMessage(user, 'What is due?');
       await waitFor(() => {
         expect(sends()).toHaveLength(1);
       });
-      expect(screen.queryByText('This page: Weekly plan')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Using: this page/ })).toBeNull();
       expect(sends()[0]?.itemId ?? null).toBeNull();
       view.unmount();
     });
@@ -1005,12 +1016,12 @@ describe('companion workflow', () => {
       const user = userEvent.setup();
       const view = openNote({ locked: false, unlockedUntil: null }, true);
       await user.click(await screen.findByRole('button', { name: 'Talk with Cat' }));
-      await chooseFromPlus(user, 'Use workspace');
+      await toggleWorkspace(user);
       await sendMessage(user, 'What is due?');
       await waitFor(() => {
         expect(sends()).toHaveLength(1);
       });
-      expect(screen.queryByText('This page: Weekly plan')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Using: this page/ })).toBeNull();
       expect(sends()[0]?.itemId ?? null).toBeNull();
       view.unmount();
     });
@@ -1024,7 +1035,7 @@ describe('companion workflow', () => {
       await waitFor(() => {
         expect(sends()).toHaveLength(1);
       });
-      expect(screen.queryByText('This page: Weekly plan')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Using: this page/ })).toBeNull();
       expect(sends()[0]?.itemId ?? null).toBeNull();
       view.unmount();
     });
@@ -1105,7 +1116,7 @@ describe('companion workflow', () => {
       );
       await user.click(await screen.findByRole('button', { name: 'Talk with Cat' }));
       const dialog = await screen.findByRole('dialog', { name: 'Conversation with Cat' });
-      await chooseFromPlus(user, 'Use workspace');
+      await toggleWorkspace(user);
       expect(within(dialog).getByText('Applying changes without asking')).toBeVisible();
       // Still the owner's to turn off for this conversation.
       await user.click(within(dialog).getByRole('button', { name: 'Turn off' }));
@@ -1128,7 +1139,7 @@ describe('companion workflow', () => {
     await user.click(plus);
     expect(screen.queryByRole('menuitemcheckbox', { name: 'Apply without asking' })).toBeNull();
     await user.keyboard('{Escape}');
-    await chooseFromPlus(user, 'Use workspace');
+    await toggleWorkspace(user);
     expect(within(dialog).queryByRole('button', { name: 'Turn off' })).not.toBeInTheDocument();
 
     await chooseFromPlus(user, 'Apply without asking', 'menuitemcheckbox');
@@ -1146,13 +1157,14 @@ describe('companion workflow', () => {
     expect(within(dialog).queryByRole('button', { name: 'Turn off' })).not.toBeInTheDocument();
     expect(plus).toHaveFocus();
 
-    // Removing the workspace chip turns access off and takes the switch with it.
+    // Unticking the workspace turns access off and takes the switch with it.
     await chooseFromPlus(user, 'Apply without asking', 'menuitemcheckbox');
     expect(within(dialog).getByRole('button', { name: 'Turn off' })).toBeVisible();
-    await user.click(within(dialog).getByRole('button', { name: 'Remove Workspace' }));
+    await toggleWorkspace(user);
     expect(within(dialog).queryByRole('button', { name: 'Turn off' })).not.toBeInTheDocument();
     await user.click(plus);
     expect(screen.queryByRole('menuitemcheckbox', { name: 'Apply without asking' })).toBeNull();
-    expect(screen.getByRole('menuitem', { name: 'Use workspace' })).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'Using: only your message' })).toBeVisible();
   });
 });

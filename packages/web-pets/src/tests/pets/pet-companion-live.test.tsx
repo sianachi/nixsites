@@ -412,8 +412,7 @@ describe('companion live wiring', () => {
 
     await chooseFromPlus(user, 'Add this page');
     await chooseFromPlus(user, 'Add this page');
-    const list = screen.getByRole('list', { name: 'Notes sent with your message' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /^Using: this page/ })).toBeVisible();
 
     await user.type(screen.getByRole('textbox', { name: 'Message Cat' }), 'Summarize');
     await user.click(screen.getByRole('button', { name: 'Send' }));
@@ -426,6 +425,8 @@ describe('companion live wiring', () => {
       );
     });
     // The list stays for the next turn until the person removes the entry.
+    await user.click(screen.getByRole('button', { name: /^Using: / }));
+    const list = screen.getByRole('list', { name: 'Notes sent with your message' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: /^Remove This page/ }));
     expect(screen.queryByRole('list', { name: 'Notes sent with your message' })).toBeNull();
@@ -465,6 +466,7 @@ describe('companion live wiring', () => {
     );
     await user.click(await screen.findByRole('button', { name: 'Talk with Cat' }));
     await chooseFromPlus(user, 'Add this page');
+    await user.click(screen.getByRole('button', { name: /^Using: / }));
     await user.click(screen.getByRole('button', { name: /^Remove This page/ }));
     expect(screen.queryByRole('list', { name: 'Notes sent with your message' })).toBeNull();
   });
@@ -507,8 +509,7 @@ describe('companion live wiring', () => {
     await chooseFromPlus(user, 'Add this page');
     document.dispatchEvent(new Event('selectionchange'));
     await user.click(await screen.findByRole('button', { name: 'Share selected text' }));
-    const list = screen.getByRole('list', { name: 'Notes sent with your message' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: /^Using: 2 attached/ })).toBeVisible();
 
     await user.type(screen.getByRole('textbox', { name: 'Message Cat' }), 'Compare');
     await user.click(screen.getByRole('button', { name: 'Send' }));

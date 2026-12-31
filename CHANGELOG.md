@@ -37,6 +37,8 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
+- The companion chat looks the same in the side panel and on its own page. Finished look-ups fold into one line, one "Using" control shows and changes what the companion can see, and job options and the chat model are behind the + button
+- Undo a companion's property change from the chat while it stays open, and pick next steps that fit its latest reply
 - **Breaking:** MCP tools that trash or replace something, change sharing, roles, invitations, protection, expiry or file version states, remove a view, unlink a calendar, or change or run an automation now need `confirm: true`, whether called directly or through `run_nix_action`. This includes `trash_item`. Ordinary edits still save in one call.
 - **Breaking:** `add_view` over MCP takes `workspaceId`, `itemId` and a `spec` with fields and up to four views, checked before anything is written. It no longer takes a raw `view`. To store a raw view, run `SetContainerViews` with `run_nix_action`.
 - **Breaking:** `list_items` over MCP returns each item’s id, title, type, parent, properties, last change and whether it has children. Use `get_item` for its settings and protections.

@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { petConnectionSchema, type NixClient, type PetConnection } from '@nix/api-client';
@@ -118,5 +119,23 @@ describe('tool cards on streamed ticks', () => {
     expect(screen.queryByText(HELD_AFTER_LOCKED_READ)).not.toBeInTheDocument();
     view.rerender(<Tick tick={0} runtime={freshRuntime('completed', true)} applyWithoutAsking />);
     expect(screen.getByText(HELD_AFTER_LOCKED_READ)).toBeInTheDocument();
+  });
+
+  it('folds finished look-ups behind one line and keeps a waiting change out of it', async () => {
+    const runtime = freshRuntime();
+    const [read] = runtime.tools ?? [];
+    if (!read) throw new Error('The fixture has a read.');
+    render(
+      <Tick
+        tick={0}
+        runtime={{ ...runtime, tools: [...(runtime.tools ?? []), { ...read, id: 'read-2' }] }}
+      />,
+    );
+    const steps = screen.getByRole('button', { name: '2 steps' });
+    expect(screen.getAllByText('Listed items')[0]).not.toBeVisible();
+    expect(screen.getByRole('button', { name: 'Create note' })).toBeVisible();
+    await userEvent.click(steps);
+    expect(steps).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByText('Listed items')[0]).toBeVisible();
   });
 });

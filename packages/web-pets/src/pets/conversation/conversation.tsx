@@ -776,23 +776,9 @@ export function Conversation({
           <Composer
             petName={pet.name}
             scopeLabel={
-              noteScope !== undefined
-                ? `${scopeKind}: ${noteScope.title}${noteScope.readOnly ? ' (read only)' : ''}`
-                : backToChats
-                  ? planConsent
-                    ? workspaceAccess
-                      ? 'Context included'
-                      : 'Message only'
-                    : workspaceAccess
-                      ? 'Workspace access on'
-                      : 'Workspace access off'
-                  : planConsent
-                    ? workspaceAccess
-                      ? 'Workspace chat · workspace context included'
-                      : 'Workspace chat · message only'
-                    : workspaceAccess
-                      ? 'Workspace chat · workspace access on'
-                      : 'Workspace chat · workspace access off'
+              noteScope === undefined
+                ? undefined
+                : `${scopeKind}: ${noteScope.title}${noteScope.readOnly ? ' (read only)' : ''}`
             }
             input={input}
             draft={draft}
@@ -844,12 +830,23 @@ export function Conversation({
             hasSelection={context.hasSelection}
             onAttachPage={context.attachPageContext}
             onShareSelection={context.shareSelection}
+            moreItems={
+              jobs?.settings
+                ? [
+                    {
+                      label: jobs.settings.label,
+                      role: 'menuitemcheckbox',
+                      checked: jobs.settings.open,
+                      onSelect: jobs.settings.onToggle,
+                    },
+                  ]
+                : []
+            }
           />
         ) : null}
         {panel === 'chat' && jobs ? (
           <div className="min-h-0 max-h-1/2 shrink-0 overflow-y-auto overscroll-contain">
             {jobs.panel()}
-            {jobs.options}
           </div>
         ) : null}
         {panel === 'chat' && creationRequest?.id === creationRetry ? (

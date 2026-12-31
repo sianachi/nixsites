@@ -42,14 +42,14 @@ describe('saved conversation notes', () => {
     expect(await screen.findByText(/Research and planning share a priority/)).toBeVisible();
     expect(screen.getByRole('textbox', { name: 'Message' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Change sources' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Using: Research' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Save insight as note' })).toBeVisible();
   });
   it('keeps the transcript readable without exposing editor controls to a reader', async () => {
     render(Reader.render());
     expect(await screen.findByText(/Research and planning share a priority/)).toBeVisible();
     expect(screen.queryByRole('textbox', { name: 'Message' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Change sources' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Using: / })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument();
   });
   it('anchors the viewport on the streaming reply, not the saved message before it', async () => {
@@ -119,7 +119,7 @@ describe('chat view enrichments', () => {
 
   it('offers follow-up chips under the latest reply that only fill the box', async () => {
     const user = userEvent.setup();
-    render(Thread.render());
+    render(LongReply.render());
     await user.click(await screen.findByRole('button', { name: 'Summarise this' }));
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Summarise this');
   });

@@ -4,7 +4,8 @@ import {
 } from '@nix/web-foundation/layout/chat-message-actions';
 import { chatBubble } from '@nix/web-foundation/layout/chat-surface';
 import { Button, Icon, Menu, Text } from '@nix/ui';
-import { PetAvatar } from '../../pet-avatar';
+import { ChatByline } from '../../shared/chat-byline';
+import { FollowUpChips } from '../../shared/follow-up-chips';
 import { type PetProfile, type PetConnection } from '@nix/api-client';
 import { FilePlus, MoreHorizontal, Paperclip, Pencil, RefreshCw } from 'lucide-react';
 import { memo, use, type ReactElement } from 'react';
@@ -29,6 +30,7 @@ function PetMessageRowView({
   earlierPieces,
   followsLockedRead,
   noteScope,
+  followUp = false,
 }: {
   readonly message: NonNullable<PetConnection['messages']>[number];
   readonly petName: string;
@@ -50,6 +52,8 @@ function PetMessageRowView({
   readonly applyWithoutAsking: boolean;
   readonly earlierPieces?: readonly ProgramPiece[] | undefined;
   readonly followsLockedRead: boolean;
+  /** Offer next steps under this reply: the latest one, once the chat is idle. */
+  readonly followUp?: boolean;
   readonly noteScope?: { readonly rootItemId: string; readonly readOnly: boolean } | undefined;
 }): ReactElement {
   const renderActions = use(ChatMessageActions);
@@ -109,14 +113,7 @@ function PetMessageRowView({
       <Text as="span" variant="note" className="sr-only">
         {fromUser ? 'You said' : `${petName} said`}
       </Text>
-      {!fromUser ? (
-        <div className="flex items-center gap-2">
-          <PetAvatar label="" appearance={appearance ?? 'owl'} size="header" motion="reduced" />
-          <Text as="span" variant="bodySmall" className="font-semibold">
-            {petName}
-          </Text>
-        </div>
-      ) : null}
+      {!fromUser ? <ChatByline name={petName} appearance={appearance} /> : null}
       <div
         className={
           inChats
@@ -189,6 +186,7 @@ function PetMessageRowView({
           ))}
         </div>
       ) : null}
+      {followUp && onAsk ? <FollowUpChips reply={message.text} onPick={onAsk} /> : null}
     </div>
   );
 }

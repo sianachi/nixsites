@@ -1,7 +1,7 @@
 import { Field, Input, Text, Textarea } from '@nix/ui';
 import { useId, type ReactElement } from 'react';
 
-function fieldLabel(name: string): string {
+export function fieldLabel(name: string): string {
   const words = name
     .replace(/([a-z\d])([A-Z])/gu, '$1 $2')
     .replace(/[_-]+/gu, ' ')

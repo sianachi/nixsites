@@ -471,7 +471,8 @@ it('starts a scoped job, answers its question, and applies and undoes only the r
   const work = within(await screen.findByRole('region', { name: 'Companion work' }));
   await user.click(await dialog.findByRole('textbox', { name: 'Message Owl' }));
   await user.paste(brief);
-  await user.click(work.getByText('Job options'));
+  await user.click(dialog.getByRole('button', { name: 'Add to message' }));
+  await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Job options' }));
   const inclusion = await work.findByRole('checkbox', { name: 'Include note text' });
   expect(inclusion).not.toBeChecked();
   await user.click(inclusion);
@@ -960,7 +961,8 @@ it('keeps manual job options and the chat draft without exposing scheduling cont
   const composer = await dialog.findByRole('textbox', { name: 'Message Owl' });
   await user.click(composer);
   await user.paste('Review this note.');
-  await user.click(work.getByText('Job options'));
+  await user.click(dialog.getByRole('button', { name: 'Add to message' }));
+  await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Job options' }));
   expect(await work.findByRole('checkbox', { name: 'Include note text' })).not.toBeChecked();
   expect(work.queryByRole('checkbox', { name: /Schedule this job/i })).toBeNull();
   expect(work.queryByText(/Scheduled routines/i)).toBeNull();

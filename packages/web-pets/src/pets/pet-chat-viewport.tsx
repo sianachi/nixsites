@@ -12,12 +12,15 @@ export function PetChatViewport({
   latestKey,
   quiet = false,
   showLatestOnScroll = false,
+  bare = false,
   children,
 }: {
   readonly latestKey: string;
   /** The conversation has its own announcer, so the log itself stays silent. */
   readonly quiet?: boolean;
   readonly showLatestOnScroll?: boolean;
+  /** On a page of its own the messages lie on the page, not in a tinted box. */
+  readonly bare?: boolean;
   readonly children: ReactNode;
 }): ReactElement {
   const viewport = useRef<HTMLDivElement | null>(null);
@@ -38,6 +41,14 @@ export function PetChatViewport({
   }
 
   useFollowChatResize(viewport, following, true, showLatest);
+  // A reply's tables and drawings load after it, so an opening chat keeps the latest reply in view
+  // until the person does something; after that, opening a row must not move the page.
+  const content = useRef<HTMLDivElement | null>(null);
+  const untouched = useRef(true);
+  const touched = () => {
+    untouched.current = false;
+  };
+  useFollowChatResize(content, untouched, true, showLatest);
   useLayoutEffect(() => {
     const latest = viewport.current?.querySelector('[data-pet-latest-message]') ?? null;
     // Your own message always scrolls into view, even from further up the chat.
@@ -50,6 +61,8 @@ export function PetChatViewport({
 
   return (
     <div className="relative mx-auto flex min-h-0 min-w-0 w-full flex-1 flex-col">
+      {/* The listeners only notice that the person has started reading; they do nothing else. */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <div
         ref={viewport}
         role="log"
@@ -58,7 +71,10 @@ export function PetChatViewport({
         // Scrollable conversation content must be reachable for keyboard scrolling.
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         tabIndex={0}
-        className={`${chatCanvas} ${chatGutter} flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain py-4 ${focusRing}`}
+        className={`${bare ? '' : chatCanvas} ${chatGutter} flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain py-4 ${focusRing}`}
+        onPointerDown={touched}
+        onKeyDown={touched}
+        onWheel={touched}
         onScroll={(event) => {
           const node = event.currentTarget;
           // Following means at the bottom, or reading the latest reply from its top: the scroll
@@ -72,7 +88,10 @@ export function PetChatViewport({
           else if (showLatestOnScroll) setUnread(true);
         }}
       >
-        <div className="mx-auto flex min-w-0 w-full max-w-3xl shrink-0 flex-col gap-3">
+        <div
+          ref={content}
+          className="mx-auto flex min-w-0 w-full max-w-3xl shrink-0 flex-col gap-3"
+        >
           {children}
         </div>
       </div>

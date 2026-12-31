@@ -46,6 +46,7 @@ function ActivityRow({
   detailsLabel = 'Show details',
   detailsExtra,
   actions,
+  undo,
   anchor = false,
   focusOnMount = false,
   rowRef,
@@ -58,6 +59,8 @@ function ActivityRow({
   /** Shown above the text details, inside the same disclosure. */
   readonly detailsExtra?: ReactElement | undefined;
   readonly actions: ReactElement | undefined;
+  /** Reverses this row's change, on the same line as the change it reverses. */
+  readonly undo?: ReactElement | undefined;
   /** The first thing waiting on the owner: the chat scrolls to its top. */
   readonly anchor?: boolean;
   /** The owner just decided with a click: this row is where they land, once. */
@@ -70,6 +73,8 @@ function ActivityRow({
     if (focusOnMount) row.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Justification: focus moves once, on mount, never on a later render.
   }, []);
+  // A clean finish needs no words: the sentence is in the past tense and the arrow opens it.
+  const quiet = status === 'Done' ? 'sr-only' : '';
   const line = (
     <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2">
       <Text variant="bodySmall" {...(sentenceId === undefined ? {} : { id: sentenceId })}>
@@ -77,7 +82,7 @@ function ActivityRow({
       </Text>
       {/* UX fix U16: this word already sits beside its own sentence, which the row re-renders
        * whenever it changes - a second live-region announcement here was redundant noise. */}
-      <Text variant="note" tone="muted">
+      <Text variant="note" tone="muted" className={quiet}>
         {status}
       </Text>
     </div>
@@ -90,38 +95,41 @@ function ActivityRow({
       data-pet-latest-message={anchor ? '' : undefined}
       className="flex min-w-0 flex-col gap-1 focus:outline-none"
     >
-      {details || detailsExtra ? (
-        <details className="group">
-          <summary
-            className={cn(
-              'flex cursor-default list-none items-center gap-1 rounded any-pointer-coarse:min-h-(--control-lg)',
-              focusRing,
-              inkWashStates,
-            )}
-          >
-            <Icon
-              icon={ChevronRight}
-              size="sm"
-              className="shrink-0 text-muted motion-safe:transition-transform group-open:rotate-90"
-            />
-            {line}
-            <Text as="span" variant="note" tone="muted" className="shrink-0">
-              {detailsLabel}
-            </Text>
-          </summary>
-          {detailsExtra}
-          {details ? (
-            <Text
-              variant="note"
-              className="max-h-60 overflow-y-auto overscroll-contain whitespace-pre-wrap wrap-anywhere"
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        {details || detailsExtra ? (
+          <details className="group min-w-0 flex-1">
+            <summary
+              className={cn(
+                'flex cursor-default list-none items-center gap-1 rounded any-pointer-coarse:min-h-(--control-lg)',
+                focusRing,
+                inkWashStates,
+              )}
             >
-              {details}
-            </Text>
-          ) : null}
-        </details>
-      ) : (
-        line
-      )}
+              <Icon
+                icon={ChevronRight}
+                size="sm"
+                className="shrink-0 text-muted motion-safe:transition-transform group-open:rotate-90"
+              />
+              {line}
+              <Text as="span" variant="note" tone="muted" className={quiet || 'shrink-0'}>
+                {detailsLabel}
+              </Text>
+            </summary>
+            {detailsExtra}
+            {details ? (
+              <Text
+                variant="note"
+                className="max-h-60 overflow-y-auto overscroll-contain whitespace-pre-wrap wrap-anywhere"
+              >
+                {details}
+              </Text>
+            ) : null}
+          </details>
+        ) : (
+          line
+        )}
+        {undo}
+      </div>
       {actions}
     </div>
   );
@@ -200,7 +208,10 @@ export function ReadActivityRow({
               decide(false, REVISION_FEEDBACK_PREFIX + feedback);
             }}
           />
-        ) : args.operation === 'remember' && tool.status === 'completed' ? (
+        ) : undefined
+      }
+      undo={
+        args.operation === 'remember' && tool.status === 'completed' ? (
           <ForgetMemory result={tool.result} />
         ) : undefined
       }
@@ -261,9 +272,11 @@ export function WriteReceiptRow({
   progress,
   cleanup,
   applied,
+  undo,
   ownerReason,
   focusOnMount,
 }: {
+  readonly undo?: ReactElement | undefined;
   readonly focusOnMount: boolean;
   readonly tool: PetToolCall;
   /** For a write that was not run: why, in the owner's words. */
@@ -311,6 +324,7 @@ export function WriteReceiptRow({
       }
       detailsExtra={applied}
       focusOnMount={focusOnMount}
+      undo={undo}
       actions={
         progress || cleanup ? (
           <div className="flex flex-col gap-2">

@@ -10,7 +10,8 @@ import { APP_ONLY_OPERATIONS } from '@nix/companion/auto-apply';
 import { knownWebUrls } from '@nix/companion/web-urls';
 import { isReadCall, WorkspaceToolRefusal, workspaceToolSchema } from '@nix/companion/tool-args';
 import type { StructureFingerprint } from '@nix/companion';
-import { Text } from '@nix/ui';
+import { Button, Icon, Text } from '@nix/ui';
+import { ChevronRight } from 'lucide-react';
 import type { WorkspaceToolArgs } from '@nix/companion/tool-args';
 import { memo, useEffect, useRef, useState, type ComponentProps, type ReactElement } from 'react';
 import { readActionReceipt, writeActionReceipt } from '../action-receipts';
@@ -38,6 +39,18 @@ const LOCKED_IN_THREAD =
 /** Whether a tool call reads the open web (nix_web_search or nix_web_read). */
 function isWebTool(tool: PetToolCall): boolean {
   return /"operation"\s*:\s*"web_(?:read|search)"/.test(tool.arguments);
+}
+
+/** The operation of a read, or undefined for a change (or a request nobody can read). */
+function readOperation(tool: PetToolCall): string | undefined {
+  try {
+    const args = workspaceToolSchema.safeParse(JSON.parse(tool.arguments));
+    return args.success && isReadCall(args.data.operation, args.data.query)
+      ? args.data.operation
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function PetWorkToolsView({
@@ -83,6 +96,7 @@ function PetWorkToolsView({
   readonly client: NixClient;
 }): ReactElement {
   const lock = useRef(false);
+  const [showSteps, setShowSteps] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [decisions, setDecisions] = useState<Record<string, string>>({});
@@ -518,11 +532,47 @@ function PetWorkToolsView({
   // UX fix U16: the section - and its label - only exist when there is something to show.
   if (tools.length === 0) return <></>;
 
+  // Finished look-ups fold behind one line. Everything the owner may act on stays out: a change
+  // with its Undo, a failure, a request still waiting, and a read they had to approve.
+  const done = tools.filter((tool) => tool.status === 'completed' && tool.planBinding == null);
+  const operations = new Map(done.map((tool) => [tool.id, readOperation(tool)]));
+  const folded = new Set(
+    done.length < 2
+      ? []
+      : done
+          .filter((tool) => {
+            const operation = operations.get(tool.id);
+            return operation !== undefined && operation !== 'remember' && readsWithoutAsking(tool);
+          })
+          .map((tool) => tool.id),
+  );
+  const changes = done.filter((tool) => operations.get(tool.id) === undefined).length;
+
   return (
     <section
       aria-label={`${petName}'s activity`}
       className="flex min-w-0 flex-col gap-1 wrap-anywhere"
     >
+      {folded.size > 0 ? (
+        <Button
+          variant="subtle"
+          className="self-start px-0"
+          aria-expanded={showSteps}
+          onClick={() => {
+            setShowSteps(!showSteps);
+          }}
+        >
+          <Icon
+            icon={ChevronRight}
+            size="sm"
+            className={`motion-safe:transition-transform ${showSteps ? 'rotate-90' : ''}`}
+          />
+          <Text as="span" variant="note" tone="muted">
+            {String(done.length)} steps
+            {changes > 0 ? ` · ${String(changes)} ${changes === 1 ? 'change' : 'changes'}` : ''}
+          </Text>
+        </Button>
+      ) : null}
       {tools.map((tool) =>
         tool.status === 'planned' || tool.status === 'adopted' || tool.planBinding != null ? (
           <Text key={tool.id} variant="note" tone="muted">
@@ -542,37 +592,39 @@ function PetWorkToolsView({
             )}
           </Text>
         ) : (
-          <PetWorkToolCard
-            key={tool.id}
-            tool={tool}
-            client={client}
-            workspaceId={workspaceId}
-            noteScope={noteScope}
-            petName={petName}
-            busy={busy}
-            readWithoutAsking={readsWithoutAsking(tool)}
-            memoryMode={memoryMode}
-            applyWithoutAsking={appliesWithoutAsking(tool)}
-            followsLockedRead={conversationReadLockedContent || held.has(tool.id)}
-            progress={progress[tool.id]}
-            onBuildProgress={(message) => {
-              setProgress((old) => ({ ...old, [tool.id]: message }));
-            }}
-            onProblemsChange={(problems) => {
-              setHasProblems((old) =>
-                old[tool.id] === problems ? old : { ...old, [tool.id]: problems },
-              );
-            }}
-            onPreviewFailedChange={(failed) => {
-              setPreviewFailed((old) =>
-                old[tool.id] === failed ? old : { ...old, [tool.id]: failed },
-              );
-            }}
-            submitted={decisions[decisionKey(tool)] ?? readActionReceipt(decisionKey(tool))}
-            ownerReason={ownerReasons[tool.id]}
-            onResolve={resolve}
-            scrollAnchor={needsDecision[0] === tool.id}
-          />
+          // Hidden, not unmounted: a card holds what its Undo needs.
+          <div key={tool.id} hidden={folded.has(tool.id) && !showSteps}>
+            <PetWorkToolCard
+              tool={tool}
+              client={client}
+              workspaceId={workspaceId}
+              noteScope={noteScope}
+              petName={petName}
+              busy={busy}
+              readWithoutAsking={readsWithoutAsking(tool)}
+              memoryMode={memoryMode}
+              applyWithoutAsking={appliesWithoutAsking(tool)}
+              followsLockedRead={conversationReadLockedContent || held.has(tool.id)}
+              progress={progress[tool.id]}
+              onBuildProgress={(message) => {
+                setProgress((old) => ({ ...old, [tool.id]: message }));
+              }}
+              onProblemsChange={(problems) => {
+                setHasProblems((old) =>
+                  old[tool.id] === problems ? old : { ...old, [tool.id]: problems },
+                );
+              }}
+              onPreviewFailedChange={(failed) => {
+                setPreviewFailed((old) =>
+                  old[tool.id] === failed ? old : { ...old, [tool.id]: failed },
+                );
+              }}
+              submitted={decisions[decisionKey(tool)] ?? readActionReceipt(decisionKey(tool))}
+              ownerReason={ownerReasons[tool.id]}
+              onResolve={resolve}
+              scrollAnchor={needsDecision[0] === tool.id}
+            />
+          </div>
         ),
       )}
       {error ? <Text role="alert">{error}</Text> : null}

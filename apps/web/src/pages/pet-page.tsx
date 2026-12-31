@@ -340,19 +340,6 @@ function WorkspaceChatPane({
   );
 }
 
-function PetActivityLink({ workspaceId }: { readonly workspaceId: string }): ReactElement {
-  return (
-    <Link
-      to={`/w/${workspaceId}/pet/activity`}
-      className={`mx-3 mb-3 inline-flex w-fit underline ${focusRing}`}
-    >
-      <Text variant="note" as="span">
-        Companion activity
-      </Text>
-    </Link>
-  );
-}
-
 function NoteChatPane({
   workspaceId,
   pet,
@@ -556,9 +543,7 @@ function PetJobConversation({
         jobs={{
           ...jobs,
           ...(!itemDialog && (jobs.enabled || workspaceJobsEnabled)
-            ? props.backToChats
-              ? { activityHref: `/w/${props.workspaceId}/pet/activity` }
-              : { options: <PetActivityLink workspaceId={props.workspaceId} /> }
+            ? { activityHref: `/w/${props.workspaceId}/pet/activity` }
             : {}),
         }}
       />

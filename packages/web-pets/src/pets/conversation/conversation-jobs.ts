@@ -39,7 +39,9 @@ export interface ConversationJobs {
   readonly timeline: readonly ConversationJobEntry[];
   /** A new conversation begins: finished work so far leaves the timeline. */
   readonly startFresh?: (() => void) | undefined;
-  readonly options?: ReactNode;
+  /** Opens and closes the job settings above, from the composer's "+" menu. */
+  readonly settings?:
+    { readonly label: string; readonly open: boolean; readonly onToggle: () => void } | undefined;
   readonly activityHref?: string;
   readonly attachMessage?: (text: string, draft: string) => string;
 }

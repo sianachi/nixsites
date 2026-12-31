@@ -27,7 +27,9 @@ describe('forgetting a memory from the chat', () => {
     client.execute.mockResolvedValue({ revision: 5, settings: {} });
     render(<ForgetMemory result={JSON.stringify({ remembered: 'Prefers metric units.' })} />);
 
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Undo' }));
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Undo: Prefers metric units.' }));
 
     const saved = client.execute.mock.calls[0]?.[0] as {
       body: { expectedRevision: number; settings: { memories: { text: string }[] } };

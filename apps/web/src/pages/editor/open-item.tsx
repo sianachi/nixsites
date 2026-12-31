@@ -474,8 +474,10 @@ function OpenItemContents({
     phone && !viewsHostControls && lock.open && showingDocument && editorKind;
   const sectionRowShown = phone && !viewsHostControls && !noteDocked && !editorHostsControls;
 
+  // Already in a chat with the companion: a second way to ask it is noise.
+  const inChat = views.find((view) => view.id === selectedViewId)?.kind === 'chat';
   const askPet =
-    aiConfigured && lock.open && workspace !== null && !zen ? (
+    aiConfigured && !inChat && lock.open && workspace !== null && !zen ? (
       <Button
         variant="ghost"
         className="shrink-0"
@@ -704,7 +706,7 @@ function OpenItemContents({
           );
         }}
       />
-      {aiConfigured ? (
+      {aiConfigured && !inChat ? (
         <Button
           variant="ghost"
           className="shrink-0 whitespace-nowrap"

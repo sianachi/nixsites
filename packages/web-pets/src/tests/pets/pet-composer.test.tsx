@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { createRef, type ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { Composer } from '../../pets/conversation/composer/composer';
@@ -15,7 +15,6 @@ function Harness({
   return (
     <Composer
       petName="Pip"
-      scopeLabel="Workspace chat"
       input={createRef()}
       draft="hello"
       readOnly={preparing}
@@ -55,7 +54,8 @@ describe('composer send and stop', () => {
     );
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Add to message' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Remove Workspace' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Using: this page + workspace' }));
+    expect(screen.getByRole('checkbox', { name: 'Workspace' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Remove Plan' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Switch to job' })).toBeDisabled();
     expect(screen.getByRole('textbox', { name: 'Message Pip' })).toHaveAttribute('readonly');

@@ -56,7 +56,7 @@ function readPhrase(args: WorkspaceToolArgs): ReadPhrase {
       return {
         base: `Remember: ${args.markdown}`,
         progressive: `Remembering: ${args.markdown}`,
-        past: `Remembered: ${args.markdown} (Settings > AI > Memory)`,
+        past: `Remembered: ${args.markdown}`,
       };
     case 'workspace_link':
       return {
