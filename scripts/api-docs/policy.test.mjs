@@ -25,6 +25,8 @@ test('reads stay read, and a token cannot mint tokens', () => {
   assert.equal(classify('POST', '/api/v1/me/calendar/links'), 'admin');
   assert.equal(classify('PUT', '/api/v1/me/preferences'), 'interactive');
   assert.equal(classify('GET', '/api/v1/me/preferences'), 'read');
+  assert.equal(classify('PUT', '/api/v1/me/pets/settings'), 'interactive');
+  assert.equal(classify('GET', '/api/v1/me/pets/settings'), 'read');
 });
 
 test('health, exchange, and public forms are not bearer scopes', () => {

@@ -173,6 +173,8 @@ public static class AccessTokenScopePolicy
         if (!IsRead(method)
             && (path.StartsWithSegments("/api/v1/me/preferences", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWithSegments("/api/v1/me/pets/providers", StringComparison.OrdinalIgnoreCase)
+                // Companion settings hold the spending limit, memories and the approval modes.
+                || path.StartsWithSegments("/api/v1/me/pets/settings", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWithSegments("/api/v1/me/workspace-arrangement", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWithSegments("/api/v1/me/ui-settings", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWithSegments("/api/v1/me/push-subscriptions", StringComparison.OrdinalIgnoreCase)))

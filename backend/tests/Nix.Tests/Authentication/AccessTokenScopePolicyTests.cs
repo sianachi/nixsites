@@ -261,7 +261,7 @@ public sealed class AccessTokenScopePolicyTests
         ["SaveCanvasLibrary"] = Requirement.Write,
         ["GetPetSettings"] = Requirement.Read,
         ["GetPetUsage"] = Requirement.Read,
-        ["SavePetSettings"] = Requirement.Write,
+        ["SavePetSettings"] = Requirement.InteractiveOnly,
         ["ListPetProviderKeys"] = Requirement.Read,
         ["ListPetProviderModels"] = Requirement.InteractiveOnly,
         ["SavePetProviderKey"] = Requirement.InteractiveOnly,
@@ -476,6 +476,8 @@ public sealed class AccessTokenScopePolicyTests
     [Theory]
     [InlineData("PUT", "/api/v1/me/preferences")]
     [InlineData("PUT", "/api/v1/me/preferences/")]
+    [InlineData("PUT", "/api/v1/me/pets/settings")]
+    [InlineData("PUT", "/api/v1/me/pets/settings/")]
     [InlineData("POST", "/api/v1/me/push-subscriptions/")]
     [InlineData("DELETE", "/api/v1/me/push-subscriptions//")]
     [InlineData("POST", "/api/v1/me/notifications/11111111-1111-4111-8111-111111111111/snooze")]
@@ -589,8 +591,11 @@ public sealed class AccessTokenScopePolicyTests
     }
 
     [Fact]
-    public void Reading_pet_usage_is_a_read_and_the_pet_runtime_stays_interactive() =>
+    public void Reading_pet_usage_is_a_read_and_the_pet_runtime_stays_interactive()
+    {
         Assert.Equal(Requirement.Read, Classify("GET", "/api/v1/me/pets/usage"));
+        Assert.Equal(Requirement.Read, Classify("GET", "/api/v1/me/pets/settings"));
+    }
 
     [Theory]
     [InlineData("/api/v1/workspaces/00000000-0000-0000-0000-000000000001/automations")]

@@ -2235,7 +2235,7 @@ Operation id: `SavePetSettings`.
 
 **Cannot.** Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.
 
-**Token.** Requires a personal access token with the write scope, or an interactive session. Holding write does not imply read.
+**Token.** A personal access token cannot call this. Only an interactive browser session can.
 
 Request body: `SavePetSettingsRequest`.
 

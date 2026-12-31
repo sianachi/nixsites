@@ -37,6 +37,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
+- **Breaking:** Access tokens can no longer change companion settings, which hold the spending limit, saved memories and approval choices. Change them in Settings. Tokens with the read scope can still read them.
 - Nix uses “companion” across the picker, chat, settings, notifications and help. Existing names, colours, conversations and links still work.
 - Scripted agent checks pace fixture writes using the local Core setting `Nix__RateLimits__WritesPerMinute` when supplied. Paid tests keep the default pace and recheck the account before retrying cleanup after a rate refusal.
 - Give a named time zone for one-time reminders, such as `2027-06-01T09:00[Europe/London]`. The companion checks the current reminder, calculates its offset and asks about skipped or repeated hours. Use `null` to cancel. The companion also accounts for daylight saving changes when moving calendar events.

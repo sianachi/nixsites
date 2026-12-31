@@ -83,6 +83,7 @@ export function classify(method, path) {
     !isRead(verb) &&
     (startsWithSegment(lowerPath, '/api/v1/me/preferences') ||
       startsWithSegment(lowerPath, '/api/v1/me/pets/providers') ||
+      startsWithSegment(lowerPath, '/api/v1/me/pets/settings') ||
       startsWithSegment(lowerPath, '/api/v1/me/workspace-arrangement') ||
       startsWithSegment(lowerPath, '/api/v1/me/ui-settings') ||
       startsWithSegment(lowerPath, '/api/v1/me/push-subscriptions'))
