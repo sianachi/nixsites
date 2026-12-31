@@ -8,7 +8,7 @@ import {
   type PetProfile,
   type PetSettings,
 } from '@nix/api-client';
-import { Button, Text, focusRing } from '@nix/ui';
+import { Button, Text, floatingSurface, focusRing } from '@nix/ui';
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
@@ -884,11 +884,11 @@ export function Conversation({
 
 function dialogClass(layout: ConversationLayout): string {
   if (layout === 'drawer') {
-    return '@container fixed right-0 top-[var(--phone-dialog-top,0)] flex h-[var(--phone-dialog-height,100dvh)] w-128 max-w-full flex-col overflow-hidden border-l border-divider bg-background text-foreground shadow-lg outline-none motion-safe:transition-transform motion-safe:duration-200 motion-safe:starting:translate-x-full';
+    return `@container fixed right-0 top-[var(--phone-dialog-top,0)] flex h-[var(--phone-dialog-height,100dvh)] w-128 max-w-full flex-col overflow-hidden border-l border-divider ${floatingSurface} shadow-lg outline-none motion-safe:transition-transform motion-safe:duration-200 motion-safe:starting:translate-x-full`;
   }
   return layout === 'fullscreen'
     ? '@container fixed inset-x-0 top-[var(--phone-dialog-top,0)] z-40 flex h-[var(--phone-dialog-height,100dvh)] min-w-0 w-full flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-foreground outline-none'
     : layout === 'page'
       ? '@container flex h-full min-h-0 min-w-0 w-full overflow-hidden bg-background text-foreground outline-none'
-      : '@container flex h-[calc(100dvh-var(--spacing)*36)] max-h-192 min-w-0 w-128 max-w-full flex-col overflow-hidden rounded-lg border border-divider bg-background text-foreground shadow-lg outline-none';
+      : `@container flex h-[calc(100dvh-var(--spacing)*36)] max-h-192 min-w-0 w-128 max-w-full flex-col overflow-hidden rounded-lg border border-divider ${floatingSurface} shadow-lg outline-none`;
 }

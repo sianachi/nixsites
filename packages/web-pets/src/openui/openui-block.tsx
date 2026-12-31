@@ -14,6 +14,7 @@ import { useNavigate } from 'react-router';
 import type { NixClient } from '@nix/api-client';
 
 import { useOptionalApiClient } from '@nix/web-platform/api/api-client-provider';
+import { accentPanel } from '@nix/web-views/core/view-colour';
 import { ApprovalCard, type WriteDecision } from '../pets/approval/approval-card';
 import { afterWrite } from '../pets/approval/prepare-write';
 import { storableState, type ProgramPiece } from './fence';
@@ -260,7 +261,7 @@ export default function OpenUiBlock({
         ref={block}
         // Focusable by script only: after a decision the card is gone and focus lands here.
         tabIndex={-1}
-        className={`min-w-0 rounded-md border border-divider p-3 focus:outline-none ${focusRing}`}
+        className={`min-w-0 ${accentPanel} focus:outline-none ${focusRing}`}
         data-openui-block=""
       >
         <Renderer

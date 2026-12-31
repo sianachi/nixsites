@@ -1,7 +1,15 @@
 import { useNarrowViewport } from '@nix/web-foundation/layout/viewport';
 import { useCompactCollection } from '@nix/web-foundation/layout/zen-presentation';
-import { Button, cn, focusRing, Select, Text } from '@nix/ui';
+import { Button, cn, focusRing, Segmented, Select, Text } from '@nix/ui';
 import type { ReactNode } from 'react';
+
+const HABIT_SCREENS = [
+  { value: 'day', label: 'Day' },
+  { value: 'week', label: 'Week' },
+  { value: 'month', label: 'Month' },
+  { value: 'insights', label: 'Insights' },
+] as const;
+type HabitScreen = (typeof HABIT_SCREENS)[number]['value'];
 
 /** The tracker's title, Today/Week/Insights switch, display options and week stepper. */
 export function HabitTrackerHeader({
@@ -55,6 +63,10 @@ export function HabitTrackerHeader({
 }): ReactNode {
   const compact = useCompactCollection();
   const narrow = useNarrowViewport();
+  const current: HabitScreen = screen === 'checkins' ? (todayOnly ? 'day' : 'week') : screen;
+  const choose = (next: HabitScreen): void => {
+    ({ day: onToday, week: onWeek, month: onMonth, insights: onInsights })[next]();
+  };
   return (
     <header className="flex flex-col gap-4 border-b border-divider pb-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -106,54 +118,25 @@ export function HabitTrackerHeader({
           <Select
             aria-label="Habit screen"
             className="w-auto"
-            value={screen === 'checkins' ? (todayOnly ? 'day' : 'week') : screen}
+            value={current}
             onChange={(event) => {
-              if (event.target.value === 'day') onToday();
-              else if (event.target.value === 'week') onWeek();
-              else if (event.target.value === 'month') onMonth();
-              else onInsights();
+              const next = HABIT_SCREENS.find((option) => option.value === event.target.value);
+              if (next) choose(next.value);
             }}
           >
-            <option value="day">Day</option>
-            <option value="week">Week</option>
-            <option value="month">Month</option>
-            <option value="insights">Insights</option>
+            {HABIT_SCREENS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
           </Select>
         ) : (
-          <nav
-            className="flex max-w-full flex-wrap gap-1 rounded-lg bg-surface-raised p-1"
-            aria-label="Habit screens"
-          >
-            <Button
-              variant={screen === 'checkins' && todayOnly ? 'primary' : 'ghost'}
-              aria-pressed={screen === 'checkins' && todayOnly}
-              onClick={onToday}
-            >
-              Day
-            </Button>
-            <Button
-              variant={screen === 'checkins' && !todayOnly ? 'primary' : 'ghost'}
-              aria-label="Show week"
-              aria-pressed={screen === 'checkins' && !todayOnly}
-              onClick={onWeek}
-            >
-              Week
-            </Button>
-            <Button
-              variant={screen === 'month' ? 'primary' : 'ghost'}
-              aria-pressed={screen === 'month'}
-              onClick={onMonth}
-            >
-              Month
-            </Button>
-            <Button
-              variant={screen === 'insights' ? 'primary' : 'ghost'}
-              aria-pressed={screen === 'insights'}
-              onClick={onInsights}
-            >
-              Insights
-            </Button>
-          </nav>
+          <Segmented
+            label="Habit screens"
+            options={HABIT_SCREENS}
+            value={current}
+            onChange={choose}
+          />
         )}
         <details>
           <summary

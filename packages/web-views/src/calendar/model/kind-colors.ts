@@ -26,26 +26,28 @@ export function kindOf(item: Item, key: string): string {
   return typeof value === 'string' ? value : NO_KIND;
 }
 
-/** The property key the view is coloured by on this device, or null for no colour. */
+/**
+ * The property key the view is coloured by on this device: null for no colour, which is stored as an
+ * empty string, and the fallback until the person has chosen.
+ */
 export function useColourBy(
   viewId: string,
+  fallback: string | null,
 ): readonly [string | null, (key: string | null) => void] {
-  const [key, setKey] = useState<string | null>(() => {
+  const [key, setKey] = useState<string | undefined>(() => {
     try {
-      return browserStorage()?.getItem(`${PREFIX}${viewId}`) ?? null;
+      return browserStorage()?.getItem(`${PREFIX}${viewId}`) ?? undefined;
     } catch {
-      return null;
+      return undefined;
     }
   });
 
   return [
-    key,
+    key === undefined ? fallback : key === '' ? null : key,
     (next) => {
-      setKey(next);
+      setKey(next ?? '');
       try {
-        const storage = browserStorage();
-        if (next === null) storage?.removeItem(`${PREFIX}${viewId}`);
-        else storage?.setItem(`${PREFIX}${viewId}`, next);
+        browserStorage()?.setItem(`${PREFIX}${viewId}`, next ?? '');
       } catch {
         /* The choice still applies for this session. */
       }

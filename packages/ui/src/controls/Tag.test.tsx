@@ -13,7 +13,7 @@ describe('Tag', () => {
   it('is never a filled accent object, in any tone', () => {
     // The one solid accent object on a screen is the primary button. A filled tag would compete
     // with the action the design wants read first.
-    for (const tone of ['neutral', 'accent', 'muted'] as const) {
+    for (const tone of ['neutral', 'accent', 'muted', 'soft', 'strong'] as const) {
       const { unmount } = render(<Tag tone={tone}>Draft</Tag>);
 
       expect(screen.getByText('Draft').className).not.toMatch(/(^|\s)bg-accent/);

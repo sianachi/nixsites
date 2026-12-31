@@ -1,44 +1,48 @@
-import { Avatar, cn } from '@nix/ui';
+import { Avatar, Icon } from '@nix/ui';
+import { Flag } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import type { Item } from '@nix/web-collections/core/container-model';
 import { useMember } from '@nix/web-collections/properties/member-directory';
+import { isHighPriorityValue } from '@nix/web-collections/properties/property-value-display';
 import { priorityLabel } from '@nix/web-collections/properties/priority-levels';
 
 import type { BoardFields } from './board-fields';
 
-const DOT = ['bg-accent', 'bg-accent/60', 'bg-muted', 'bg-divider'] as const;
-
-/** A quiet priority dot and the owner's initials; each says its meaning in text for assistive tech. */
+/**
+ * A priority flag and the owner's initials; each says its meaning in text for assistive tech. A flag
+ * and not a dot, because a dot on a board is a status. Left out when the card lists its priority.
+ */
 export function BoardFaces(props: {
   readonly item: Item;
   readonly fields: BoardFields;
+  readonly priorityListed: boolean;
 }): ReactNode {
-  const { item, fields } = props;
-  const priority = fields.priority === null ? null : item.properties[fields.priority.key];
+  const { item, fields, priorityListed } = props;
+  const priority =
+    fields.priority === null || priorityListed ? null : item.properties[fields.priority.key];
   const owner = fields.owner === null ? null : item.properties[fields.owner.key];
 
-  let dot: { readonly label: string; readonly tone: string } | null = null;
-  if (typeof priority === 'number') {
-    dot = {
-      label: priorityLabel(priority),
-      tone: DOT[Math.min(Math.max(priority, 1), 4) - 1] ?? DOT[3],
-    };
-  } else if (typeof priority === 'string' && priority !== '') {
-    dot = { label: priority, tone: /^(urgent|high)$/i.test(priority) ? DOT[0] : DOT[2] };
-  }
-  if (dot === null && typeof owner !== 'string') return null;
-  if (dot === null && owner === '') return null;
+  const label =
+    typeof priority === 'number'
+      ? priorityLabel(priority)
+      : typeof priority === 'string' && priority !== ''
+        ? priority
+        : null;
+  if (label === null && (typeof owner !== 'string' || owner === '')) return null;
 
   return (
     <span className="flex shrink-0 items-center gap-1.5 self-center">
-      {dot === null ? null : (
-        <span
-          role="img"
-          aria-label={`Priority ${dot.label}`}
-          title={`Priority ${dot.label}`}
-          className={cn('size-2 rounded-full', dot.tone)}
-        />
+      {label === null ? null : (
+        <span role="img" aria-label={`Priority ${label}`} title={`Priority ${label}`}>
+          <Icon
+            icon={Flag}
+            size="sm"
+            className={
+              isHighPriorityValue(priority) ? 'fill-current text-foreground' : 'text-muted'
+            }
+          />
+        </span>
       )}
       {typeof owner === 'string' && owner !== '' ? (
         fields.owner?.type === 'assignee' ? (

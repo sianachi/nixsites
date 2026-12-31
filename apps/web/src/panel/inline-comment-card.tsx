@@ -1,5 +1,12 @@
 import { useCollaboration } from '../collaboration/use-collaboration';
-import { Button, Text, blueprintFrame, chromeSurface, useAnchoredPanel } from '@nix/ui';
+import {
+  Button,
+  Text,
+  blueprintFrame,
+  chromeSurface,
+  floatingSurface,
+  useAnchoredPanel,
+} from '@nix/ui';
 import { X } from 'lucide-react';
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 
@@ -153,7 +160,7 @@ function CardFrame({
       aria-label={label}
       tabIndex={-1}
       onKeyDown={onKeyDown}
-      className={`${blueprintFrame} ${chromeSurface} fixed inset-auto z-50 m-0 flex w-[min(20rem,calc(100vw-16px))] max-h-[min(28rem,70dvh)] flex-col gap-3 overflow-y-auto bg-background p-3 text-foreground shadow-md max-sm:rounded-b-none max-sm:pb-[max(var(--spacing)*3,env(safe-area-inset-bottom))]`}
+      className={`${blueprintFrame} ${chromeSurface} ${floatingSurface} fixed inset-auto z-50 m-0 flex w-[min(20rem,calc(100vw-16px))] max-h-[min(28rem,70dvh)] flex-col gap-3 overflow-y-auto p-3 shadow-md max-sm:rounded-b-none max-sm:pb-[max(var(--spacing)*3,env(safe-area-inset-bottom))]`}
     >
       {card.kind === 'thread' ? (
         <ThreadBody itemId={itemId} threadId={card.threadId} onClose={close} />

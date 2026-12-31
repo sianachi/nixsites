@@ -61,36 +61,20 @@ export function cellValue(address: CellAddress): string {
  * A quadrant's tint, by its position among the axes' groups: the first two rows and columns take
  * the chart series tokens 1 to 4, one per quadrant, and anything further out is untinted (a tint
  * is meant for a 2 x 2 priority grid; a bigger grid would need a palette it does not have).
- * Class names are written out whole so the stylesheet scan finds them. `cell` washes a grid cell
- * and rules its top edge; `card` rules a card's left edge.
+ * Class names are written out whole so the stylesheet scan finds them. The wash and the cell's top
+ * rule carry the colour; its cards add no rule of their own.
  */
 const TINTS = [
   [
-    {
-      cell: 'bg-surface bg-linear-to-b from-series-1/10 to-transparent border-t-2 border-t-series-1',
-      card: 'border-l-2 border-l-series-1',
-    },
-    {
-      cell: 'bg-surface bg-linear-to-b from-series-2/10 to-transparent border-t-2 border-t-series-2',
-      card: 'border-l-2 border-l-series-2',
-    },
+    'bg-surface bg-linear-to-b from-series-1/10 to-transparent border-t-2 border-t-series-1 [--view-tint:var(--color-series-1)]',
+    'bg-surface bg-linear-to-b from-series-2/10 to-transparent border-t-2 border-t-series-2 [--view-tint:var(--color-series-2)]',
   ],
   [
-    {
-      cell: 'bg-surface bg-linear-to-b from-series-3/10 to-transparent border-t-2 border-t-series-3',
-      card: 'border-l-2 border-l-series-3',
-    },
-    {
-      cell: 'bg-surface bg-linear-to-b from-series-4/10 to-transparent border-t-2 border-t-series-4',
-      card: 'border-l-2 border-l-series-4',
-    },
+    'bg-surface bg-linear-to-b from-series-3/10 to-transparent border-t-2 border-t-series-3 [--view-tint:var(--color-series-3)]',
+    'bg-surface bg-linear-to-b from-series-4/10 to-transparent border-t-2 border-t-series-4 [--view-tint:var(--color-series-4)]',
   ],
 ] as const;
-const NO_TINT = { cell: '', card: '' };
 
-export function quadrantTint(
-  rowIndex: number,
-  columnIndex: number,
-): { readonly cell: string; readonly card: string } {
-  return TINTS[rowIndex]?.[columnIndex] ?? NO_TINT;
+export function quadrantTint(rowIndex: number, columnIndex: number): string {
+  return TINTS[rowIndex]?.[columnIndex] ?? '';
 }

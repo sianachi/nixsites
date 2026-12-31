@@ -346,7 +346,7 @@ function TimelineTableContent(
     <table
       ref={rootRef}
       aria-rowcount={offsets === undefined ? undefined : rows.length + 1}
-      className="w-full border-collapse"
+      className="w-full border-collapse bg-view-row"
     >
       <Text as="caption" variant="caption" className="sr-only">
         {`${name}: ${axis.label}, each item drawn across the days between its start and its end`}

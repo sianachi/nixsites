@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 
 import { viewColour } from '../core/view-colour';
+import { listFields } from '../list/list-fields';
 import { KindLegend } from './toolbar/kind-legend';
 import { NO_KIND, colourable, kindOf, useColourBy } from './model/kind-colors';
 
@@ -141,7 +142,10 @@ export function CalendarView(props: CalendarViewProps): ReactNode {
   const [landed, setLanded] = useState<{ readonly id: string; readonly n: number } | null>(null);
   const undo = useUndo();
   // Colouring and the kinds the legend has hidden: what the person set up, not part of the data.
-  const [colourBy, setColourBy] = useColourBy(view.id);
+  const [colourBy, setColourBy] = useColourBy(
+    view.id,
+    listFields(container.schema?.properties ?? []).status?.key ?? null,
+  );
   const [hiddenKinds, setHiddenKinds] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {

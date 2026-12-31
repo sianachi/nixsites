@@ -2,7 +2,7 @@ import { guardUnsavedWork } from '@nix/web-foundation/lib/pending-work';
 import { readReadWithoutAsking } from '@nix/web-foundation/lib/device-preferences';
 import { isReadCall } from '@nix/companion/tool-args';
 import { useMediaQuery } from '@nix/web-foundation/layout/viewport';
-import { Button, Checkbox, cn, Icon, Text } from '@nix/ui';
+import { Button, Checkbox, cn, floatingSurface, Icon, Text } from '@nix/ui';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import {
   BellRing,
@@ -404,7 +404,7 @@ export function CallPanel({
         <div
           ref={review}
           tabIndex={-1}
-          className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-call bg-background px-5 py-6 text-foreground"
+          className={`flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-call px-5 py-6 ${floatingSurface}`}
         >
           <div className="mx-auto h-1 w-12 rounded-full bg-muted/40" />
           <div className="flex items-center gap-3">
@@ -467,7 +467,7 @@ export function CallPanel({
             <div
               ref={controls}
               tabIndex={-1}
-              className="absolute top-full left-1/2 mt-2 max-h-[74dvh] w-92 max-w-[95vw] -translate-x-1/2 overflow-y-auto overscroll-contain rounded-lg border border-divider bg-background p-4 text-foreground shadow-lg outline-none"
+              className={`absolute top-full left-1/2 mt-2 max-h-[74dvh] w-92 max-w-[95vw] -translate-x-1/2 overflow-y-auto overscroll-contain rounded-lg border border-divider p-4 shadow-lg outline-none ${floatingSurface}`}
             >
               {requestEditor}
             </div>
@@ -656,7 +656,7 @@ export function CallPanel({
             {setup && !simpleSetup ? (
               <div
                 className={cn(
-                  'flex w-full min-w-0 shrink-0 flex-col text-center [&_p]:text-call-light/90',
+                  'flex w-full min-w-0 shrink-0 flex-col text-center [&_button]:border-call-light/25 [&_button]:text-call-light [&_p]:text-call-light/90',
                   landscape ? 'col-span-3 gap-2' : 'gap-4',
                 )}
               >
@@ -767,7 +767,7 @@ export function CallPanel({
             <div
               ref={reviewRef}
               tabIndex={-1}
-              className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain rounded-call bg-background p-5 text-foreground shadow-lg outline-none"
+              className={`flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain rounded-call p-5 shadow-lg outline-none ${floatingSurface}`}
             >
               <Assist
                 key={tool.id}
@@ -811,7 +811,7 @@ export function CallPanel({
             tabIndex={-1}
             className={cn(
               'mx-2 flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain rounded-call p-5 text-center shadow-lg ring-1 ring-call-light/20',
-              requestEditor ? 'bg-background text-foreground' : 'bg-call-base/95 backdrop-blur-lg',
+              requestEditor ? floatingSurface : 'bg-call-base/95 backdrop-blur-lg',
             )}
           >
             {menu === 'chat' ? (

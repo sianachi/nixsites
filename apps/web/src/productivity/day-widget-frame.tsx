@@ -1,4 +1,5 @@
 import { Button, Icon, Menu, Text } from '@nix/ui';
+import { accentPanel } from '@nix/web-views/core/view-colour';
 import { ArrowDown, ArrowUp, GripVertical, MoveDiagonal2, Scaling, X } from 'lucide-react';
 import {
   useRef,
@@ -117,7 +118,7 @@ export function DayWidgetFrame({
       ref={frame}
       aria-labelledby={`day-${widget}`}
       draggable={!saving && preview === null}
-      className={`relative flex min-w-0 flex-col rounded-md border border-divider p-3 ${displayed.columns === 2 ? 'xl:col-span-2' : ''} ${dragging === widget ? 'cursor-grabbing opacity-50' : 'cursor-grab'} ${isTarget ? 'bg-accent/5' : ''}`}
+      className={`relative flex min-w-0 flex-col ${accentPanel} ${displayed.columns === 2 ? 'xl:col-span-2' : ''} ${dragging === widget ? 'cursor-grabbing opacity-50' : 'cursor-grab'} ${isTarget ? 'ring-1 ring-accent' : ''}`}
       style={geometry} // design-token-exempt: stable transition identity and user-selected dimensions in spacing-token units.
       onDragStart={(event) => {
         if (

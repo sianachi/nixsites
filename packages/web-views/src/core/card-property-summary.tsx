@@ -17,9 +17,11 @@ import { ListCell } from '../list/list-cell';
 export function CardPropertySummary({
   item,
   fields,
+  done,
 }: {
   readonly item: Item;
   readonly fields: readonly PropertyDefinition[];
+  readonly done?: boolean | undefined;
 }): ReactNode {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
@@ -30,7 +32,7 @@ export function CardPropertySummary({
             <Text as="span" variant="caption" tone="muted">
               {field.label}
             </Text>
-            <PropertyValueDisplay item={item} property={field} />
+            <PropertyValueDisplay item={item} property={field} done={done} onCard />
           </div>
         ))}
     </div>
@@ -46,19 +48,22 @@ export function CardFields({
   fields,
   compact,
   className,
+  done,
   onWrite,
 }: {
   readonly item: Item;
   readonly fields: readonly PropertyDefinition[];
   readonly compact: boolean;
   readonly className: string;
+  /** The item is finished, so a past due date is not overdue. */
+  readonly done?: boolean | undefined;
   readonly onWrite: (
     itemId: string,
     propertyKey: string,
     value: PropertyValue,
   ) => Promise<string | null>;
 }): ReactNode {
-  if (compact) return <CardPropertySummary item={item} fields={fields} />;
+  if (compact) return <CardPropertySummary item={item} fields={fields} done={done} />;
   if (fields.length === 0) return null;
   return (
     <div className={className}>
@@ -69,6 +74,7 @@ export function CardFields({
           property={field}
           density="chip"
           labelled
+          done={done}
           className="max-w-full"
         >
           <ListCell

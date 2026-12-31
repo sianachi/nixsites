@@ -101,9 +101,11 @@ export function ValuePopover(props: {
   readonly density: ValueDensity;
   readonly className?: string;
   readonly labelled?: boolean;
+  /** A finished item shows no due signal; see `PropertyValueDisplay`. */
+  readonly done?: boolean | undefined;
   readonly children: ReactNode;
 }): ReactNode {
-  const { item, property, density, className, labelled = false, children } = props;
+  const { item, property, density, className, labelled = false, done, children } = props;
   const label = `${property.label} for ${item.title || 'Untitled'}`;
 
   return (
@@ -129,7 +131,13 @@ export function ValuePopover(props: {
                   </Text>
                 </span>
               ) : null}
-              <PropertyValueDisplay item={item} property={property} density={density} />
+              <PropertyValueDisplay
+                item={item}
+                property={property}
+                density={density}
+                done={done}
+                onCard={labelled}
+              />
             </>
           ) : (
             // Text does not forward aria-hidden, so the muted name is hidden by its wrapper.

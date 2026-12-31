@@ -17,6 +17,7 @@ import { blueprintFrame } from '../primitives/Blueprint';
 import { Icon } from '../primitives/Icon';
 import {
   chromeSurface,
+  floatingSurface,
   disabledState,
   focusRingInset,
   inkWashStates,
@@ -626,7 +627,8 @@ export function MenuPanel(props: MenuPanelProps): ReactNode {
 
   const panelClass = cn(
     blueprintFrame,
-    'fixed inset-auto z-50 m-0 flex flex-col overflow-y-auto bg-background px-0 py-1 font-body text-foreground shadow-md',
+    'fixed inset-auto z-50 m-0 flex flex-col overflow-y-auto px-0 py-1 font-body shadow-md',
+    floatingSurface,
     chromeSurface,
     // design-token-exempt: 220px is a minimum reading measure for a short label list, the same
     // category as `Dialog.tsx`'s 560px - not a step on any scale.
@@ -635,7 +637,7 @@ export function MenuPanel(props: MenuPanelProps): ReactNode {
     // width, safe-area padding, same device concession as `Dialog.tsx`'s `presentation="standard"`.
     'max-sm:rounded-b-none max-sm:pb-[max(var(--spacing)*3,env(safe-area-inset-bottom))]',
     // Normal flow lets the whole sheet scroll while each row keeps its touch target.
-    'max-sm:block max-sm:overscroll-y-contain max-sm:rounded-t-lg max-sm:bg-surface max-sm:px-3 max-sm:pt-2 max-sm:shadow-lg',
+    'max-sm:block max-sm:overscroll-y-contain max-sm:rounded-t-lg max-sm:px-3 max-sm:pt-2 max-sm:shadow-lg',
     "max-sm:before:mx-auto max-sm:before:mb-3 max-sm:before:block max-sm:before:h-1 max-sm:before:w-9 max-sm:before:rounded-full max-sm:before:bg-foreground/20 max-sm:before:content-['']",
     'max-sm:motion-safe:transition-transform max-sm:motion-safe:duration-150 max-sm:motion-safe:ease-out max-sm:motion-safe:starting:translate-y-2',
     className,

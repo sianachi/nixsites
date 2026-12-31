@@ -30,7 +30,16 @@ export interface PropertyValueDisplayProps {
   /** `chip` wraps freely, for a card; `cell` stays on one line and truncates, for a grid. */
   readonly density?: ValueDensity;
   /** A finished item shows no due signal. Defaults to the item's `completion` property. */
-  readonly done?: boolean;
+  readonly done?: boolean | undefined;
+  /** On a card, choices are neutral fills and a high priority is told by weight, not outline or hue. */
+  readonly onCard?: boolean;
+}
+
+/** Whether a stored priority asks for attention: P1 or P2, or an option called urgent or high. */
+export function isHighPriorityValue(value: unknown): boolean {
+  return typeof value === 'number'
+    ? value <= 2
+    : typeof value === 'string' && /^(urgent|high)$/i.test(value);
 }
 
 const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
@@ -55,7 +64,7 @@ const momentFormat = new Intl.DateTimeFormat(undefined, {
 });
 
 export function PropertyValueDisplay(props: PropertyValueDisplayProps): ReactNode {
-  const { item, property, density = 'chip' } = props;
+  const { item, property, density = 'chip', onCard = false } = props;
   const done = props.done ?? item.properties.completion === true;
   const value = item.properties[property.key];
 
@@ -63,6 +72,11 @@ export function PropertyValueDisplay(props: PropertyValueDisplayProps): ReactNod
     return null;
   }
 
+  const choiceTone = !onCard
+    ? 'neutral'
+    : (property.type === 'priority' || property.key === 'priority') && isHighPriorityValue(value)
+      ? 'strong'
+      : 'soft';
   const wrap = density === 'chip' ? 'flex flex-wrap gap-1' : 'flex min-w-0 gap-1 overflow-hidden';
 
   if (isComputedType(property.type)) {
@@ -76,7 +90,7 @@ export function PropertyValueDisplay(props: PropertyValueDisplayProps): ReactNod
   switch (property.type) {
     case 'priority':
       return typeof value === 'number' ? (
-        <Tag tone={value === 1 ? 'accent' : 'neutral'}>{priorityLabel(value)}</Tag>
+        <Tag tone={!onCard && value === 1 ? 'accent' : choiceTone}>{priorityLabel(value)}</Tag>
       ) : null;
     case 'assignee':
       return typeof value === 'string' ? <AssigneeDisplay id={value} density={density} /> : null;
@@ -94,14 +108,16 @@ export function PropertyValueDisplay(props: PropertyValueDisplayProps): ReactNod
 
   switch (valueShapeOf(property.type)) {
     case 'select':
-      return typeof value === 'string' ? <Tag>{value}</Tag> : null;
+      return typeof value === 'string' ? <Tag tone={choiceTone}>{value}</Tag> : null;
     case 'multi_select':
       return Array.isArray(value) ? (
         <span className={wrap}>
           {value
             .filter((entry): entry is string => typeof entry === 'string')
             .map((entry) => (
-              <Tag key={entry}>{entry}</Tag>
+              <Tag key={entry} tone={choiceTone}>
+                {entry}
+              </Tag>
             ))}
         </span>
       ) : null;

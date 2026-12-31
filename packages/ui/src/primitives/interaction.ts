@@ -60,6 +60,13 @@ export const chromeSurface =
   'select-none [&_:is(input,textarea,[contenteditable]:not([contenteditable=false]))]:select-text';
 
 /**
+ * The ground of anything that opens over the page: dialogs, menus, popovers. Its tint is under
+ * half a view panel's, so the content that opened it keeps the stronger colour.
+ */
+export const floatingSurface =
+  'bg-floating bg-linear-to-b from-accent/4 to-transparent to-50% text-foreground';
+
+/**
  * Whether an event landed where typing happens - a field or editable content. The one definition
  * of "a text target", shared by the context menu (which leaves the browser's own menu there, for
  * spelling and paste) and the application's shortcuts (which leave bare keys to the typist), and

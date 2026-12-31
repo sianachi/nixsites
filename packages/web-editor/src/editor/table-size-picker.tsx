@@ -1,4 +1,4 @@
-import { Text } from '@nix/ui';
+import { Text, floatingSurface } from '@nix/ui';
 import {
   useEffect,
   useRef,
@@ -102,7 +102,7 @@ export function TableSizePicker({
       ref={container}
       role="group"
       aria-label="Table size"
-      className="flex w-max flex-col gap-2 rounded-md border border-divider bg-background p-3 shadow-md"
+      className={`flex w-max flex-col gap-2 rounded-md border border-divider p-3 shadow-md ${floatingSurface}`}
     >
       <div className="flex flex-col gap-0.5">
         {rows.map((row) => (

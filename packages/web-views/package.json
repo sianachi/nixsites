@@ -193,6 +193,10 @@
       "types": "./src/core/view-chrome.tsx",
       "default": "./src/core/view-chrome.tsx"
     },
+    "./core/view-colour": {
+      "types": "./src/core/view-colour.ts",
+      "default": "./src/core/view-colour.ts"
+    },
     "./core/view-editor": {
       "types": "./src/core/view-editor.tsx",
       "default": "./src/core/view-editor.tsx"

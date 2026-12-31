@@ -8,6 +8,7 @@ import {
   focusRing,
   placeFloatingMenu,
   readViewportBounds,
+  floatingSurface,
 } from '@nix/ui';
 import type { Editor } from '@tiptap/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -373,7 +374,8 @@ function OpenPanel({
         else controller.discard();
       }}
       className={[
-        'fixed z-30 flex min-w-0 max-w-[calc(100vw-var(--spacing)*4)] flex-col gap-3 overflow-y-auto overscroll-contain rounded-md border border-divider bg-background p-3 shadow-md [&>*]:shrink-0',
+        'fixed z-30 flex min-w-0 max-w-[calc(100vw-var(--spacing)*4)] flex-col gap-3 overflow-y-auto overscroll-contain rounded-md border border-divider p-3 shadow-md [&>*]:shrink-0',
+        floatingSurface,
         // A phone: the full width above the keyboard, as the mobile toolbar sits.
         // design-token-exempt: the keyboard inset is measured from the runtime visual viewport.
         'max-sm:bottom-[max(calc(var(--keyboard-inset,0%)+var(--spacing)*2),env(safe-area-inset-bottom))] max-sm:max-h-[calc(var(--inline-ai-viewport-height,100dvh)-var(--spacing)*4-env(safe-area-inset-bottom))] max-sm:max-w-none',

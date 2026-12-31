@@ -1,4 +1,4 @@
-import { Button, placeFloatingMenu, readViewportBounds, Text } from '@nix/ui';
+import { Button, floatingSurface, placeFloatingMenu, readViewportBounds, Text } from '@nix/ui';
 import { useEditorState, type Editor } from '@tiptap/react';
 import {
   useEffect,
@@ -111,7 +111,8 @@ export function MentionBubbleView({
       // Beside the phrase in viewport coordinates, like the pickers.
       style={position} // design-token-exempt: a caret's position is a runtime measurement, not a scale step.
       className={[
-        'fixed z-20 flex items-center gap-2 rounded-md bg-surface p-1 shadow-md',
+        'fixed z-20 flex items-center gap-2 rounded-md border border-divider p-1 shadow-md',
+        floatingSurface,
         above ? '-mb-1 -translate-y-full' : 'mt-1',
       ].join(' ')}
     >

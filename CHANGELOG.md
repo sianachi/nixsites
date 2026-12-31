@@ -47,6 +47,9 @@ follows semantic versioning (`0.x` pre-1.0).
 - MCP gains `open_daily_note`, `find_free_time`, `summarize_items`, `export_items` and `publish_site`. Publishing a site needs `confirm: true`.
 - The remote MCP server answers an expired or revoked access token with 401 instead of 503, so clients can ask you to sign in again.
 - MCP gains `read_view`, `workspace_link`, `read_calendar`, `search_note`, `create_structured`, `create_entries`, `add_fields`, `edit_fields`, `edit_form`, `set_recurrence` and `complete_task`, with the same checks as the companion. `search_items` takes a `workspaceId` and then also returns matching passages, `get_item` returns a link, and `set_item_properties` takes a reminder with a named time zone.
+- Dialogs, menus and popovers share one quiet tint, and in dark mode they are lighter than the page instead of darker. The sidebar has a soft sheen from the top, My Day widgets are tinted like view panels, and a habit's row colour covers the whole row. Timeline and artifacts sit on the same tinted panel, the companion chat uses the dialog tint, and Habits switches between Day, Week, Month and Insights like other views.
+- Board, Gallery and Matrix cards show choices as neutral fills, with high priority in stronger type. Priority is a flag when the card does not list it. Finished items have a quieter title and, on a board, a tick filled with the column's colour, and are no longer marked overdue. Titles line up with the fields below, and secondary actions appear on hover or focus and stay visible on touch.
+- Dark cards in Board, Gallery and Matrix take a little of their group's colour. Matrix cards no longer repeat the cell's coloured edge, List shows a coloured dot beside the status, and the current view tab uses the same blue as the Explorer. Calendar colours items by status until you choose another property or Nothing.
 - Nix uses “companion” across the picker, chat, settings, notifications and help. Existing names, colours, conversations and links still work.
 - Scripted agent checks pace fixture writes using the local Core setting `Nix__RateLimits__WritesPerMinute` when supplied. Paid tests keep the default pace and recheck the account before retrying cleanup after a rate refusal.
 - Give a named time zone for one-time reminders, such as `2027-06-01T09:00[Europe/London]`. The companion checks the current reminder, calculates its offset and asks about skipped or repeated hours. Use `null` to cancel. The companion also accounts for daylight saving changes when moving calendar events.
@@ -67,6 +70,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- The Check again button on the companion call screen is readable in light mode.
 - The companion can find a row by ID or unique title even beyond the first 500 matches in a saved view. If two entries share a title, give a distinguishing value such as the owner or date. The same filters and permissions apply.
 - Reopening a calendar link returns to the event’s current date, even after you move the event. Numeric filters on saved views now skip text that looks like a number, matching Core and the companion.
 - Calls check every returned row before confirming an import or a task. An incomplete response prompts you to check the destination before retrying.

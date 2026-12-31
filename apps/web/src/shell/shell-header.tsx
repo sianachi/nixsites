@@ -95,7 +95,7 @@ export function ShellHeader({
           'flex min-w-0 items-center gap-1',
           '[@media(display-mode:window-controls-overlay)]:pl-[max(1rem,env(titlebar-area-x,0px))]!', // design-token-exempt: keep the platform's window buttons inside the sidebar column, with the same minimum inset as the right side.
           docked
-            ? 'shrink-0 self-stretch border-r border-divider bg-surface pr-4 pl-2.5 any-pointer-coarse:pr-3'
+            ? 'shrink-0 self-stretch border-r border-divider bg-surface bg-linear-to-b from-accent/18 to-accent/12 pr-4 pl-2.5 any-pointer-coarse:pr-3'
             : 'max-w-xs px-2',
         )}
         style={explorerWidth === null ? undefined : { width: `${String(explorerWidth)}px` }} // design-token-exempt: the Explorer's runtime width.

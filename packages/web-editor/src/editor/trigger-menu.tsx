@@ -1,4 +1,9 @@
-import { placeFloatingMenu, readViewportBounds, type ListboxController } from '@nix/ui';
+import {
+  floatingSurface,
+  placeFloatingMenu,
+  readViewportBounds,
+  type ListboxController,
+} from '@nix/ui';
 import type { Editor } from '@tiptap/react';
 import { announce } from '@nix/web-foundation/a11y/announcer';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -189,7 +194,8 @@ export function CaretMenu({
       // the scroller - which the editor does under it.
       style={position} // design-token-exempt: a caret's position is a runtime measurement, not a scale step.
       className={[
-        'fixed z-20 flex flex-col overflow-y-auto rounded-md border border-divider bg-background shadow-md',
+        'fixed z-20 flex flex-col overflow-y-auto rounded-md border border-divider shadow-md',
+        floatingSurface,
         placement.above ? '-mb-1 -translate-y-full' : 'mt-1',
       ].join(' ')}
     >

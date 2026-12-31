@@ -98,14 +98,14 @@ Source of truth: `packages/design-tokens/src/theme.css` (Tailwind v4 `@theme`). 
 
 **Creative North Star: "The Engineer's Notebook, Softened"**
 
-A hairline-drawn, paper-quiet workspace. Structure is told by 1px dividers and weight, not by fills, shadows or colour. One steel-blue accent appears on the single thing that matters on a screen. The original Industry reference was a technical drawing; ADR-0011 softened its type, radius and elevation, and that softening is the current look.
+A hairline-drawn, paper-quiet workspace. Structure is told by 1px dividers and weight first; grouped views add a quiet tint and a small lift. One steel-blue accent appears on the single thing that matters on a screen. The original Industry reference was a technical drawing; ADR-0011 softened its type, radius and elevation, and that softening is the current look.
 
 Density is deliberately compact (spacing unit 3.4px, 0.85x of a 4px base) yet touch-safe: controls grow to 44px on coarse pointers. The product's priorities (accessibility, simplicity, no decoration, edit in place) are expressed here as restraint: no decorative colour, no second typeface, no ornament.
 
 **Key Characteristics:**
-- Mono scheme: one steel accent; categorical colour exists only for chart series, plus one danger role for destructive labels.
+- Mono scheme: one steel accent; categorical colour exists only for chart series and select options in views, plus one danger role for destructive labels.
 - One family (Nunito Sans), separated by weight and size, not by a second face.
-- Hairline `divider` borders over unfilled frames; depth only on floating layers.
+- Hairline `divider` borders over unfilled frames; depth on floating layers and on cards in views.
 - Light and dark grounds both first-class, switched by semantic roles, never `dark:` variants.
 
 ## Colors
@@ -127,8 +127,8 @@ A cool-grey paper ground with ink-grey text and one muted steel blue. Values bel
 ### Danger
 Brick #a8413a (dark #e88a80, `danger`): the label of an action that destroys something for good. Text only, never a fill, at 4.5:1 or more on both grounds. Destructive menu items pair it with a heavier weight so colour is never the only signal.
 
-### Chart series (the only categorical colour)
-Steel #5087bd, ochre #a16428, teal #2a6d62, plum #72437c, moss #374d21, graphite #383838 (`series-1..6`). Each is at least 3:1 against its ground and neighbours differ in lightness.
+### Series (the only categorical colour)
+Steel #5087bd, ochre #a16428, teal #2a6d62, plum #72437c, moss #374d21, graphite #383838 (`series-1..6`). Each is at least 3:1 against its ground and neighbours differ in lightness. Charts use them for series; views use them for a select property's options, by declared option index, so a status has the same colour on the board, list, calendar and timeline. The label always says what the colour means.
 
 ### Named Rules
 **The One Voice Rule.** The accent marks the one primary object or state on a screen. If everything is accent, nothing is.
@@ -164,7 +164,11 @@ Spacing derives from `--spacing: 3.4px` (p-1 3.4, p-2 6.8, p-3 10.2, p-4 13.6, p
 
 ## Elevation & Depth
 
-Flat at rest. Frames are hairlines, not shadows. Shadows appear only on floating layers (menus, popovers, dialogs, toasts) in three steps, each a tight contact shadow plus a wide ambient one: `shadow-sm`, `shadow-md`, `shadow-lg`. Paper shadows are ink-tinted (#2b2b2d); on the dark ground they become true black at much higher alpha, since a dark interface has less contrast to spend on edges.
+Flat at rest, except cards in grouped views. Frames are hairlines, not shadows. Shadows appear on floating layers (menus, popovers, dialogs, toasts), and `shadow-sm` on view cards, in three steps, each a tight contact shadow plus a wide ambient one: `shadow-sm`, `shadow-md`, `shadow-lg`. Paper shadows are ink-tinted (#2b2b2d); on the dark ground they become true black at much higher alpha, since a dark interface has less contrast to spend on edges.
+
+A grouped panel (`viewPanel`, a matrix cell) carries a 10% series tint that fades down from its heading and names its hue in `--view-tint`. Its cards use `bg-view-card`: white on paper, and on ink the raised grey with 10% of that hue (`--view-card-tint`), so a card belongs to its panel. Inside a card, colour means status only: other choices are neutral fills (Tag `soft`, or `strong` for a high priority) and everything else is told by weight. One panel says its colour once: a cell with a coloured top rule has no coloured edge on its cards. A selected destination (Explorer row, view tab) takes the accent wash `bg-accent/14`, never a grey one.
+
+Anything that opens over the page (dialog, menu, popover, editor bubble, companion chat, call review sheet) takes `floatingSurface`: the `bg-floating` ground, white on paper and the sheet's grey on ink, with a 4% accent fall from the top. That is under half a panel's tint, so the page keeps the stronger colour; no dialog adds a gradient of its own. The sidebar carries one 18% to 0 accent fall that runs unbroken from the title row's corner cell down the Explorer.
 
 ## Shapes
 

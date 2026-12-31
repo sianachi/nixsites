@@ -19,6 +19,7 @@ import { PropertyValueDisplay } from '@nix/web-collections/properties/property-v
 import { dueSignal } from '@nix/web-collections/properties/due-signal';
 import { readerToday } from '@nix/web-collections/core/timestamps';
 import { WithCopy } from '@nix/web-collections/properties/copy-value';
+import { viewColour } from '../core/view-colour';
 import { ListCell } from './list-cell';
 
 /** The selection column's key; never a property, so it cannot collide with one. */
@@ -54,6 +55,7 @@ export function buildColumns(
   refusals: CellRefusalStore,
   compact = false,
   isDoneItem: (item: Item) => boolean = (item) => item.properties.completion === true,
+  statusKey: string | null = null,
 ): readonly ListColumn[] {
   const { keys, definitions } = resolveConfiguredColumns(view, schema);
 
@@ -96,12 +98,26 @@ export function buildColumns(
         key,
         header: definition?.label ?? key,
         sortable: true,
-        cell: (item) =>
-          readOnly && refusals.read(item.id, key) === null ? (
-            <PropertyValueDisplay item={item} property={definition} density="cell" />
-          ) : (
-            renderProperty(item, key, definition, write, refusals, undefined, isDoneItem(item))
-          ),
+        cell: (item) => {
+          const value =
+            readOnly && refusals.read(item.id, key) === null ? (
+              <PropertyValueDisplay item={item} property={definition} density="cell" />
+            ) : (
+              renderProperty(item, key, definition, write, refusals, undefined, isDoneItem(item))
+            );
+          if (key !== statusKey || definition === undefined) return value;
+          // The same dot, from the same option index, as the status's board column.
+          const option = definition.options.findIndex((o) => o === item.properties[key]);
+          return (
+            <div className="flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className={cn('size-2 shrink-0 rounded-full', viewColour(option).dot)}
+              />
+              <div className="min-w-0 flex-1">{value}</div>
+            </div>
+          );
+        },
         ...(!readOnly && definition !== undefined && isKnownPropertyType(definition.type)
           ? {
               property: definition,

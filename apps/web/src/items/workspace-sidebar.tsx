@@ -242,7 +242,7 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps): ReactNode {
       }}
       className={cn(
         '@container flex min-h-0 w-full flex-1 flex-col overflow-hidden',
-        props.drawerHeader ? 'bg-background' : 'bg-surface',
+        'bg-surface bg-linear-to-b from-accent/12 to-transparent to-60%',
         chromeSurface,
       )}
     >

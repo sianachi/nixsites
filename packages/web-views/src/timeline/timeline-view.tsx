@@ -9,6 +9,7 @@ import { todayDay } from '@nix/web-collections/core/day-math';
 import { ShownItems } from '@nix/web-collections/core/item-selection-context';
 import { dayFromText, dayText, type CalendarDay } from '@nix/web-collections/core/calendar-dates';
 import { CreateItemControl } from '../core/create-item-control';
+import { accentPanel } from '../core/view-colour';
 import { buildWindow, readScale, stepAnchor, type TimelineScale } from './timeline-scale';
 import { drawable, undrawable, useViewChrome } from '../core/view-chrome';
 import type { ViewRendererProps } from '../core/view-kinds';
@@ -420,7 +421,7 @@ export function TimelineView(props: ViewRendererProps): ReactNode {
       {narrow ? (
         <TimelineAgenda dated={dated} undated={undated} aside={aside} />
       ) : (
-        <Blueprint className="p-3">
+        <Blueprint className={accentPanel}>
           {/* The track owns the wide axis, which is this view's to own - the pane's scroller is
             y-only for exactly this reason. Inside the frame's padding rather than around it, so
             scrolled columns do not slide under the gutter beside the sticky column.

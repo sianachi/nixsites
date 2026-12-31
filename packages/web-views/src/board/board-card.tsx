@@ -22,7 +22,7 @@ import {
 } from '@nix/web-collections/core/container-model';
 import { useItemOpenProps } from '@nix/web-collections/core/item-open-click';
 import { useOptionalItemSelection } from '@nix/web-collections/core/item-selection-context';
-import { SelectCheckbox } from '../core/select-checkbox';
+import { SelectCheckbox, onCardEdge, quietAction } from '../core/select-checkbox';
 import { useItemContextActions } from '@nix/web-collections/core/use-item-context-actions';
 import { CardFields } from '../core/card-property-summary';
 import { staleDismissalKey, type BoardColumn } from './board-grouping';
@@ -176,6 +176,7 @@ function BoardCard(props: BoardCardProps): ReactNode {
   const selecting = selection !== null && selection.selected.size > 0;
 
   const current = readSelectValue(item, property.key);
+  const done = item.properties.completion === true || completion?.isDone(item) === true;
   const titleRef = useRef<HTMLButtonElement>(null);
 
   // The view's `columns` are the properties worth showing on a card face, each as its label and an
@@ -280,13 +281,7 @@ function BoardCard(props: BoardCardProps): ReactNode {
               {/* Beside the draggable title, not inside it, so pressing the box never starts a drag. */}
               {/* Idle it overlaps the title on hover/focus; selecting or on touch it takes its own column. */}
               {!simple || selecting ? (
-                <SelectCheckbox
-                  item={item}
-                  className={cn(
-                    !selecting &&
-                      'absolute left-0 top-0 z-10 bg-view-card pointer-events-none focus-within:pointer-events-auto group-hover:pointer-events-auto pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:opacity-100',
-                  )}
-                />
+                <SelectCheckbox item={item} className={cn(!selecting && onCardEdge)} />
               ) : null}
               <div
                 className={cn(
@@ -306,14 +301,6 @@ function BoardCard(props: BoardCardProps): ReactNode {
                   setDragged(null);
                 }}
               >
-                {!simple && presentation === null ? null : (
-                  <span
-                    aria-hidden="true"
-                    className="hidden shrink-0 text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-fine:block"
-                  >
-                    <Icon icon={GripVertical} size="sm" />
-                  </span>
-                )}
                 <button
                   ref={titleRef}
                   type="button"
@@ -327,29 +314,26 @@ function BoardCard(props: BoardCardProps): ReactNode {
                     focusRing,
                   )}
                 >
-                  <Text variant="h5" as="span" lines={2}>
+                  <Text variant="h5" as="span" lines={2} tone={done ? 'muted' : 'default'}>
                     {item.title || 'Untitled'}
                   </Text>
                 </button>
+                {/* After the title, so its reserved width never indents the title from the fields. */}
+                {!simple && presentation === null ? null : (
+                  <span
+                    aria-hidden="true"
+                    className="hidden shrink-0 text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-fine:block"
+                  >
+                    <Icon icon={GripVertical} size="sm" />
+                  </span>
+                )}
               </div>
-              {simple ? null : <BoardFaces item={item} fields={boardFields} />}
-              {completion === null ? null : (
-                <Button
-                  variant="subtle"
-                  className={cn(
-                    simple && 'order-first shrink-0 text-accent-text',
-                    boardMode === 'guided' && !completion.isDone(item) && 'bg-accent/10',
-                  )}
-                  title={completion.isDone(item) ? 'Reopen task' : 'Mark done'}
-                  aria-pressed={completion.isDone(item)}
-                  aria-label={`Mark ${item.title || 'Untitled'} done`}
-                  onClick={() => {
-                    focusAfterMove('button[aria-pressed]');
-                    completion.toggle(item);
-                  }}
-                >
-                  <Icon icon={completion.isDone(item) ? CircleCheck : Circle} size="sm" />
-                </Button>
+              {simple ? null : (
+                <BoardFaces
+                  item={item}
+                  fields={boardFields}
+                  priorityListed={fields.some((field) => field.key === boardFields.priority?.key)}
+                />
               )}
               {menuItems.length === 0 ? null : (
                 <Menu label={`Move ${item.title || 'Untitled'} to column`} items={menuItems}>
@@ -357,10 +341,7 @@ function BoardCard(props: BoardCardProps): ReactNode {
                     <Button
                       {...trigger}
                       variant="subtle"
-                      className={cn(
-                        simple &&
-                          'shrink-0 pointer-fine:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 any-pointer-coarse:opacity-100',
-                      )}
+                      className={cn(simple && 'shrink-0', quietAction)}
                       title="Move to column"
                       aria-label={`Move ${item.title || 'Untitled'} to column`}
                     >
@@ -368,6 +349,31 @@ function BoardCard(props: BoardCardProps): ReactNode {
                     </Button>
                   )}
                 </Menu>
+              )}
+              {completion === null ? null : (
+                <Button
+                  variant="subtle"
+                  className={cn(
+                    simple && 'order-first shrink-0 text-accent-text',
+                    boardMode === 'guided' && !done && 'bg-accent/10',
+                  )}
+                  title={done ? 'Reopen task' : 'Mark done'}
+                  aria-pressed={done}
+                  aria-label={`Mark ${item.title || 'Untitled'} done`}
+                  onClick={() => {
+                    focusAfterMove('button[aria-pressed]');
+                    completion.toggle(item);
+                  }}
+                >
+                  {/* A finished tick is filled with its column's colour, the tick itself cut out of it. */}
+                  <Icon
+                    icon={done ? CircleCheck : Circle}
+                    size="sm"
+                    {...(done
+                      ? { className: 'fill-(--view-tint,var(--color-muted)) text-view-card' }
+                      : {})}
+                  />
+                </Button>
               )}
             </div>
 
@@ -390,6 +396,7 @@ function BoardCard(props: BoardCardProps): ReactNode {
               item={item}
               fields={fields}
               compact={compact}
+              done={done}
               className="-mx-2 flex flex-col"
               onWrite={onWrite}
             />

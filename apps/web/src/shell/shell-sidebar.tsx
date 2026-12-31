@@ -100,7 +100,7 @@ export function ShellSidebar({
       {!sidebar.visible ? null : narrow ? (
         <SidebarDrawer fixed onClose={onDismiss}>
           {/* design-token-exempt: viewport safe areas keep the close and footer controls reachable. */}
-          <div className="flex min-h-0 min-w-0 w-full flex-col bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+          <div className="flex min-h-0 min-w-0 w-full flex-col bg-surface pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
             {phone ? (
               <MobileWorkspaceBrowser
                 drawerHeader={drawerHeader}

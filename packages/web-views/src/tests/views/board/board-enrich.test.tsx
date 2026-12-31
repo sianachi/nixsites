@@ -71,7 +71,7 @@ afterEach(() => {
 });
 
 describe('board enrichments', () => {
-  it('shows a priority dot and owner initials with text equivalents', () => {
+  it('shows a priority flag and owner initials with text equivalents', () => {
     stubViewport(true);
     renderAt(board({ items: [A], schema: schemaOf(STATUS, PRIORITY, OWNER) }));
     const card = screen.getByRole('button', { name: 'Alpha' }).closest('li') as HTMLElement;

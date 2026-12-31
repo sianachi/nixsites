@@ -70,11 +70,7 @@ export function ViewTypePicker({
   label = 'Add view',
 }: ViewTypePickerProps): ReactNode {
   return (
-    <Popover
-      label={label}
-      trigger={trigger}
-      className="w-md rounded-lg bg-linear-to-br from-accent/10 via-transparent to-accent/5"
-    >
+    <Popover label={label} trigger={trigger} className="w-md rounded-lg">
       {({ close }) => (
         <PickerBody
           onChoose={(recipe) => {

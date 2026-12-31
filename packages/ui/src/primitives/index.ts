@@ -18,6 +18,7 @@ export {
   chromeSurface,
   disabledState,
   dragHandleLineStates,
+  floatingSurface,
   focusRing,
   focusRingInset,
   gridRangeCell,

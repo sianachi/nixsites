@@ -917,20 +917,20 @@ describe('colouring items by a select property', () => {
     localStorage.removeItem(STORED);
   });
 
-  it('colours nothing until a property is chosen, then keeps the choice on this device', async () => {
+  it('colours by status at first, and keeps another choice on this device', async () => {
     renderCalendar({ children: [KICKOFF, BLOCKED] });
     const chip = screen.getByRole('button', { name: 'Kickoff' }).closest('[draggable]');
-
-    expect(chip).not.toHaveClass('border-l-series-1');
-    expect(screen.queryByRole('button', { name: 'open, 1 item' })).not.toBeInTheDocument();
-
-    await user().selectOptions(screen.getByLabelText('Colour by'), 'status');
 
     expect(chip).toHaveClass('border-l-series-1', 'bg-series-1/15');
     expect(screen.getByRole('button', { name: 'Blocked work' }).closest('[draggable]')).toHaveClass(
       'border-l-series-2',
     );
-    expect(localStorage.getItem(STORED)).toBe('status');
+
+    await user().selectOptions(screen.getByLabelText('Colour by'), 'Nothing');
+
+    expect(chip).not.toHaveClass('border-l-series-1');
+    expect(screen.queryByRole('button', { name: 'open, 1 item' })).not.toBeInTheDocument();
+    expect(localStorage.getItem(STORED)).toBe('');
   });
 
   it('counts each kind and hides or shows one with a tap', async () => {

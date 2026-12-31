@@ -14,7 +14,7 @@ import { cn } from '../lib/cn';
 import { blueprintFrame } from '../primitives/Blueprint';
 import { Icon } from '../primitives/Icon';
 import { Text } from '../primitives/Text';
-import { focusRingInset } from '../primitives/interaction';
+import { floatingSurface, focusRingInset } from '../primitives/interaction';
 import { Button } from './Button';
 import { ScrollRegion } from './ScrollRegion';
 
@@ -373,9 +373,8 @@ export function Dialog(props: DialogProps): ReactNode {
         'm-auto p-0 shadow-lg outline-none',
         // Opaque, unlike a card: a transparent line drawing over live content is unreadable, and
         // this is the one place in the system where a surface has to sit on top of another.
-        'bg-background text-foreground',
-        !titleHidden && 'rounded-lg bg-linear-to-br from-accent/7 via-transparent to-transparent',
-        titleIcon && !titleHidden && 'from-accent/10 to-accent/5',
+        floatingSurface,
+        'rounded-lg',
         // design-token-exempt: 560px is a comfortable reading measure for a modal, not a step on
         // any scale - the same category as the shell's sidebar and panel widths, which
         // packages/web-foundation/src/layout/regions.ts keeps out of the token sheet for the same reason. Making it a

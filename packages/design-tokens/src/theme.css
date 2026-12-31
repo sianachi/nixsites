@@ -322,8 +322,21 @@
 /* Opaque fills keep scrolling content out of sticky headings and pinned cells.
    Resolve the mix at the element so a palette preview uses its own surfaces. */
 @theme inline {
-  /* A small highlight separates the raised surface from the brightest part of a tint on ink. */
-  --color-view-card: color-mix(in srgb, var(--color-surface-raised) 95%, var(--color-neutral-100));
+  /* A small highlight separates the raised surface from the brightest part of a tint on ink. A
+     tinted panel names its hue in --view-tint; on ink its cards take a little of it, because a
+     neutral grey card looks pasted onto a coloured panel. On paper the cards stay white. */
+  --color-view-card: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--color-surface-raised) 95%, var(--color-neutral-100)),
+    var(--view-tint, var(--color-surface-raised)) var(--view-card-tint, 0%)
+  );
+  /* Dialogs, menus and popovers: paper on paper, but on ink the sheet's grey, because a layer
+     darker than the page it covers reads as a hole in it. */
+  --color-floating: color-mix(
+    in srgb,
+    var(--color-background),
+    var(--color-surface) var(--floating-lift, 0%)
+  );
   --color-view-header: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface));
   --color-view-row: color-mix(in srgb, var(--color-accent) 4%, var(--color-background));
   --color-view-selected: color-mix(in srgb, var(--color-accent) 16%, var(--color-surface-raised));
@@ -384,6 +397,8 @@
     --color-bg: #17181a;
     --color-surface: #1f2123;
     --color-surface-raised: #2a2c2e;
+    --view-card-tint: 10%;
+    --floating-lift: 100%;
     --color-chrome-floating: color-mix(in srgb, #1f2123 72%, transparent);
     --color-text: #e8e9ea;
     --color-divider: color-mix(in srgb, #e8e9ea 18%, transparent);
@@ -438,6 +453,8 @@
   --color-bg: #17181a;
   --color-surface: #1f2123;
   --color-surface-raised: #2a2c2e;
+  --view-card-tint: 10%;
+  --floating-lift: 100%;
   --color-chrome-floating: color-mix(in srgb, #1f2123 72%, transparent);
   --color-text: #e8e9ea;
   --color-divider: color-mix(in srgb, #e8e9ea 18%, transparent);
@@ -480,6 +497,8 @@
   --color-bg: #ffffff;
   --color-surface: #f6f7f9;
   --color-surface-raised: #ffffff;
+  --view-card-tint: 0%;
+  --floating-lift: 0%;
   --color-chrome-floating: color-mix(in srgb, #ffffff 78%, transparent);
   --color-text: #1d1f20;
   --color-divider: color-mix(in srgb, #1d1f20 16%, transparent);

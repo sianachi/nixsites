@@ -39,13 +39,17 @@ const tagVariants = cva(
          * which ground the tag is sitting on.
          */
         muted: 'border-transparent bg-foreground/5 text-muted',
+        /** A value on a card: a neutral fill in place of the outline, so it never reads as a control. */
+        soft: 'border-transparent bg-foreground/7 text-foreground/80',
+        /** The same on a card, for the value that needs attention: weight and ink, never a hue. */
+        strong: 'border-transparent bg-foreground/14 font-bold text-foreground',
       },
     },
     defaultVariants: { tone: 'neutral' },
   },
 );
 
-export type TagTone = 'neutral' | 'accent' | 'muted';
+export type TagTone = 'neutral' | 'accent' | 'muted' | 'soft' | 'strong';
 
 export type TagProps = Omit<ComponentPropsWithRef<'span'>, 'style'> & {
   tone?: TagTone;

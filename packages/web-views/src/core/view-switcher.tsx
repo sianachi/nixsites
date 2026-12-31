@@ -314,7 +314,7 @@ function SwitcherTab({
           'relative flex shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-sm min-h-(--control-md) pointer-coarse:min-h-(--control-lg)',
           focusRing,
           active
-            ? 'border-divider bg-foreground/7 text-foreground'
+            ? 'border-accent/40 bg-accent/14 text-foreground'
             : 'border-transparent text-muted hover:bg-foreground/5',
         ].join(' ')}
       >

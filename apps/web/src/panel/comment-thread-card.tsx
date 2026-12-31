@@ -261,7 +261,7 @@ export function ThreadCard({
         <div
           className={
             inline
-              ? 'sticky bottom-0 -mb-1 bg-background pb-1 group-has-[form]/thread:static'
+              ? 'sticky bottom-0 -mb-1 bg-floating pb-1 group-has-[form]/thread:static'
               : undefined
           }
         >

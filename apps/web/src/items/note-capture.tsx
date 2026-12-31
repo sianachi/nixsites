@@ -127,10 +127,6 @@ export function NoteCapture({
         </div>
       }
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-linear-to-br from-accent/12 via-transparent to-accent/5"
-      />
       <form
         id={formId}
         onSubmit={(event) => {

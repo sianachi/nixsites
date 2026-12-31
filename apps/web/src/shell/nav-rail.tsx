@@ -635,7 +635,7 @@ export function NavRail({
     <nav
       aria-label="Destinations"
       className={cn(
-        'flex min-h-0 shrink-0 overflow-y-auto overscroll-contain border-r border-divider bg-surface',
+        'flex min-h-0 shrink-0 overflow-y-auto overscroll-contain border-r border-divider bg-surface bg-linear-to-b from-accent/12 to-transparent to-60%',
         chromeSurface,
       )}
     >

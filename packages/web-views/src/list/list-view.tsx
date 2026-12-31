@@ -587,8 +587,15 @@ export function ListView(props: ListViewProps): ReactNode {
             cell: (item: Item) => <SelectCheckbox item={item} />,
           } satisfies TableColumn<Item>,
         ]),
-    ...buildColumns(view, container.schema, gesturesFor, write, refusalStore, compact, (item) =>
-      isDone(item, fields),
+    ...buildColumns(
+      view,
+      container.schema,
+      gesturesFor,
+      write,
+      refusalStore,
+      compact,
+      (item) => isDone(item, fields),
+      statusProperty?.key ?? null,
     ),
   ];
   const sort = sortBy === null ? undefined : { columnKey: sortBy, direction };

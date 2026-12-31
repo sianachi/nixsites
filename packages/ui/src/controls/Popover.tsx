@@ -10,7 +10,7 @@ import {
 
 import { cn } from '../lib/cn';
 import { blueprintFrame } from '../primitives/Blueprint';
-import { chromeSurface } from '../primitives/interaction';
+import { chromeSurface, floatingSurface } from '../primitives/interaction';
 import { useAnchoredPanel } from './use-anchored-panel';
 
 /**
@@ -247,7 +247,8 @@ function PopoverPanel(props: PopoverPanelProps): ReactNode {
       onKeyDown={onKeyDown}
       className={cn(
         blueprintFrame,
-        'fixed inset-auto z-50 m-0 flex flex-col gap-3 overflow-y-auto bg-background p-3 text-foreground shadow-md',
+        'fixed inset-auto z-50 m-0 flex flex-col gap-3 overflow-y-auto p-3 shadow-md',
+        floatingSurface,
         chromeSurface,
         // design-token-exempt: the same reading-measure floor and phone bottom-sheet concession as
         // `<Menu>`'s panel, so a popover and a menu opened from one toolbar look like one family.

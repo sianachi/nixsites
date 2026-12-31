@@ -1,4 +1,11 @@
-import { Icon, Text, chromeSurface, placeFloatingMenu, readViewportBounds } from '@nix/ui';
+import {
+  Icon,
+  Text,
+  chromeSurface,
+  floatingSurface,
+  placeFloatingMenu,
+  readViewportBounds,
+} from '@nix/ui';
 import type { Editor } from '@tiptap/react';
 import {
   BetweenHorizontalEnd,
@@ -293,7 +300,8 @@ export function TableMenu({ editor }: { readonly editor: Editor }): ReactNode {
       aria-keyshortcuts="Alt+F10"
       style={{ left, top, maxWidth, maxHeight }} // design-token-exempt: position and size are measured against the visible viewport.
       className={[
-        'fixed z-20 flex items-center gap-2 overflow-x-auto overscroll-x-contain rounded-md border border-divider bg-surface p-1 shadow-md',
+        'fixed z-20 flex items-center gap-2 overflow-x-auto overscroll-x-contain rounded-md border border-divider p-1 shadow-md',
+        floatingSurface,
         chromeSurface,
         placement.pinned ? '' : '-translate-y-full',
       ].join(' ')}

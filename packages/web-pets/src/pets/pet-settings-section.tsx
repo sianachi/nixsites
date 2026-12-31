@@ -633,7 +633,7 @@ export function PetSettingsEditor({
         </Text>
       ) : null}
       {dirty ? (
-        <div className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t border-divider bg-background py-3">
+        <div className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t border-divider bg-floating py-3">
           {keyPending ? null : (
             <>
               <Button type="submit" variant="primary" disabled={saving}>

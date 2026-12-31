@@ -136,8 +136,8 @@ export function HabitRow({
     <tr
       className={cn(
         compact
-          ? 'grid grid-cols-7 border-b border-divider @lg:table-row'
-          : 'block border-b border-divider @lg:table-row',
+          ? 'grid grid-cols-7 border-b border-divider bg-view-row @lg:table-row'
+          : 'block border-b border-divider bg-view-row @lg:table-row',
       )}
     >
       <th

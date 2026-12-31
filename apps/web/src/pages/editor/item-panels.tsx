@@ -57,8 +57,7 @@ export function ItemPanels({
           className={cn(
             // design-token-exempt: Dialog measures the keyboard-adjusted visual viewport.
             'overflow-hidden max-h-[var(--sheet-viewport-height,100dvh)]',
-            overview &&
-              'sm:max-w-3xl sm:rounded-lg bg-linear-to-br from-accent/10 via-transparent to-accent/5',
+            overview && 'sm:max-w-3xl',
             // design-token-exempt: centre within the visible area above an on-screen keyboard.
             !slideOver && phone
               ? 'rounded-none sm:w-full sm:max-w-full sm:h-[var(--sheet-viewport-height,100dvh)] sm:mt-[var(--sheet-viewport-top,0%)]'

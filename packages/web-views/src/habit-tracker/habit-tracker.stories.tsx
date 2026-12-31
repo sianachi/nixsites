@@ -299,7 +299,7 @@ export const WeekPhone = {
   ...Today,
   parameters: { viewport: { defaultViewport: 'mobile1' } },
   play: async ({ canvasElement }: { readonly canvasElement: HTMLElement }): Promise<void> => {
-    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Show week' }));
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Week' }));
   },
 };
 function InsightsStory({

@@ -20,6 +20,7 @@ import {
 } from './matrix-axes';
 import { MatrixCard, type CellChoice } from './matrix-card';
 import { BulkMove } from './matrix-bulk';
+import { isDone, listFields } from '../list/list-fields';
 import { CellCards, ColumnHeader, LoadLine } from './matrix-cells';
 import { loadField, readShowEmpty, writeShowEmpty } from './matrix-load';
 
@@ -76,6 +77,7 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
     }
   });
   const properties = container.schema?.properties ?? [];
+  const doneFields = listFields(properties);
   const resolution = resolveAxes(properties, view);
 
   const chrome = useViewChrome({
@@ -121,7 +123,7 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
   const columnAll = groupItems(columns, chrome.items, view.groupOrder, true);
   const labelOf = (address: CellAddress): string =>
     `${rowAll.find((g) => g.group === address.row)?.label ?? ''}, ${columnAll.find((g) => g.group === address.column)?.label ?? ''}`;
-  const tintOf = (address: CellAddress): ReturnType<typeof quadrantTint> =>
+  const tintOf = (address: CellAddress): string =>
     quadrantTint(
       rowAll.findIndex((g) => g.group === address.row),
       columnAll.findIndex((g) => g.group === address.column),
@@ -224,10 +226,10 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
         item={item}
         current={current}
         entering={landed.has(item.id)}
-        tint={tintOf(current).card}
         cells={cells}
         fields={cardFields}
         dragging={dragged === item.id}
+        done={item.properties.completion === true || isDone(item, doneFields)}
         titleRef={(element) => {
           if (element === null) titleRefs.current.delete(item.id);
           else titleRefs.current.set(item.id, element);
@@ -346,7 +348,7 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
                     {...dropTarget(address)}
                     className={cn(
                       'flex flex-col gap-1.5 rounded-md p-2.5',
-                      tintOf(address).cell,
+                      tintOf(address),
                       dropOutline(address),
                     )}
                   >
@@ -413,7 +415,7 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
                         {...dropTarget(address)}
                         className={cn(
                           'min-w-48 border border-divider p-3 align-top',
-                          tintOf(address).cell,
+                          tintOf(address),
                           dropOutline(address),
                         )}
                       >

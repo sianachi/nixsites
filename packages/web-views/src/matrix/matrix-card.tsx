@@ -22,7 +22,7 @@ import { useOptionalItemSelection } from '@nix/web-collections/core/item-selecti
 import { useItemContextActions } from '@nix/web-collections/core/use-item-context-actions';
 import { useCompactCollection } from '@nix/web-foundation/layout/zen-presentation';
 import { CardFields } from '../core/card-property-summary';
-import { SelectCheckbox } from '../core/select-checkbox';
+import { SelectCheckbox, onCardEdge, quietAction } from '../core/select-checkbox';
 import { cellValue, type CellAddress } from './matrix-axes';
 
 export interface CellChoice {
@@ -36,10 +36,9 @@ export interface MatrixCardProps {
   readonly cells: readonly CellChoice[];
   readonly fields: readonly PropertyDefinition[];
   readonly dragging: boolean;
+  readonly done: boolean;
   /** Draws the card in with a short entrance: it has just landed here. */
   readonly entering: boolean;
-  /** The card's left rule, the tint of the quadrant it sits in. */
-  readonly tint: string;
   readonly titleRef: (element: HTMLButtonElement | null) => void;
   readonly onDragStart: () => void;
   readonly onDragEnd: () => void;
@@ -59,8 +58,8 @@ export function MatrixCard(props: MatrixCardProps): ReactNode {
     cells,
     fields,
     dragging,
+    done,
     entering,
-    tint,
     titleRef,
     onDragStart,
     onDragEnd,
@@ -72,7 +71,8 @@ export function MatrixCard(props: MatrixCardProps): ReactNode {
   const compact = useCompactCollection();
   const itemActions = useItemContextActions(onOpen);
   const openProps = useItemOpenProps(onOpen);
-  const isSelected = useOptionalItemSelection()?.selected.has(item.id) === true;
+  const selected = useOptionalItemSelection()?.selected;
+  const isSelected = selected?.has(item.id) === true;
   const title = item.title.length > 0 ? item.title : 'Untitled';
 
   return (
@@ -88,13 +88,12 @@ export function MatrixCard(props: MatrixCardProps): ReactNode {
             className={cn(
               blueprintFrame,
               'group flex flex-col gap-1.5 bg-view-card border-foreground/10 p-3 shadow-sm',
-              tint,
               dragging ? 'opacity-45' : '',
               isSelected && 'bg-view-selected outline-2 -outline-offset-2 outline-accent',
             )}
           >
-            <div className="flex items-start gap-1">
-              <SelectCheckbox item={item} />
+            <div className="relative flex items-start gap-1">
+              <SelectCheckbox item={item} className={cn(selected?.size === 0 && onCardEdge)} />
               <div
                 className="flex min-w-0 flex-1 cursor-grab items-start gap-0.5 active:cursor-grabbing"
                 draggable
@@ -106,16 +105,6 @@ export function MatrixCard(props: MatrixCardProps): ReactNode {
                 }}
                 onDragEnd={onDragEnd}
               >
-                {/* The grip: seen on hover or focus, always on touch. The whole row drags. */}
-                <Icon
-                  icon={GripVertical}
-                  size="sm"
-                  aria-hidden
-                  className={cn(
-                    'mt-0.5 shrink-0 text-muted opacity-0 group-hover:opacity-80 group-focus-within:opacity-80',
-                    compact ? 'any-pointer-coarse:hidden' : 'any-pointer-coarse:opacity-60',
-                  )}
-                />
                 <button
                   ref={titleRef}
                   type="button"
@@ -125,10 +114,21 @@ export function MatrixCard(props: MatrixCardProps): ReactNode {
                     focusRing,
                   )}
                 >
-                  <Text variant="h5" as="span" lines={2}>
+                  <Text variant="h5" as="span" lines={2} tone={done ? 'muted' : 'default'}>
                     {title}
                   </Text>
                 </button>
+                {/* The grip: seen on hover or focus, always on touch. The whole row drags. After
+                    the title, so its width never indents the title from the fields. */}
+                <Icon
+                  icon={GripVertical}
+                  size="sm"
+                  aria-hidden
+                  className={cn(
+                    'mt-0.5 shrink-0 text-muted opacity-0 group-hover:opacity-80 group-focus-within:opacity-80',
+                    compact ? 'any-pointer-coarse:hidden' : 'any-pointer-coarse:opacity-60',
+                  )}
+                />
               </div>
 
               {/* A menu of cells rather than a select: a select commits on a single arrow press and
@@ -145,7 +145,12 @@ export function MatrixCard(props: MatrixCardProps): ReactNode {
                 }))}
               >
                 {(trigger) => (
-                  <Button {...trigger} variant="subtle" aria-label={`Move ${title} to`}>
+                  <Button
+                    {...trigger}
+                    variant="subtle"
+                    className={quietAction}
+                    aria-label={`Move ${title} to`}
+                  >
                     <Icon icon={ArrowRightLeft} size="sm" />
                   </Button>
                 )}
@@ -156,6 +161,7 @@ export function MatrixCard(props: MatrixCardProps): ReactNode {
               item={item}
               fields={fields}
               compact={compact}
+              done={done}
               className="-mx-2 flex flex-col"
               onWrite={onWrite}
             />

@@ -26,6 +26,7 @@ const PROBE_CLASSES = [
   'bg-view-row',
   'bg-view-selected',
   'bg-view-card',
+  'bg-floating',
   'text-foreground',
   'text-accent-text',
   'hover:bg-accent-hover',
@@ -112,7 +113,8 @@ describe('Tailwind v4 compiles the theme', () => {
     'mixes the view %s on the local palette',
     (role) => {
       const rule = output.split(`.bg-view-${role} {`)[1]?.split('}')[0];
-      expect(rule).toContain('background-color: color-mix(in srgb, var(--color-');
+      expect(rule).toMatch(/background-color: color-mix\(\s*in srgb,/);
+      expect(rule).toContain('var(--color-');
       expect(rule).not.toContain('transparent');
     },
   );

@@ -192,7 +192,7 @@ function CommandHarness({ action }: { readonly action: 'move' | 'delete' }) {
 }
 
 function openWeekDay(day: string): void {
-  fireEvent.click(screen.getByRole('button', { name: 'Show week' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Week' }));
   fireEvent.click(screen.getByRole('button', { name: `Read, ${spokenDayName(day)}, not done` }));
 }
 
@@ -425,7 +425,7 @@ describe('habit tracker user flows', () => {
     vi.setSystemTime(new Date('2026-03-18T23:00:00Z'));
     tracker = { ...tracker, timezone: 'Asia/Tokyo', target: 1, unit: 'times' };
     mount();
-    fireEvent.click(screen.getByRole('button', { name: 'Show week' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Week' }));
     expect(
       screen.getByRole('button', { name: `Read, ${spokenDayName('2026-03-20')}, upcoming` }),
     ).toBeDisabled();
@@ -440,7 +440,7 @@ describe('habit tracker user flows', () => {
   it('checks a plain habit in with one tap on its week cell, named for the spoken day', async () => {
     tracker = { ...tracker, target: 1, unit: 'times', checkIns: [] };
     mount();
-    fireEvent.click(screen.getByRole('button', { name: 'Show week' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Week' }));
     await act(async () => {
       fireEvent.click(
         screen.getByRole('button', { name: `Read, ${spokenDayName('2026-03-18')}, not done` }),
@@ -454,7 +454,7 @@ describe('habit tracker user flows', () => {
     tracker = { ...tracker, target: 1, unit: 'times', checkIns: [] };
     saveCheckIn.mockImplementation(() => new Promise(() => undefined));
     mount();
-    fireEvent.click(screen.getByRole('button', { name: 'Show week' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Week' }));
     const cell = screen.getByRole('button', {
       name: `Read, ${spokenDayName('2026-03-18')}, not done`,
     });
@@ -546,7 +546,7 @@ describe('habit tracker user flows', () => {
 
   it('allows custom weekday selection and navigation to a previous week', () => {
     mount();
-    fireEvent.click(screen.getByRole('button', { name: 'Show week' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Week' }));
     fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
     expect(screen.getByText('2026-03-09 to 2026-03-15')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Add a habit' }));
@@ -682,20 +682,20 @@ describe('habit tracker narrow-screen default', () => {
     stubViewport(false);
     mount();
     expect(screen.getByRole('heading', { name: 'Today' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Show week' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Week' })).toBeVisible();
   });
 
   it('defaults to Today on a wide screen as well', () => {
     stubViewport(true);
     mount();
     expect(screen.getByRole('heading', { name: 'Today' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Show week' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Week' })).toBeVisible();
   });
 
   it("keeps the person's own choice over the narrow-screen default", () => {
     stubViewport(false);
     mount();
-    fireEvent.click(screen.getByRole('button', { name: 'Show week' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Week' }));
     expect(screen.getByRole('heading', { name: 'This week' })).toBeVisible();
   });
 });

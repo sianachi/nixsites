@@ -10,7 +10,8 @@ import {
 } from '@nix/web-collections/core/container-model';
 import { useClickSelects } from '@nix/web-collections/core/item-open-click';
 import { useOptionalItemSelection } from '@nix/web-collections/core/item-selection-context';
-import { SelectCheckbox } from '../core/select-checkbox';
+import { SelectCheckbox, quietAction } from '../core/select-checkbox';
+import { isDone, listFields } from '../list/list-fields';
 import { useCompactCollection } from '@nix/web-foundation/layout/zen-presentation';
 import { CardFields } from '../core/card-property-summary';
 import { useItemContextActions } from '@nix/web-collections/core/use-item-context-actions';
@@ -72,6 +73,7 @@ export function GalleryCard(props: GalleryCardProps): ReactNode {
   const selection = useOptionalItemSelection();
   const isSelected = selection?.selected.has(item.id) === true;
   const isFileCard = item.type === 'file' && !item.hasChildren;
+  const done = item.properties.completion === true || isDone(item, listFields(schema));
   const coverValue = cover.kind === 'ready' ? readPropertyText(item, cover.property.key) : '';
 
   // Each field is a value; an empty one shows its name so it can be filled in from the card.
@@ -192,19 +194,21 @@ export function GalleryCard(props: GalleryCardProps): ReactNode {
                 focusRing,
               )}
             >
-              <Text variant="h5" as="span" lines={2}>
+              <Text variant="h5" as="span" lines={2} tone={done ? 'muted' : 'default'}>
                 {item.title || 'Untitled'}
               </Text>
             </button>
           </h3>
 
-          {/* **Always on screen, never only on hover.** A hover-revealed control is invisible to a
-          tap - there is no hover state on a touch screen - which was the whole of the complaint
-          this answers: "no easy way to put images on grids". `z-20` clears the title button's
+          {/* **Always on screen on touch, where nothing hovers** - which was the whole of the
+          complaint this answers: "no easy way to put images on grids". With a mouse it waits for
+          hover or focus, so it does not compete with the picture and the title. `z-20` clears the title button's
           stretched hit area above it (see the `z-10` note on the fields below, which faces the
           same problem one layer down) and the `bg-view-card` wrapper is what keeps a transparent
           icon button legible sitting on top of an arbitrary photograph. */}
-          <div className="absolute right-2 top-2 z-20 flex rounded-md bg-view-card">
+          <div
+            className={cn('absolute right-2 top-2 z-20 flex rounded-md bg-view-card', quietAction)}
+          >
             <Button
               variant="subtle"
               aria-label={`Preview ${item.title || 'Untitled'}`}
@@ -270,6 +274,7 @@ export function GalleryCard(props: GalleryCardProps): ReactNode {
             item={item}
             fields={fields}
             compact={compact}
+            done={done}
             className="relative z-10 -mx-2 flex flex-wrap gap-x-1"
             onWrite={onWrite}
           />
