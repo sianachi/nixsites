@@ -54,6 +54,52 @@ afterEach(() => {
 });
 
 describe('the live notifications inbox', () => {
+  it('keeps a new arrival and the original unread row after a failed bulk read', async () => {
+    const first = {
+      id: '11111111-1111-4111-8111-111111111111',
+      kind: 'system',
+      title: 'First',
+      body: '',
+      itemId: null,
+      workspaceId: null,
+      createdAt: '2026-09-29T09:00:00.000Z',
+      readAt: null,
+    };
+    const next = { ...first, id: '22222222-2222-4222-8222-222222222222', title: 'Second' };
+    let resolveRefusal!: (response: Response) => void;
+    const refused = new Promise<Response>((resolve) => {
+      resolveRefusal = resolve;
+    });
+    const pages = vi
+      .fn()
+      .mockResolvedValueOnce(page({ revision: 4, items: [first], unread: 1 }))
+      .mockReturnValueOnce(refused)
+      .mockResolvedValueOnce(page({ revision: 5, items: [next, first], unread: 2 }))
+      .mockResolvedValueOnce(Response.json({ unread: 0 }));
+    const client = testClient(pages);
+    vi.spyOn(client, 'stream').mockImplementation(({ signal }) =>
+      Promise.resolve(idleChanges(signal, 5)),
+    );
+    const { result } = renderHook(() => useNotificationsInbox(), { wrapper: wrapper(client) });
+    await tick(0);
+    act(() => {
+      result.current.markAllRead();
+    });
+    await tick(300);
+    expect(result.current.unread).toBe(2);
+    resolveRefusal(new Response('{}', { status: 403 }));
+    await tick(0);
+    expect(result.current.items.map((row) => row.readAt)).toEqual([null, null]);
+    expect(result.current.unread).toBe(2);
+    expect(result.current.error).toContain('Could not mark');
+    act(() => {
+      result.current.markAllRead();
+    });
+    await tick(0);
+    expect(result.current.unread).toBe(0);
+    expect(result.current.error).toBeNull();
+  });
+
   it('keeps the applied inbox when a change triggers a stale read', async () => {
     const pages = vi
       .fn()

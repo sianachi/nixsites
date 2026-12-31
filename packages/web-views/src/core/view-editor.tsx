@@ -504,6 +504,13 @@ function SettingsViews({ container, onClose, initialViewId }: ViewEditorProps): 
                     </Text>
                   ) : null}
                   <StructuredViewConfiguration
+                    savedItemId={
+                      container.views?.views.some(
+                        (saved) => saved.id === current.id && saved.kind === current.kind,
+                      )
+                        ? container.itemId
+                        : null
+                    }
                     key={current.id}
                     view={current}
                     fields={effectiveFields}

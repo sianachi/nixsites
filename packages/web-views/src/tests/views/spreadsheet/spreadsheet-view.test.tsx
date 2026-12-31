@@ -4,7 +4,7 @@ import { useState, type ReactElement, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { UndoProvider, useUndo } from '@nix/ui';
+import { StatusLine, UndoProvider, useUndo } from '@nix/ui';
 import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { aContainer } from '@nix/web-collections/testing/container-fixture';
 import { aView, item, property, schemaOf } from '@nix/web-collections/testing/view-fixture';
@@ -98,6 +98,7 @@ function sheetWith(options: {
         return {
           saved: 0,
           refused: planWrites.map((write) => ({
+            itemId: write.itemId,
             label: write.label,
             reason: options.refuse ?? '',
           })),
@@ -183,7 +184,12 @@ describe('editing a cell', () => {
   });
 
   it('surfaces the server refusal beside the grid after the optimistic value is rolled back', async () => {
-    renderAt(sheetWith({ items: [ALPHA], refuse: 'Not one of the options.' }));
+    renderAt(
+      <UndoProvider>
+        {sheetWith({ items: [ALPHA], refuse: 'Not one of the options.' })}
+        <StatusLine />
+      </UndoProvider>,
+    );
 
     grid().focus();
     pressOnGrid('ArrowRight');
@@ -196,6 +202,7 @@ describe('editing a cell', () => {
     expect(
       await screen.findByText('Status for Alpha: Not one of the options.'),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     // Rolled back: the cell shows what is really stored.
     expect(screen.getByRole('gridcell', { name: 'Status for Alpha, open' })).toBeInTheDocument();
   });
@@ -419,6 +426,47 @@ describe('ranges and the clipboard', () => {
     expect(screen.getByRole('gridcell', { name: 'Status for Beta, done' })).toBeInTheDocument();
   });
 
+  it('only restores accepted rows and retries the refused part of a paste Undo', async () => {
+    const third = item('item-c', 'Gamma', 3, { status: 'lost' });
+    const batch = vi
+      .fn<ContainerData['setPropertiesMany']>()
+      .mockResolvedValueOnce({
+        saved: 2,
+        refused: [{ itemId: BETA.id, label: 'Beta', reason: 'Locked' }],
+      })
+      .mockResolvedValueOnce({
+        saved: 1,
+        refused: [{ itemId: third.id, label: 'Gamma', reason: 'Try again' }],
+      })
+      .mockResolvedValueOnce({ saved: 1, refused: [] });
+    const container = aContainer({
+      schema: SCHEMA,
+      children: [ALPHA, BETA, third],
+      setPropertiesMany: batch,
+    });
+    renderAt(
+      <UndoProvider>
+        <SpreadsheetView container={container} view={aView({ kind: 'sheet' })} onOpen={vi.fn()} />
+        <StatusLine />
+      </UndoProvider>,
+    );
+    grid().focus();
+    pressOnGrid('ArrowRight');
+    fireEvent.paste(grid(), { clipboardData: { getData: () => 'held\nheld\nheld' } });
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(await screen.findByText('Pasted into 2 rows')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(batch.mock.calls[1]?.[0]).toEqual([
+      { itemId: ALPHA.id, label: 'Alpha', properties: { status: 'open' } },
+      { itemId: third.id, label: 'Gamma', properties: { status: 'lost' } },
+    ]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry Undo' }));
+    expect(batch.mock.calls[2]?.[0]).toEqual([
+      { itemId: third.id, label: 'Gamma', properties: { status: 'lost' } },
+    ]);
+    expect(await screen.findByText(/Undid: Pasted into 2 rows/)).toBeVisible();
+  });
+
   it('answers a lone Ctrl+D rather than silently ignoring it', () => {
     renderAt(sheetWith({ items: [ALPHA] }));
 
@@ -442,19 +490,11 @@ describe('ranges and the clipboard', () => {
     expect(writes).toEqual([{ itemId: 'item-b', bag: { status: 'open' } }]);
   });
 
-  it('undoes a fill down through the shared undo history, restoring the old values', () => {
-    function UndoButton(): ReactNode {
-      const undo = useUndo();
-      return (
-        <button type="button" onClick={() => void undo.undoLatest()}>
-          Undo last
-        </button>
-      );
-    }
+  it('undoes a fill down through the shared undo history, restoring the old values', async () => {
     renderAt(
       <UndoProvider>
         {sheetWith({ items: [ALPHA, BETA] })}
-        <UndoButton />
+        <StatusLine />
       </UndoProvider>,
     );
 
@@ -462,7 +502,7 @@ describe('ranges and the clipboard', () => {
     pressOnGrid('ArrowRight');
     pressOnGrid('ArrowDown', { shiftKey: true });
     pressOnGrid('d', { ctrlKey: true });
-    fireEvent.click(screen.getByRole('button', { name: 'Undo last' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
 
     expect(writes).toEqual([
       { itemId: 'item-b', bag: { status: 'open' } },
@@ -679,6 +719,18 @@ describe('selecting by pointer', () => {
     expect(screen.getByText('2 × 2 selected')).toBeInTheDocument();
   });
 
+  it('identifies the numeric cell when a displayed formula is outside the stored-number sum', () => {
+    const schema = schemaOf(
+      property('count', 'Count', 'number'),
+      property('half', 'Half', 'formula'),
+    );
+    renderAt(sheetWith({ schema, items: [item('a', 'Alpha', 1, { count: 10, half: 5 })] }));
+    grid().focus();
+    pressOnGrid('ArrowRight');
+    pressOnGrid('ArrowRight', { shiftKey: true });
+    expect(screen.getByText(/2 filled · 1 of 2 cells included \(B1\) · Sum 10/)).toBeVisible();
+  });
+
   it('sums, averages and counts the selection without a formula', () => {
     const first = item('item-a', 'Alpha', 1, { count: 3 });
     const second = item('item-b', 'Beta', 2, { count: 5 });
@@ -736,6 +788,56 @@ describe('the column menu', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Select column' }));
 
     expect(screen.getByText('2 × 1 selected')).toBeInTheDocument();
+  });
+
+  it.each([
+    [true, 'Yes'],
+    [false, 'No'],
+  ] as const)('filters stored checkbox %s using its displayed label', async (value, label) => {
+    const user = userEvent.setup();
+    const schema = schemaOf(property('ready', 'Ready', 'checkbox'));
+    renderAt(
+      withUndo(
+        sheetWith({
+          schema,
+          items: [item('a', 'Alpha', 1, { ready: value }), item('b', 'Beta', 2, { ready: !value })],
+        }),
+      ),
+    );
+    await user.click(screen.getByRole('button', { name: 'Column menu for Ready' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Filter to “' + label + '”' }));
+    expect(
+      screen.getByRole('button', { name: 'Ready: ' + label + ', clear filter' }),
+    ).toBeVisible();
+    expect(screen.getByRole('gridcell', { name: /Ready for Alpha/ })).toBeVisible();
+    expect(screen.queryByRole('gridcell', { name: /Ready for Beta/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Undo last' }));
+    expect(screen.getByRole('gridcell', { name: /Ready for Beta/ })).toBeVisible();
+  });
+
+  it('filters to any of the stored tags, keeping commas inside a tag', async () => {
+    const user = userEvent.setup();
+    const schema = schemaOf(property('tags', 'Tags', 'multi_select'));
+    renderAt(
+      withUndo(
+        sheetWith({
+          schema,
+          items: [
+            item('a', 'Alpha', 1, { tags: ['Tea, green', 'Jam'] }),
+            item('b', 'Beta', 2, { tags: ['Jam'] }),
+            item('c', 'Gamma', 3, { tags: ['Tea'] }),
+          ],
+        }),
+      ),
+    );
+    await user.click(screen.getByRole('button', { name: 'Column menu for Tags' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Filter to any of 2 tags' }));
+    expect(
+      screen.getByRole('button', { name: /Tags: any of .*Tea, green.*Jam.*clear filter/ }),
+    ).toBeVisible();
+    expect(screen.getByRole('gridcell', { name: /Tags for Alpha/ })).toBeVisible();
+    expect(screen.getByRole('gridcell', { name: /Tags for Beta/ })).toBeVisible();
+    expect(screen.queryByRole('gridcell', { name: /Tags for Gamma/ })).toBeNull();
   });
 
   it('filters to the active row’s value as a chip that clears, with Undo', async () => {

@@ -55,6 +55,8 @@ export function ItemDialogs({
           itemId={itemId}
           // Straight from the tree node, which already carries it - the scope picker is hidden for
           // an item with nothing inside rather than offering a question with one real answer.
+          workspaceId={workspaceId}
+          itemType={tree.find(itemId)?.type}
           hasChildren={tree.find(itemId)?.hasChildren ?? false}
           onClose={() => {
             onClose();

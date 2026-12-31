@@ -179,11 +179,22 @@ const automationActionPreviewSchema = z.object({
   body: z.string().nullable(),
 });
 
-export const automationTestResponseSchema = z.object({
-  wouldRun: z.boolean(),
-  reason: z.string().nullable(),
-  actions: z.array(automationActionPreviewSchema),
-});
+export const automationTestResponseSchema = z
+  .object({
+    wouldRun: z.boolean(),
+    reason: z.string().nullable(),
+    actions: z.array(automationActionPreviewSchema),
+    conditionsEvaluated: z.boolean().optional(),
+    wouldRunIfEnabled: z.boolean().nullable().default(null),
+  })
+  .transform((preview) => ({
+    ...preview,
+    // Older servers only reported whether the rule could run and why it stopped.
+    conditionsEvaluated:
+      preview.conditionsEvaluated ??
+      (preview.wouldRun ||
+        ['conditions_unmet', 'throttled', 'pet_runs_daily_cap'].includes(preview.reason ?? '')),
+  }));
 
 export type AutomationRuleInput = z.infer<typeof automationRuleInputSchema>;
 export type PetRoutineRuleInput = z.infer<typeof petRoutineRuleInputSchema>;

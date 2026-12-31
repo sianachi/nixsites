@@ -262,6 +262,7 @@ export async function gatherMetadata(
   token: string,
   items: readonly CoreItem[],
   includeComments = false,
+  scope: ExportScope = 'item',
 ): Promise<GatheredMetadata> {
   const schemas = new Map<string, SchemaSnapshot | null>();
   const views = new Map<string, ViewsSnapshot | null>();
@@ -280,7 +281,12 @@ export async function gatherMetadata(
     if (threads !== null && threads.length > 0) comments.set(item.id, threads);
   });
 
-  const viewRows = await gatherViewRows(core, token, items, views);
+  // A saved view describes its source even in an item-only export, but it must never
+  // widen the requested scope by reading child titles and properties on its own.
+  const viewRows =
+    scope === 'subtree'
+      ? await gatherViewRows(core, token, items, views)
+      : new Map<string, ViewRows>();
 
   return { schemas, views, viewRows, comments };
 }

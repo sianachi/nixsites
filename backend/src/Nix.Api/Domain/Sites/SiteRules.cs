@@ -130,6 +130,7 @@ public static partial class SiteRules
     /// <summary>The most custom hostnames one site may attach.</summary>
     public const int MaximumCustomHostnames = 10;
 
+    public const int MaximumSlugLength = 40;
     private const int MaximumSegmentLength = 80;
 
     // Names a deployment's own services answer, or may one day; never a site, even when the sites
@@ -160,7 +161,7 @@ public static partial class SiteRules
     public static bool IsRepublishMode(string? mode) => mode is ManualMode or AutoMode or OnReleaseMode;
 
     /// <summary>Whether <paramref name="slug"/> is a valid site slug: 2 to 40 lowercase letters, digits and single hyphens.</summary>
-    public static bool IsSlug(string? slug) => slug is not null && SlugPattern().IsMatch(slug);
+    public static bool IsSlug(string? slug) => slug is { Length: >= 2 and <= MaximumSlugLength } && SlugPattern().IsMatch(slug);
 
     /// <summary>Whether <paramref name="slug"/> is reserved: an infrastructure name or one kept for the deployment owner.</summary>
     public static bool IsReservedSlug(string slug) => IsInfrastructureSlug(slug) || OwnerSlugs.Contains(slug);
@@ -257,7 +258,7 @@ public static partial class SiteRules
         return cut.Trim('-');
     }
 
-    [GeneratedRegex("^[a-z0-9](-?[a-z0-9]){1,39}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    [GeneratedRegex(@"\A[a-z0-9](-?[a-z0-9])+\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
     private static partial Regex SlugPattern();
 
     [GeneratedRegex("^/([a-z0-9][a-z0-9-]{0,79}/)*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]

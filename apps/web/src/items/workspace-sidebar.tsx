@@ -21,6 +21,7 @@ import { handleRowMoveKey } from './tree-row-keys';
 import { useRowDragDrop } from './use-row-drag-drop';
 import { useRowMenuItems } from './use-row-menu-items';
 import { MobileItemMove } from './mobile-item-move';
+import { undoTreeChange } from './undo-tree-change';
 import { useUndoableMove } from './use-undoable-move';
 import { useOptionalItemCommands } from '@nix/web-collections/items/item-commands-context';
 import {
@@ -636,9 +637,7 @@ function TreeNode(props: TreeNodeProps): ReactNode {
     if (item.hasChildren && !loaded) void tree.expand(item.id);
     onFlash(id);
     setNamingId(id);
-    undo.push(`Added a note inside "${title}"`, async () => {
-      await tree.remove(id);
-    });
+    undo.push(`Added a note inside "${title}"`, () => undoTreeChange(tree.remove(id)));
   }
 
   /** The new row's name field finished: `null` is Escape, which keeps the default title. */

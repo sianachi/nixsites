@@ -7,11 +7,17 @@ import { useDrawerNavigation } from '@nix/web-foundation/layout/viewport';
 import { notifyItemChildrenChanged } from '@nix/web-foundation/lib/item-children-changed';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { useAuth } from '@nix/web-platform/auth/auth-provider';
+import { writeImportedBody } from '@nix/web-workspaces/import/note-body-writer';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { FileText, Folder, LockKeyhole, SquareCheck, Users } from 'lucide-react';
 import { useId, useRef, useState, type ReactElement } from 'react';
 import { useNavigate } from 'react-router';
-import { createMessageWork, type MessageWork, type WorkKind } from './create-message-work';
+import {
+  createMessageWork,
+  messageWorkDocument,
+  type MessageWork,
+  type WorkKind,
+} from './create-message-work';
 import { useLoad } from './use-load';
 import { useChatFormGuard } from './use-workspace-chat';
 
@@ -156,7 +162,7 @@ export function MessageWorkDialog({
   const [due, setDue] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-  const [partial, setPartial] = useState('');
+  const [partial, setPartial] = useState<{ itemId: string; work: MessageWork } | null>(null);
   useChatFormGuard(
     busy ||
       title !== original.title ||
@@ -178,6 +184,40 @@ export function MessageWorkDialog({
     close();
     if (narrow) chat?.dismiss();
     void navigate(`/w/${workspaceId}?item=${itemId}`);
+  }
+
+  async function retryDetails(): Promise<void> {
+    if (busy || !partial) return;
+    setBusy(true);
+    setProblem('');
+    try {
+      const token = await getAccessToken();
+      if (!token) {
+        setProblem('Sign in to save the details.');
+        return;
+      }
+      const written = await writeImportedBody({
+        token,
+        itemId: partial.itemId,
+        doc: messageWorkDocument(partial.work),
+        onlyIfEmpty: true,
+      });
+      if (!written.ok) {
+        setProblem(written.error);
+        return;
+      }
+      close();
+      undo.notify('Details saved', {
+        label: `Open ${kind}`,
+        onAction: () => {
+          open(partial.itemId);
+        },
+      });
+    } catch {
+      setProblem('The details could not be saved. Check your connection and try again.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submit(): Promise<void> {
@@ -212,9 +252,9 @@ export function MessageWorkDialog({
       notifyItemChildrenChanged(workspaceId, parentId);
     });
     if (bodyError !== null) {
-      setPartial(itemId);
+      setPartial({ itemId, work: reviewed });
       setProblem(
-        `The ${kind} was created, but the body could not be saved. Open it to add the text or link.`,
+        `The ${kind} was created, but the body could not be saved. Retry the details or open it to compare.`,
       );
       return;
     }
@@ -242,13 +282,25 @@ export function MessageWorkDialog({
             {partial ? 'Close' : 'Cancel'}
           </Button>
           {partial ? (
-            <Button
-              onClick={() => {
-                open(partial);
-              }}
-            >
-              Open {kind}
-            </Button>
+            <>
+              <Button
+                disabled={busy}
+                variant="secondary"
+                onClick={() => {
+                  open(partial.itemId);
+                }}
+              >
+                Open {kind}
+              </Button>
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  void retryDetails();
+                }}
+              >
+                {busy ? 'Saving…' : 'Retry details'}
+              </Button>
+            </>
           ) : (
             <Button type="submit" form={formId} disabled={busy || !ready}>
               {busy ? 'Creating…' : action}

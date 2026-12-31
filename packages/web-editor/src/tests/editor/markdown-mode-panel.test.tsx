@@ -65,6 +65,81 @@ it('applies edited Markdown to the note and closes, and cancels without writing'
   expect(json.content[0]?.type).toBe('heading');
 });
 
+it('indents selected lines, undoes the indent and releases Tab after Escape', async () => {
+  const user = userEvent.setup();
+  const { doc, fragment } = note();
+  render(
+    withSearch(
+      <MarkdownModePanel
+        doc={doc}
+        fragment={fragment}
+        snapshot={snapshotMarkdown(fragment)}
+        onClose={vi.fn()}
+      />,
+    ),
+  );
+  const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Note as Markdown' });
+  await user.clear(box);
+  await user.type(box, 'Alpha{Enter}Beta{Enter}Gamma');
+  box.setSelectionRange(1, 11);
+  await user.keyboard('{Tab}');
+  expect(box).toHaveValue('  Alpha\n  Beta\nGamma');
+  await user.keyboard('{Control>}z{/Control}');
+  expect(box).toHaveValue('Alpha\nBeta\nGamma');
+  await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
+  expect(box).toHaveValue('  Alpha\n  Beta\nGamma');
+  await user.keyboard('{Control>}z{/Control}');
+  expect(box).toHaveValue('Alpha\nBeta\nGamma');
+  await user.keyboard('{Escape}{Tab}');
+  expect(box).not.toHaveFocus();
+  expect(snapshotMarkdown(fragment).markdown.trim()).toBe('Body');
+});
+
+it('keeps consecutive indents separate when the browser groups them with typing', async () => {
+  const user = userEvent.setup();
+  const { doc, fragment } = note();
+  render(
+    withSearch(
+      <MarkdownModePanel
+        doc={doc}
+        fragment={fragment}
+        snapshot={snapshotMarkdown(fragment)}
+        onClose={vi.fn()}
+      />,
+    ),
+  );
+  const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Note as Markdown' });
+  await user.clear(box);
+  await user.type(box, 'Alpha{Enter}Beta');
+  box.setSelectionRange(0, 10);
+  const prior = Object.getOwnPropertyDescriptor(document, 'execCommand');
+  Object.defineProperty(document, 'execCommand', {
+    configurable: true,
+    value: (command: string, _show: boolean, value: string) => {
+      if (command === 'insertText') box.setRangeText(value);
+      else if (command === 'undo') box.value = 'Body';
+      else return false;
+      return true;
+    },
+  });
+  onTestFinished(() => {
+    if (prior) Object.defineProperty(document, 'execCommand', prior);
+    else Reflect.deleteProperty(document, 'execCommand');
+  });
+  await user.keyboard('{Tab}');
+  expect(box).toHaveValue('  Alpha\n  Beta');
+  box.setSelectionRange(2, 14);
+  await user.keyboard('{Tab}');
+  expect(box).toHaveValue('    Alpha\n    Beta');
+  await user.keyboard('{Meta>}z{/Meta}');
+  expect(box).toHaveValue('  Alpha\n  Beta');
+  await user.keyboard('{Meta>}z{/Meta}');
+  expect(box).toHaveValue('Alpha\nBeta');
+  await user.keyboard('{Control>}y{/Control}');
+  expect(box).toHaveValue('  Alpha\n  Beta');
+  expect(snapshotMarkdown(fragment).markdown.trim()).toBe('Body');
+});
+
 it('warns when a colleague changed the note and asks before replacing their change', async () => {
   const user = userEvent.setup();
   const { doc, fragment } = note();

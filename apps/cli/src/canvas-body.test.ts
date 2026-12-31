@@ -106,6 +106,45 @@ describe('canvas body', () => {
     });
   });
 
+  it('refuses a stale Undo even when the older inverse wins the version tie', async () => {
+    const reviewed = element('edited', { version: 2, text: 'My edit' });
+    const saved = document([
+      element('edited', { version: 3, versionNonce: 20, text: 'Newer work' }),
+    ]);
+    const fetchImpl = vi.fn(() => Promise.resolve(page(saved, 9, { checkpoint: true })));
+    await expect(
+      writeCanvasBody({
+        ...REQUEST,
+        fetchImpl,
+        expected: new Map([['edited', reviewed]]),
+        elements: [element('edited', { version: 3, versionNonce: 1, text: 'Original' })],
+      }),
+    ).rejects.toThrow(/changed since review/);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows a newer unrelated edit but guards the head at commit time', async () => {
+    const reviewed = element('edited', { version: 2 });
+    const saved = document([reviewed, element('other', { version: 9 })]);
+    const fetchImpl = vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes('?after=')) return Promise.resolve(page(saved, 9, { checkpoint: true }));
+      if (typeof init?.body !== 'string') throw new Error('Expected a JSON request body.');
+      expect(JSON.parse(init.body)).toMatchObject({
+        expectedHeadSeq: '9',
+        expectedDocId: DOC_ID,
+      });
+      return Promise.resolve(new Response(JSON.stringify({ seq: '10' })));
+    });
+    await expect(
+      writeCanvasBody({
+        ...REQUEST,
+        fetchImpl,
+        expected: new Map([['edited', reviewed]]),
+        elements: [element('edited', { version: 3 })],
+      }),
+    ).resolves.toMatchObject({ changed: 1 });
+  });
+
   it('uses the retained checkpoint when history before it was pruned', async () => {
     const saved = document([element('kept')]);
     await expect(

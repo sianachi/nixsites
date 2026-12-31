@@ -1,6 +1,6 @@
 import { readTrackerPages } from '@nix/web-views/habit-tracker/read-tracker-pages';
 import { attachments, items } from '@nix/api-client';
-import { Button, Field, Input, Text, useUndo } from '@nix/ui';
+import { Button, Field, Input, Text, UndoRefusal, useUndo } from '@nix/ui';
 import { useState, type ReactNode } from 'react';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { dateText, shiftedDay } from '@nix/web-views/habit-tracker/habit-days';
@@ -119,7 +119,8 @@ export function DaySavedView({ config, saveConfig }: ConfigProps): ReactNode {
     if (!saved) return;
     setEditing(false);
     undo.push(next === undefined ? 'Cleared the shortcut' : 'Updated the shortcut', async () => {
-      await saveConfig((current) => withChoice(current, 'saved-view', previous));
+      if (!(await saveConfig((current) => withChoice(current, 'saved-view', previous))))
+        throw new UndoRefusal('The shortcut could not be restored.');
     });
   }
 
@@ -181,7 +182,8 @@ export function DayCountdown({ config, saveConfig }: ConfigProps): ReactNode {
     if (!(await saveConfig((current) => withChoice(current, 'countdown', next)))) return;
     setEditing(false);
     undo.push(`Countdown set to ${next.title}`, async () => {
-      await saveConfig((current) => withChoice(current, 'countdown', previous));
+      if (!(await saveConfig((current) => withChoice(current, 'countdown', previous))))
+        throw new UndoRefusal('The countdown could not be restored.');
     });
   }
 

@@ -53,7 +53,7 @@ export interface CommentsEditorHandle {
   readonly revealThread?: (threadId: string) => void;
   readonly jumpTo: (position: number) => void;
   readonly accept: (suggestionId: string) => void;
-  readonly reject: (suggestionId: string) => void;
+  readonly reject: (suggestionId: string) => boolean;
 }
 
 export interface ItemComments {
@@ -514,7 +514,7 @@ export function editorHandle(editor: Editor): CommentsEditorHandle {
       editor.chain().focus(undefined, { scrollIntoView: false }).acceptSuggestion(id).run();
     },
     reject: (id) => {
-      editor.chain().focus(undefined, { scrollIntoView: false }).rejectSuggestion(id).run();
+      return editor.chain().focus(undefined, { scrollIntoView: false }).rejectSuggestion(id).run();
     },
   };
 }

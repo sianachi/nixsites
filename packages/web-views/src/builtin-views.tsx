@@ -374,14 +374,14 @@ const BUILTIN_VIEW_KINDS: readonly ViewKindDescriptor[] = [
     render: (props) => <FormWithSubmissions {...props} />,
     configures: [],
     chooses: [],
-    configurationEditor: ({ view, fields, onChange }) =>
+    configurationEditor: ({ view, fields, onChange, savedItemId = null }) =>
       view.interactiveForm == null ? null : (
         <InteractiveFormEditor
           form={view.interactiveForm}
           schema={fields}
-          itemId={null}
+          itemId={savedItemId}
           viewId={view.id}
-          showPublishing={false}
+          showPublishing={savedItemId !== null}
           onChange={(interactiveForm) => {
             onChange({ ...view, interactiveForm });
           }}

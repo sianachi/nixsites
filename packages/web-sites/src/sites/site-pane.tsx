@@ -137,13 +137,16 @@ export function SitePaneView({
   );
 }
 
+const maximumSlugLength = 40;
+
 function slugFrom(title: string): string {
   return title
     .toLowerCase()
     .normalize('NFKD')
     .replaceAll(/[^a-z0-9]+/g, '-')
     .replaceAll(/^-+|-+$/g, '')
-    .slice(0, 63);
+    .slice(0, maximumSlugLength)
+    .replace(/-$/, '');
 }
 
 function CreateSite({
@@ -154,6 +157,11 @@ function CreateSite({
   readonly onCreate: ItemSiteActions['create'];
 }): ReactNode {
   const [slug, setSlug] = useState(() => slugFrom(rootTitle));
+  const address = slug.trim();
+  const valid =
+    address.length >= 2 &&
+    address.length <= maximumSlugLength &&
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(address);
   const [layout, setLayout] = useState<SiteLayout>('docs');
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -164,9 +172,10 @@ function CreateSite({
       aria-label="Make this a site"
       onSubmit={(event) => {
         event.preventDefault();
+        if (!valid || working) return;
         setWorking(true);
         setError(null);
-        void onCreate(slug.trim(), layout).then((refusal) => {
+        void onCreate(address, layout).then((refusal) => {
           setWorking(false);
           setError(refusal);
         });
@@ -182,17 +191,21 @@ function CreateSite({
         hint={
           slug.trim() === ''
             ? 'Type an address to continue. The title has no letters an address can use, so one could not be suggested.'
-            : 'Lowercase letters, numbers and hyphens. It becomes the first part of the site’s web address.'
+            : 'Use 2–40 lowercase letters or numbers with single hyphens between them.'
         }
-        error={error}
+        error={
+          address && !valid
+            ? 'Use 2–40 characters. Start and end with a letter or number and separate words with single hyphens.'
+            : error
+        }
         required
       >
         {(control) => (
           <Input
             {...control}
             value={slug}
-            maxLength={63}
             onChange={(event) => {
+              setError(null);
               setSlug(event.currentTarget.value.toLowerCase());
             }}
           />
@@ -214,7 +227,7 @@ function CreateSite({
         )}
       </Field>
       <div>
-        <Button type="submit" disabled={working || slug.trim() === ''}>
+        <Button type="submit" disabled={working || !valid}>
           {working ? 'Creating…' : 'Make this a site'}
         </Button>
       </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
 import { HistorySidebar } from './history-sidebar';
 import { useDocumentHistory } from './use-document-history';
@@ -28,6 +28,7 @@ export function DocumentHistory({
   const [current, setCurrent] = useState<{
     readonly seq: number;
     readonly document: unknown;
+    readonly documentId: string | undefined;
   } | null>(null);
   const [actionRefusal, setActionRefusal] = useState<string | null>(null);
 
@@ -40,7 +41,11 @@ export function DocumentHistory({
     void stateAt(headSeq).then((result) => {
       if (cancelled) return;
       if (result.ok && result.value !== null) {
-        setCurrent({ seq: headSeq, document: result.value.document });
+        setCurrent({
+          seq: headSeq,
+          document: result.value.document,
+          documentId: result.value.documentId,
+        });
       }
     });
     return () => {
@@ -48,6 +53,17 @@ export function DocumentHistory({
     };
   }, [headSeq, stateAt, current?.seq]);
 
+  const preview = useCallback(
+    async (seq: number) => {
+      const result = await stateAt(seq);
+      if (!result.ok) {
+        setActionRefusal(result.refusal.detail);
+        return null;
+      }
+      return result.value;
+    },
+    [stateAt],
+  );
   const refusal = actionRefusal ?? history.refusal?.detail ?? null;
 
   return (
@@ -61,20 +77,20 @@ export function DocumentHistory({
       headSeq={history.headSeq}
       loading={history.loading}
       refusal={refusal}
-      currentDocument={current?.document ?? null}
-      stateAt={async (seq) => {
-        const result = await history.stateAt(seq);
-        if (!result.ok) {
-          setActionRefusal(result.refusal.detail);
-          return null;
-        }
-        return result.value;
-      }}
-      onRestore={(seq) => {
+      currentDocument={current?.seq === headSeq ? current.document : null}
+      currentDocumentId={current?.seq === headSeq ? (current.documentId ?? null) : null}
+      stateAt={preview}
+      onRestore={async (seq, comparedHead, documentId) => {
         setActionRefusal(null);
-        void history.restore(seq).then((result) => {
+        try {
+          const result = await history.restore(seq, comparedHead, documentId);
           if (!result.ok) setActionRefusal(result.refusal.detail);
-        });
+        } catch {
+          setActionRefusal(
+            'Could not confirm the restore. Check the latest version before retrying.',
+          );
+          await history.refresh();
+        }
       }}
       onName={(seq, name) => {
         setActionRefusal(null);

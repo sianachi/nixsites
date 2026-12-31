@@ -135,6 +135,38 @@ export function columnWidth(column: SpreadsheetColumn): number {
   }
 }
 
+// Address filters use stored literals. A display label such as “Yes” or “Red, Blue”
+// cannot round-trip to the boolean or individual options that produced it.
+export function cellFilterValues(item: Item, column: SpreadsheetColumn): readonly string[] {
+  const value = item.properties[column.key];
+  if (Array.isArray(value))
+    return [
+      ...new Set(value.filter((tag): tag is string => typeof tag === 'string' && tag !== '')),
+    ];
+  if (
+    typeof value === 'boolean' ||
+    typeof value === 'number' ||
+    (typeof value === 'string' && value !== '')
+  )
+    return [String(value)];
+  return [];
+}
+
+export function filterLabel(type: string | null | undefined, values: readonly string[]): string {
+  const labels = values.map((value) =>
+    valueShapeOf(type ?? '') === 'checkbox'
+      ? value === 'true'
+        ? 'Yes'
+        : value === 'false'
+          ? 'No'
+          : value
+      : value,
+  );
+  return labels.length > 1
+    ? 'any of ' + labels.map((value) => '“' + value + '”').join(', ')
+    : (labels[0] ?? '');
+}
+
 /** What a copy carries, and what an opened edit starts from: the stored value as text. */
 export function cellText(item: Item, column: SpreadsheetColumn): string {
   if (column.key === TITLE_COLUMN_KEY) {
@@ -612,9 +644,10 @@ export function rangeTextMap(
 }
 
 export interface RangeSummary {
-  /** Cells holding a value (an unchecked box is empty). */
+  /** Cells holding a value, including an explicit No. */
   readonly filled: number;
   /** Cells of numeric columns holding a number. */
+  readonly contributors: readonly string[];
   readonly numbers: number;
   readonly sum: number;
   readonly min: number;
@@ -628,6 +661,7 @@ export function summarizeRange(
   columns: readonly SpreadsheetColumn[],
 ): RangeSummary {
   let filled = 0;
+  const contributors: string[] = [];
   let numbers = 0;
   let sum = 0;
   let min = Infinity;
@@ -645,7 +679,7 @@ export function summarizeRange(
 
       const text = cellText(item, column);
 
-      if (text === '' || (valueShapeOf(column.type ?? '') === 'checkbox' && text === 'false')) {
+      if (text === '') {
         continue;
       }
 
@@ -653,6 +687,7 @@ export function summarizeRange(
 
       if (valueShapeOf(column.type ?? '') === 'number' && Number.isFinite(Number(text))) {
         const value = Number(text);
+        if (contributors.length < 5) contributors.push(cellKey({ row, col }));
         numbers += 1;
         sum += value;
         min = Math.min(min, value);
@@ -661,5 +696,5 @@ export function summarizeRange(
     }
   }
 
-  return { filled, numbers, sum, min, max };
+  return { filled, numbers, contributors, sum, min, max };
 }

@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react';
 
+import { memberChoices } from '@nix/web-platform/api/use-member-directory';
 import { useWorkspaceMembers } from '@nix/web-settings/settings/members/use-workspace-members';
 import { PRIORITY_LEVELS, priorityLabel } from '../priority-levels';
 import { useSelectFrecency } from '../use-select-frecency';
@@ -129,10 +130,7 @@ export function AssigneeValue(props: PropertyInputProps): ReactNode {
   // The declared members, plus the item's own identifier when the list cannot vouch for it. Same
   // reasoning as `SelectValue`'s stored-but-undeclared option: dropping it would make the control
   // report the item as unassigned, which is a lie about the item rather than a gap in the roster.
-  const memberOptions: readonly AssigneeOption[] = members.map((member) => ({
-    id: member.subjectId,
-    label: member.subjectDisplayName,
-  }));
+  const memberOptions = memberChoices(members);
 
   const frecency = useSelectFrecency(property.key, props.allowInputStorage ?? true);
   const options: readonly AssigneeOption[] =

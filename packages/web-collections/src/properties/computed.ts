@@ -8,6 +8,7 @@ import {
   sheetError,
 } from '@nix/sheet';
 
+import { z } from 'zod';
 import type { PropertyDefinition, PropertyOwner, PropertyValue } from '../core/container-model';
 
 /**
@@ -145,6 +146,40 @@ export function planFor(properties: readonly PropertyDefinition[] | undefined): 
   return { plan: planPropertyFormulas(formulas), declared, empty: false };
 }
 
+// Core reserves $-prefixed names. The coverage map describes incomplete All
+// answers and keys that could not be read. Keep it out of the property bag.
+const coverageSchema = z.record(
+  z.string(),
+  z
+    .object({
+      yes: z.number().int().nonnegative(),
+      total: z.number().int().nonnegative(),
+      pending: z.number().int().nonnegative(),
+    })
+    .nullable(),
+);
+
+function rollupValues(
+  folded: Readonly<Record<string, unknown>> | null,
+): Readonly<Record<string, PropertyValue>> {
+  if (!folded) return EMPTY;
+  if (!Object.hasOwn(folded, '$coverage')) return folded as Record<string, PropertyValue>;
+  const { $coverage, ...values }: Record<string, unknown> = folded;
+  const coverage = coverageSchema.safeParse($coverage);
+  if (coverage.success) {
+    for (const [key, counts] of Object.entries(coverage.data)) {
+      const yes = /approv/i.test(key) ? 'approved' : 'Yes';
+      values[key] =
+        counts === null
+          ? 'Unavailable'
+          : counts.total === 0
+            ? 'No responses'
+            : `${String(counts.yes)} of ${String(counts.total)} ${yes} · ${String(counts.pending)} pending`;
+    }
+  }
+  return values as Record<string, PropertyValue>;
+}
+
 /**
  * One item's computed values, keyed by property key: the folds the server sent, plus the formulas
  * evaluated over them.
@@ -156,12 +191,13 @@ export function computedValues(
   const folded = item.computed ?? null;
 
   if (prepared.empty) {
-    return folded === null ? EMPTY : (folded as Record<string, PropertyValue>);
+    return rollupValues(folded);
   }
 
   const { values } = evaluateFormulaPlan(prepared.plan, (key) => {
     // A rollup first: it is a value this item has, and a formula reading one should see the number
     // rather than the empty slot the stored bag has where a rollup would be.
+    if (folded?.$coverage && Object.hasOwn(folded.$coverage, key)) return sheetError('#VALUE!');
     const rolled = folded?.[key];
     if (rolled !== undefined) {
       return toCellValue(rolled);
@@ -175,7 +211,7 @@ export function computedValues(
     return prepared.declared.has(key) ? null : undefined;
   });
 
-  const computed: Record<string, PropertyValue> = { ...(folded as Record<string, PropertyValue>) };
+  const computed: Record<string, PropertyValue> = { ...rollupValues(folded) };
   for (const [key, value] of values) {
     computed[key] = toPropertyValue(value);
   }

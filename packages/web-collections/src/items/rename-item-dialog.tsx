@@ -1,5 +1,5 @@
-import { Button, Dialog, Field, Input, Text } from '@nix/ui';
-import { useState, type ReactNode } from 'react';
+import { Button, Dialog, Field, Input } from '@nix/ui';
+import { useRef, useState, type ReactNode } from 'react';
 
 export interface RenameItemDialogProps {
   readonly title: string;
@@ -10,19 +10,23 @@ export interface RenameItemDialogProps {
 
 /** A title edit for a view that has no inline title control of its own. */
 export function RenameItemDialog({ title, onClose, onRename }: RenameItemDialogProps): ReactNode {
+  const input = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(title);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const trimmed = draft.trim();
 
   function save(): void {
-    if (trimmed.length === 0 || saving) return;
+    if (trimmed.length === 0 || trimmed === title || saving) return;
     setSaving(true);
     setError(null);
     void onRename(trimmed)
       .then((refusal) => {
         if (refusal === null) onClose();
-        else setError(refusal);
+        else {
+          setError(refusal);
+          input.current?.focus();
+        }
       })
       .finally(() => {
         setSaving(false);
@@ -33,6 +37,8 @@ export function RenameItemDialog({ title, onClose, onRename }: RenameItemDialogP
     <Dialog
       open
       title="Rename"
+      initialFocus={input}
+      closeDisabled={saving}
       onClose={() => {
         if (!saving) onClose();
       }}
@@ -53,24 +59,22 @@ export function RenameItemDialog({ title, onClose, onRename }: RenameItemDialogP
           save();
         }}
       >
-        <Field label="Title">
+        <Field label="Title" error={error}>
           {(control) => (
             <Input
               {...control}
+              ref={input}
+              readOnly={saving}
               value={draft}
               maxLength={500}
               onChange={(event) => {
                 setDraft(event.currentTarget.value);
+                setError(null);
               }}
             />
           )}
         </Field>
       </form>
-      {error === null ? null : (
-        <Text as="p" variant="note" role="alert">
-          {error}
-        </Text>
-      )}
     </Dialog>
   );
 }

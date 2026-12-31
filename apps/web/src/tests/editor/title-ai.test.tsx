@@ -158,7 +158,11 @@ describe('title suggestions beside the title', () => {
 
     await user.click(await screen.findByRole('button', { name: /^Use / }));
     expect(rename).toHaveBeenCalledWith('n1', 'Trip plan');
+    rename.mockResolvedValueOnce({ refusal: 'Rename refused' });
     await user.click(await screen.findByRole('button', { name: /undo/i }));
+    expect(screen.getByRole('status')).toHaveTextContent('Rename refused');
+    await user.click(screen.getByRole('button', { name: 'Retry Undo' }));
+    expect(rename).toHaveBeenCalledTimes(3);
     expect(rename).toHaveBeenLastCalledWith('n1', 'Untitled note');
   });
 

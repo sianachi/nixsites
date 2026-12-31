@@ -116,7 +116,11 @@ export interface CanvasWrite {
 
 /** Merge complete elements; omissions retain shapes and deletions use tombstones. */
 export async function writeCanvasBody(
-  input: CanvasRequest & { readonly elements: readonly CanvasElement[] },
+  input: CanvasRequest & {
+    readonly elements: readonly CanvasElement[];
+    /** An MCP plan or Undo is valid only against the elements it actually reviewed. */
+    readonly expected?: ReadonlyMap<string, unknown>;
+  },
 ): Promise<CanvasWrite> {
   const candidates = parseCanvasElements(input.elements);
   const doc = new Y.Doc();
@@ -126,6 +130,11 @@ export async function writeCanvasBody(
     parseCanvasElements(map.toJSON());
     const changed = candidates.filter((element) => {
       const existing = map.get(element.id);
+      if (input.expected && !isDeepStrictEqual(input.expected.get(element.id), existing ?? null)) {
+        throw new Error(
+          `Canvas element '${element.id}' changed since review. Read the scene again before applying this change.`,
+        );
+      }
       if (existing === undefined) return true;
       if (isDeepStrictEqual(element, existing)) return false;
       if (
@@ -158,6 +167,8 @@ export async function writeCanvasBody(
           update: Buffer.from(delta).toString('base64'),
           clientId: `nixctl-${randomUUID()}`,
           expectedDocId: state.docId,
+          // Close the race between comparing the elements and appending the delta.
+          ...(input.expected ? { expectedHeadSeq: state.headSeq } : {}),
         }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       },

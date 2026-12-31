@@ -111,7 +111,7 @@ function CueMarks({ cue }: { readonly cue: BarCue }): ReactNode {
   return (
     <>
       {cue.late === null ? null : (
-        <Text variant="caption" as="span" className="shrink-0 font-medium text-danger">
+        <Text variant="caption" as="span" className="shrink-0 font-semibold">
           {`${String(cue.late)}d late`}
         </Text>
       )}

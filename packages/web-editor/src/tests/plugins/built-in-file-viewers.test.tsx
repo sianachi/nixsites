@@ -105,3 +105,8 @@ describe('what the viewers draw', () => {
     expect(screen.queryByText('# Title')).not.toBeInTheDocument();
   });
 });
+
+it('keeps an empty final record with or without its line ending', () => {
+  expect(parseDelimited('a,b,\n\n""', ',')).toEqual([['a', 'b', ''], [''], ['']]);
+  expect(parseDelimited('a,b,\n\n', ',')).toEqual([['a', 'b', ''], ['']]);
+});

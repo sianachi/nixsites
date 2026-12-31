@@ -30,6 +30,7 @@ export interface ViewRendererProps {
 
 /** What a kind's own configuration block is handed, beside the shared controls. */
 export interface ViewConfigurationEditorProps {
+  readonly savedItemId?: string | null;
   readonly view: View;
   readonly fields: readonly PropertyDefinition[];
   readonly onChange: (view: View) => void;

@@ -1642,6 +1642,10 @@ function substitute(
   replacement: string,
   flags: string,
 ): void {
+  if (flags.includes('c')) {
+    fail(view, 'Confirmation is unavailable. No text was changed.');
+    return;
+  }
   const source = pattern === '' ? lastSearch?.pattern : pattern;
   if (source === undefined) {
     fail(view, 'No previous search pattern');

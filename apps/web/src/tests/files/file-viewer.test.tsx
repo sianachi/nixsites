@@ -81,6 +81,144 @@ beforeEach(() => {
 });
 
 describe('the file item viewer', () => {
+  it('pins the default approved version and then the explicitly selected draft, including its checksum', async () => {
+    const result = record(true);
+    const approved = {
+      ...result.current,
+      current: false,
+      version: 2,
+      state: 'approved',
+      fileName: 'approved.png',
+    };
+    const draft = {
+      ...result.current,
+      id: 'a4444444-4444-4444-8444-444444444444',
+      version: 3,
+      state: 'draft',
+      fileName: 'draft.png',
+      sha256: '3'.repeat(64),
+    };
+    const query = vi.fn((endpoint: { operation: string; query?: { versionId?: string } }) => {
+      if (endpoint.operation === 'files.get')
+        return Promise.resolve({
+          ...result,
+          current: draft,
+          shownVersionId: approved.id,
+          versions: [draft, approved],
+        });
+      const file = endpoint.query?.versionId === draft.id ? draft : approved;
+      return Promise.resolve({ ...file, versionId: file.id, url: 'http://localhost:9447/preview' });
+    });
+    client = { ...fakeClient(true), query } as unknown as NixClient;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('payload'))),
+    );
+    const user = userEvent.setup();
+    render(<FileViewer itemId={ITEM} />);
+    expect(await screen.findByRole('img')).toHaveAccessibleName('approved.png');
+    expect(query.mock.calls.at(-1)?.[0].query).toMatchObject({
+      versionId: approved.id,
+      preview: true,
+    });
+    await user.click(screen.getByRole('button', { name: 'File info' }));
+    expect(screen.getByText(approved.sha256)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'View version 3' }));
+    expect(await screen.findByRole('img', { name: 'draft.png' })).toBeVisible();
+    expect(query.mock.calls.at(-1)?.[0].query).toMatchObject({
+      versionId: draft.id,
+      preview: true,
+    });
+    expect(screen.getByText(draft.sha256)).toBeVisible();
+    expect(screen.queryByText(approved.sha256)).toBeNull();
+  });
+
+  it('preserves unsaved CSV cells when the default version changes, until the edit is discarded', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+    const user = userEvent.setup();
+    const result = record(true, 'text/csv');
+    const first = { ...result.current, fileName: 'start.csv', byteLength: 4 };
+    const second = {
+      ...first,
+      id: 'a4444444-4444-4444-8444-444444444444',
+      fileName: 'new.csv',
+      version: 2,
+      sha256: '2'.repeat(64),
+    };
+    let current = first;
+    const query = vi.fn((endpoint: { operation: string; query?: { versionId?: string } }) => {
+      if (endpoint.operation === 'files.get')
+        return Promise.resolve({
+          ...result,
+          current,
+          shownVersionId: current.id,
+          versions: current === first ? [first] : [second, { ...first, current: false }],
+        });
+      const file = endpoint.query?.versionId === second.id ? second : first;
+      return Promise.resolve({
+        ...file,
+        versionId: file.id,
+        url: 'http://localhost:9447/' + file.fileName,
+      });
+    });
+    client = { ...fakeClient(true), query } as unknown as NixClient;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string | URL) =>
+        Promise.resolve(new Response(String(url).includes('new.csv') ? 'c,d\n' : 'a,b\n')),
+      ),
+    );
+    render(<FileViewer itemId={ITEM} />);
+    async function edit(from: string, value: string) {
+      await user.dblClick(await screen.findByRole('gridcell', { name: 'A1, ' + from }));
+      const cell = screen.getByRole('textbox', { name: 'Edit cell A1' });
+      fireEvent.change(cell, { target: { value } });
+      await user.type(cell, '{Enter}');
+    }
+    await edit('a', 'mine');
+    expect(screen.getByRole('button', { name: 'Replace file' })).toBeDisabled();
+    current = second;
+    act(() => {
+      client.cache.invalidatePrefix(['files', ITEM]);
+    });
+    await user.click(screen.getByRole('button', { name: 'File info' }));
+    expect(await screen.findByText('Version 2')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'View version 2' })).toBeDisabled();
+    expect(screen.getByText(first.sha256)).toBeVisible();
+    expect(screen.getByRole('gridcell', { name: 'A1, mine' })).toBeVisible();
+    expect(screen.getByText(/Editing version 1/)).toHaveTextContent('version 2');
+    await edit('mine', 'a');
+    expect(await screen.findByRole('gridcell', { name: 'A1, c' })).toBeVisible();
+    expect(screen.getByText(second.sha256)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Replace file' })).toBeEnabled();
+  });
+
+  it('withholds bytes when the capability names a different version', async () => {
+    client = fakeClient(true);
+    vi.spyOn(client, 'query')
+      .mockResolvedValueOnce(record(true))
+      .mockResolvedValueOnce({
+        ...record(true).current,
+        versionId: 'different',
+        url: 'http://localhost:9447/preview',
+      });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('payload'))),
+    );
+    render(<FileViewer itemId={ITEM} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('preview is unavailable');
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+
   it('keeps the facts and the versions in a drawer behind one button', async () => {
     client = fakeClient(false);
     vi.stubGlobal('fetch', vi.fn());

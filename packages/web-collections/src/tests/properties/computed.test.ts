@@ -149,6 +149,45 @@ describe('the rollups the server folded', () => {
     expect(item?.properties.tasks).toBe(4);
   });
 
+  it('shows missing answers and skipped sources without turning either into a number', () => {
+    const [item] = decorateItems(
+      [
+        owner(
+          {},
+          {
+            approved: null,
+            done: null,
+            yes: true,
+            total: 0,
+            $coverage: {
+              approved: { yes: 3, total: 4, pending: 1 },
+              done: { yes: 0, total: 0, pending: 0 },
+              ninth: null,
+              any: null,
+              all: null,
+            },
+          },
+        ),
+      ],
+      [
+        rollup('approved', 'all', 'vote'),
+        rollup('done', 'all', 'ready'),
+        rollup('ninth', 'sum', 'score'),
+        formula('extra', '[ninth] + 1'),
+      ],
+    );
+    expect(item?.properties).toEqual({
+      approved: '3 of 4 approved · 1 pending',
+      done: 'No responses',
+      yes: true,
+      total: 0,
+      ninth: 'Unavailable',
+      any: 'Unavailable',
+      all: 'Unavailable',
+      extra: '#VALUE!',
+    });
+  });
+
   it('are readable by a formula, so a percentage is a formula over a rollup', () => {
     // The composition ADR-0044 is built for: the fold arrives from the server and the expression
     // is evaluated here, and neither has to know about the other.

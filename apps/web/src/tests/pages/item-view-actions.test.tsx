@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { aView } from '@nix/web-collections/testing/view-fixture';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 import { item, stubCoreApi, STUB_AI_ON } from '@nix/web-foundation/testing/api-stub';
+import { requestUrl } from '@nix/web-foundation/testing/request-url';
 import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
 import { App } from '../../app';
 
@@ -102,9 +103,27 @@ it('hides, restores and removes a different view without leaving the selected vi
   await waitFor(() =>
     expect(tabs.queryByRole('button', { name: 'Board' })).not.toBeInTheDocument(),
   );
+  const serve = globalThis.fetch;
+  let refused = false;
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = requestUrl(input);
+    const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+    if (!refused && method === 'PUT' && url.endsWith('/views')) {
+      refused = true;
+      return Promise.resolve(
+        Response.json({ code: 'conflict', detail: 'Reload and retry.' }, { status: 409 }),
+      );
+    }
+    return serve(input, init);
+  });
   const notice = (await screen.findByText('Removed Board')).closest('[role="status"]');
   if (!(notice instanceof HTMLElement)) throw new Error('Missing Undo notice');
   await user.click(within(notice).getByRole('button', { name: /^Undo/ }));
+  await waitFor(() => {
+    expect(refused).toBe(true);
+  });
+  expect(tabs.queryByRole('button', { name: 'Board' })).toBeNull();
+  await user.click(await screen.findByRole('button', { name: 'Retry Undo' }));
   expect(await tabs.findByRole('button', { name: 'Board' })).toBeVisible();
   expect(tabs.getByRole('button', { name: 'List' })).toHaveAttribute('aria-current', 'page');
 });

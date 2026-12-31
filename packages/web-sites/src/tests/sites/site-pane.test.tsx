@@ -86,6 +86,31 @@ beforeEach(() => {
 });
 
 describe('the Site pane', () => {
+  it('counts hyphens in the 40-character address limit and catches pasted values before creation', async () => {
+    client.query.mockRejectedValue(refusal('sites.not_found', 404));
+    const user = userEvent.setup();
+    render(<SitePane itemId={ROOT_ID} title={'a'.repeat(39) + ' more words'} />);
+    const input = await screen.findByRole('textbox', { name: /address/i });
+    const submit = screen.getByRole('button', { name: /make this a site/i });
+    expect(input).toHaveValue('a'.repeat(39));
+    for (const value of [
+      'a'.repeat(41),
+      'a'.repeat(63),
+      'a'.repeat(39) + '-b',
+      'abc--def',
+      'abc-',
+    ]) {
+      await user.clear(input);
+      await user.paste(value);
+      expect(submit).toBeDisabled();
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+    }
+    expect(client.execute).not.toHaveBeenCalled();
+    await user.clear(input);
+    await user.paste('a'.repeat(38) + '-b');
+    expect(submit).toBeEnabled();
+  });
+
   it('offers an owner to make the item a site, and says why an address was refused', async () => {
     const user = userEvent.setup();
     client.query.mockRejectedValue(refusal('sites.not_found', 404));

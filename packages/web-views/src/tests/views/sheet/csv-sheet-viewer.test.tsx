@@ -46,6 +46,14 @@ describe('a CSV file in the sheet', () => {
     });
   });
 
+  it('preserves the width of every row, quoted separators and final blank records', async () => {
+    const onSave = vi.fn(() => Promise.resolve(true));
+    render(<CsvSheetViewer fileName="m.csv" source={'a,b,\n\n1,"x,y",\n,,\n\n'} onSave={onSave} />);
+    await edit('A1', 'a', 'new');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSave).toHaveBeenCalledWith('new,b,\n\n1,"x,y",\n,,\n\n');
+  });
+
   it('stays dirty when the save fails', async () => {
     render(
       <CsvSheetViewer fileName="m.csv" source={'a\n'} onSave={() => Promise.resolve(false)} />,

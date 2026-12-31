@@ -11058,6 +11058,7 @@
         "tags": [
           "Automations"
         ],
+        "description": "Preview a rule without running actions. Disabled rules skip conditions unless simulateDisabled is true. A simulation leaves the rule disabled and reports wouldRunIfEnabled separately.",
         "operationId": "TestAutomation",
         "parameters": [
           {
@@ -11067,6 +11068,14 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "simulateDisabled",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
             }
           }
         ],
@@ -19168,7 +19177,9 @@
         "required": [
           "wouldRun",
           "reason",
-          "actions"
+          "actions",
+          "conditionsEvaluated",
+          "wouldRunIfEnabled"
         ],
         "type": "object",
         "properties": {
@@ -19186,6 +19197,15 @@
             "items": {
               "$ref": "#/components/schemas/AutomationActionPreview"
             }
+          },
+          "conditionsEvaluated": {
+            "type": "boolean"
+          },
+          "wouldRunIfEnabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },

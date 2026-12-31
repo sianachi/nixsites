@@ -1,6 +1,6 @@
 import { guardUnsavedWork } from '@nix/web-foundation/lib/pending-work';
 import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
-import { Button, Checkbox, Dialog, Text, useUndo } from '@nix/ui';
+import { Button, Checkbox, Dialog, Text, UndoRefusal, useUndo } from '@nix/ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   useLocation,
@@ -10,7 +10,6 @@ import {
   useSearchParams,
 } from 'react-router';
 
-import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { browserSessionStorage } from '@nix/web-foundation/lib/browser-storage';
 import type { StudioContext } from '../shell/shell-context';
 import { pinCreatedTab } from '../tabs/new-tab-picker';
@@ -223,7 +222,7 @@ function CreationStudio({
         companionViewId: uniqueIdentifier(initial.companionViewId, taken),
       };
     }
-    if (saved?.view.id === storedView.id) return saved;
+    if (saved?.view.id === storedView.id) return { ...saved, publish: false };
     const companion = views.find((view) => view.id === storedView.companionViewId);
     return {
       title: storedView.name,
@@ -282,9 +281,7 @@ function CreationStudio({
               viewId,
               namedDraft.properties,
               compiledViews(namedDraft, existingProperties),
-              namedDraft.publish && namedDraft.view.kind === 'interactive_form'
-                ? namedDraft.view.id
-                : null,
+              null, // The live link is managed explicitly in the saved form editor.
               'append',
             );
       setSaving(false);
@@ -317,7 +314,7 @@ function CreationStudio({
     undo.push(`Created "${draft.title.trim()}"`, async () => {
       const removed = await tree.remove(createdId);
       if (removed.refusal !== null) {
-        publishNotice({ key: 'creation-undo-failed', message: removed.refusal });
+        throw new UndoRefusal(removed.refusal);
       }
     });
     pinCreatedTab(location.state, createdId);
@@ -363,6 +360,7 @@ function CreationStudio({
     >
       {step === 0 ? (
         <BasicsStep
+          savedItemId={itemId}
           intent={intent}
           existingProperties={existingProperties}
           recipe={recipe}
@@ -386,6 +384,7 @@ function CreationStudio({
         />
       ) : (
         <OptionsStep
+          savedItemId={itemId}
           intent={intent}
           draft={draft}
           existingProperties={existingProperties}

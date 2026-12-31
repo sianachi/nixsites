@@ -62,8 +62,8 @@ const FORM: InteractiveFormDefinition = {
   ],
 };
 
-function Designer(): ReactNode {
-  const [form, setForm] = useState(FORM);
+function Designer({ initial = FORM }: { initial?: InteractiveFormDefinition }): ReactNode {
+  const [form, setForm] = useState(initial);
   return (
     <UndoProvider>
       <InteractiveFormEditor
@@ -100,6 +100,41 @@ describe('form designer logic', () => {
 });
 
 describe('form designer reorder', () => {
+  it('drops A at the marked boundary above and below B, and undoes the one move', async () => {
+    const user = userEvent.setup();
+    const initial = {
+      ...FORM,
+      pages: ['A', 'B', 'C'].map((title) => ({
+        id: title,
+        title,
+        description: null,
+        visibleWhen: [],
+        blocks: [],
+      })),
+    };
+    render(<Designer initial={initial} />);
+    const order = () =>
+      screen
+        .getAllByRole('textbox', { name: /Page \d title/ })
+        .map((input) => (input as HTMLInputElement).value);
+    function drop(y: number) {
+      const grip = screen.getByRole('img', { name: 'Drag A to reorder' });
+      const target = screen.getByRole('textbox', { name: 'Page 2 title' }).closest('[data-page]');
+      if (!target) throw new Error('Expected a page to drop on.');
+      vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100));
+      fireEvent.dragStart(grip, { dataTransfer: { setData: vi.fn(), effectAllowed: '' } });
+      for (const name of ['dragover', 'drop'])
+        fireEvent(target, new MouseEvent(name, { bubbles: true, cancelable: true, clientY: y }));
+    }
+    drop(10);
+    expect(order()).toEqual(['A', 'B', 'C']);
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    drop(90);
+    expect(order()).toEqual(['B', 'A', 'C']);
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(order()).toEqual(['A', 'B', 'C']);
+  });
+
   it('moves a block with the arrow and undoes it, and duplicates with undo', async () => {
     const user = userEvent.setup();
     render(<Designer />);
@@ -163,6 +198,30 @@ describe('respondent preview', () => {
 });
 
 describe('responses tab', () => {
+  it('keeps explicit Yes and No separate from missing cells in CSV', async () => {
+    const user = userEvent.setup();
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    const [first] = FORM.pages;
+    if (!first) throw new Error('Expected a sample form page.');
+    const view = aView({
+      id: 'v',
+      kind: 'interactive_form',
+      interactiveForm: {
+        ...FORM,
+        pages: [{ ...first, blocks: [field('a', 'Answer', 'check')] }],
+      },
+    });
+    const children = [true, false, undefined].map((check, index) => ({
+      id: String(index),
+      title: 'Row' + String(index),
+      properties: { nix_submission_form: 'v', check },
+    }));
+    render(
+      <ResponsesTab container={aContainer({ children } as never)} view={view} onOpen={vi.fn()} />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Copy as CSV' }));
+    expect(write).toHaveBeenCalledWith('Response,Answer\nRow0,Yes\nRow1,No\nRow2,');
+  });
   it('lists responses with answers, copies CSV and offers delete', async () => {
     const user = userEvent.setup();
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();

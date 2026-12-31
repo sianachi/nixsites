@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type * as Y from 'yjs';
 
 import { announce } from '@nix/web-foundation/a11y/announcer';
+import { editIndent, type IndentHistory } from './markdown-indent';
 import { useNoteLinkSearch } from './markdown-link-search';
 import {
   applyMarkdown,
@@ -29,9 +30,9 @@ function useHighlighted(code: string): string | null {
   return html?.code === code ? html.html : null;
 }
 
-// Both layers share these so a character sits in the same place in each.
+// Touch sizing on the textarea must also apply to the highlighted copy behind it.
 const TEXT_LAYER =
-  'absolute inset-0 m-0 box-border whitespace-pre-wrap break-words p-2 font-mono text-sm leading-5 [tab-size:2]';
+  'absolute inset-0 m-0 box-border whitespace-pre-wrap break-words p-2 font-mono text-sm leading-5 any-pointer-coarse:text-lg any-pointer-coarse:leading-7 [tab-size:2]';
 
 export interface MarkdownModePanelProps {
   readonly doc: Y.Doc;
@@ -65,6 +66,11 @@ export function MarkdownModePanel({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const layerRef = useRef<HTMLPreElement>(null);
   const tabReleased = useRef(false);
+  const indentHistory = useRef<IndentHistory>({ undo: [], redo: [] });
+  function changeText(next: string) {
+    indentHistory.current = { undo: [], redo: [] };
+    setText(next);
+  }
   const highlighted = useHighlighted(text);
   // Where the caret is; null while a range is selected, which never opens the picker.
   const [caret, setCaret] = useState<number | null>(0);
@@ -84,7 +90,7 @@ export function MarkdownModePanel({
       id: option.id,
       title: option.label,
     });
-    setText(next.text);
+    changeText(next.text);
     setCaret(next.caret);
     requestAnimationFrame(() => {
       textareaRef.current?.setSelectionRange(next.caret, next.caret);
@@ -128,7 +134,7 @@ export function MarkdownModePanel({
           <Button
             variant="secondary"
             onClick={() => {
-              setText(snapshotMarkdown(fragment).markdown);
+              changeText(snapshotMarkdown(fragment).markdown);
               setRemoteChanged(false);
             }}
           >
@@ -163,7 +169,7 @@ export function MarkdownModePanel({
               if (layerRef.current) layerRef.current.scrollTop = event.currentTarget.scrollTop;
             }}
             onChange={(event) => {
-              setText(event.currentTarget.value);
+              changeText(event.currentTarget.value);
               setCaret(event.currentTarget.selectionStart);
               setError(null);
             }}
@@ -176,6 +182,23 @@ export function MarkdownModePanel({
               if (trigger !== null) setDismissed(trigger.start);
             }}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              const key = event.key.toLowerCase();
+              const mod = (event.metaKey || event.ctrlKey) && !event.altKey;
+              const history = indentHistory.current;
+              const applyIndent = (action: 'indent' | 'undo' | 'redo') => {
+                const next = editIndent(event.currentTarget, history, action);
+                if (next === null) return;
+                event.preventDefault();
+                // A native edit fires onChange synchronously. Retain only this series of Tab presses.
+                indentHistory.current = history;
+                setText(next);
+                setError(null);
+              };
+              if (mod && (key === 'z' || (event.ctrlKey && key === 'y'))) {
+                applyIndent(event.shiftKey || key === 'y' ? 'redo' : 'undo');
+                return;
+              }
               if (trigger !== null) {
                 // The innermost open layer takes Escape, so it does not also close the dialog behind.
                 if (event.key === 'Escape') {
@@ -200,15 +223,8 @@ export function MarkdownModePanel({
               const releasing = event.key === 'Tab' && tabReleased.current;
               tabReleased.current = false;
               // Tab indents inside the text, the way a Markdown editor is expected to behave.
-              if (event.key === 'Tab' && !event.shiftKey && !releasing) {
-                event.preventDefault();
-                const target = event.currentTarget;
-                const { selectionStart, selectionEnd } = target;
-                const next = `${text.slice(0, selectionStart)}  ${text.slice(selectionEnd)}`;
-                setText(next);
-                requestAnimationFrame(() => {
-                  target.setSelectionRange(selectionStart + 2, selectionStart + 2);
-                });
+              if (event.key === 'Tab' && !event.shiftKey && !mod && !event.altKey && !releasing) {
+                applyIndent('indent');
               }
             }}
           />

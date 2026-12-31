@@ -1,4 +1,9 @@
-import { SUGGESTIBLE_BLOCKS, readBlockSuggestion, type BlockSuggestion } from '@nix/editor-schema';
+import {
+  SUGGESTIBLE_BLOCKS,
+  readBlockSuggestion,
+  restoreBlockLayout,
+  type BlockSuggestion,
+} from '@nix/editor-schema';
 import { Extension, type CommandProps, type Editor } from '@tiptap/core';
 import {
   Mark,
@@ -36,9 +41,8 @@ import { ySyncPluginKey } from 'y-prosemirror';
  * it is diffed against the document once it settles, the lost text is restored as a delete and
  * what replaced it is marked as one insert.
  *
- * shortcut: attribute changes (text alignment, task checkboxes, column widths) and text typed
- * over an IME selection are not tracked; a restructure rejects by restoring its snapshot, which
- * discards later edits inside the restructured blocks. Upgrade if reviewers hit either.
+ * Attribute changes (text alignment, task checkboxes, column widths) and text typed over
+ * an IME selection are not tracked. A restructure restores only the previous layout.
  */
 
 export interface SuggestingStorage {
@@ -462,7 +466,6 @@ function gather(doc: ProseMirrorNode, ids: ReadonlySet<string> | null) {
 interface Edit {
   readonly from: number;
   to: number;
-  readonly slice?: Slice;
 }
 
 const isInsertedText = (node: ProseMirrorNode): boolean => hasMark(node, 'suggestionInsert');
@@ -519,6 +522,48 @@ function onlyBoundaries(doc: ProseMirrorNode, from: number, to: number): boolean
   return !content;
 }
 
+// Refuse a stale layout before touching any marks. In particular, a split or an
+// unrelated block between two suggested blocks must never be swallowed by Reject.
+function restoreLayouts(tr: Transaction, blocks: FoundBlock[]): boolean {
+  const runs = new Map<string, FoundBlock[]>();
+  for (const block of blocks) {
+    if (block.suggestion.op !== 'restructure') continue;
+    const group = runs.get(block.suggestion.id) ?? [];
+    group.push(block);
+    runs.set(block.suggestion.id, group);
+  }
+  const replacements: { from: number; to: number; slice: Slice }[] = [];
+  for (const run of runs.values()) {
+    const first = run[0];
+    if (!first) continue;
+    let to = first.pos;
+    for (const block of run) {
+      if (block.pos !== to) return false;
+      to += block.node.nodeSize;
+    }
+    try {
+      const content = restoreBlockLayout(
+        first.suggestion.before,
+        run.map(({ node }): unknown => node.toJSON()),
+      );
+      if (!content) return false;
+      const slice = Slice.fromJSON(tr.doc.type.schema, { content });
+      slice.content.forEach((node) => {
+        node.check();
+      });
+      const from = first.pos;
+      const parent = tr.doc.resolve(from);
+      if (!parent.parent.canReplace(parent.index(), tr.doc.resolve(to).index(), slice.content))
+        return false;
+      replacements.push({ from, to, slice });
+    } catch {
+      return false;
+    }
+  }
+  for (const { from, to, slice } of replacements.reverse()) tr.replace(from, to, slice);
+  return true;
+}
+
 /**
  * Accepts or rejects suggestions (`ids`, or all of them) on `tr`. Mark and attribute changes go
  * first because they move nothing; the edits that remove or restore content are applied from the
@@ -530,8 +575,13 @@ function resolve(
   ids: ReadonlySet<string> | null,
 ): boolean {
   const accept = mode === 'accept';
-  const { texts, blocks } = gather(tr.doc, ids);
+  let { texts, blocks } = gather(tr.doc, ids);
   if (texts.length + blocks.length === 0) return false;
+  if (!accept && blocks.some(({ suggestion }) => suggestion.op === 'restructure')) {
+    if (!restoreLayouts(tr, blocks)) return false;
+    // Resolve any other suggestions against their new positions.
+    ({ texts, blocks } = gather(tr.doc, ids));
+  }
   const schema = tr.doc.type.schema;
   const edits: Edit[] = [];
   const deletes = new Map<string, Edit[]>();
@@ -601,18 +651,6 @@ function resolve(
         if (joining !== null) edits.push(joining);
         tr.setNodeAttribute(pos, 'suggestion', null);
       }
-    } else if (op === 'restructure' && !accept && typeof suggestion.before === 'string') {
-      const run = blocks.filter(
-        (other) => other.suggestion.id === suggestion.id && other.suggestion.op === 'restructure',
-      );
-      const last = run[run.length - 1];
-      if (run[0]?.pos === pos && last !== undefined) {
-        edits.push({
-          from: pos,
-          to: last.pos + last.node.nodeSize,
-          slice: Slice.fromJSON(schema, JSON.parse(suggestion.before)),
-        });
-      }
     } else if (op !== 'insert' || accept) {
       tr.setNodeAttribute(pos, 'suggestion', null);
     }
@@ -644,13 +682,12 @@ function resolve(
     const outer = applied[applied.length - 1];
     if (outer === undefined || edit.from >= outer.to) {
       applied.push({ ...edit });
-    } else if (outer.slice === undefined && edit.slice === undefined) {
+    } else {
       outer.to = Math.max(outer.to, edit.to);
     }
   }
   for (const edit of applied.reverse()) {
-    if (edit.slice === undefined) tr.delete(edit.from, edit.to);
-    else tr.replace(edit.from, edit.to, edit.slice);
+    tr.delete(edit.from, edit.to);
   }
   return true;
 }

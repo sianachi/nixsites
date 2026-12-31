@@ -58,6 +58,29 @@ function Panel(): ReactElement {
 
 export const Editing = { render: (): ReactElement => <Panel /> };
 
+export const IndentSelection = {
+  ...Editing,
+  play: async ({ canvasElement }: { readonly canvasElement: HTMLElement }): Promise<void> => {
+    const box = within(canvasElement).getByRole<HTMLTextAreaElement>('textbox', {
+      name: 'Note as Markdown',
+    });
+    const layer = canvasElement.querySelector('pre');
+    if (!layer) throw new Error('Missing the displayed Markdown.');
+    const input = getComputedStyle(box);
+    const output = getComputedStyle(layer);
+    if (input.fontSize !== output.fontSize || input.lineHeight !== output.lineHeight) {
+      throw new Error('The caret and selection must align with the displayed Markdown.');
+    }
+    await userEvent.clear(box);
+    await userEvent.type(box, 'First line{Enter}Second line');
+    box.select();
+    await userEvent.keyboard('{Tab}');
+    if (box.value !== '  First line\n  Second line') {
+      throw new Error('Indent must preserve both lines.');
+    }
+  },
+};
+
 /** `[[plan` typed: the note-link list opens under the textarea, ready for the arrow keys. */
 export const LinkPicker = {
   render: (): ReactElement => <Panel />,

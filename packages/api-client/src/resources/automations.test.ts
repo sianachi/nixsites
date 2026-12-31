@@ -91,6 +91,9 @@ describe('the automations resource', () => {
       path: `/api/v1/automations/${RULE}/run`,
       body: { itemId: null },
     });
+    expect(run(RULE, ITEM).query).toBeUndefined();
+    expect(dryRun(RULE, ITEM).query).toBeUndefined();
+    expect(dryRun(RULE, ITEM, true).query).toEqual({ simulateDisabled: true });
     expect(dryRun(RULE, ITEM)).toMatchObject({
       method: 'POST',
       path: `/api/v1/automations/${RULE}/test`,
@@ -208,5 +211,11 @@ describe('the automation schemas', () => {
       actions: [{ index: 0, type: 'notify', itemId: null, key: null, title: 'Review', body: '' }],
     });
     expect(parsed.actions[0]?.title).toBe('Review');
+    expect(parsed.conditionsEvaluated).toBe(true);
+    expect(parsed.wouldRunIfEnabled).toBeNull();
+    const paused = { wouldRun: false, reason: 'rule_disabled', actions: [] };
+    expect(automationTestResponseSchema.parse(paused).conditionsEvaluated).toBe(false);
+    const simulated = { ...paused, conditionsEvaluated: true, wouldRunIfEnabled: true };
+    expect(automationTestResponseSchema.parse(simulated)).toEqual(simulated);
   });
 });

@@ -92,7 +92,15 @@ function NotificationPreferencesForm({ initial, saving, onSave }: FormProps): Re
     // "Notification settings saved." message the submit handler sets the moment this same
     // response lands - see `pets/pet-settings-section.tsx`'s `PetSettingsEditor` for the pattern.
     const freshDraft = preferencesInputFrom(initial);
-    if (JSON.stringify(freshDraft) !== JSON.stringify(draft)) {
+    const prior = preferencesInputFrom(previousInitial);
+    // A mute change has its own save. Merge only that field so typing in the
+    // reminders form survives both the response and a later Undo.
+    if (
+      JSON.stringify({ ...prior, mutedContainerIds: freshDraft.mutedContainerIds }) ===
+      JSON.stringify(freshDraft)
+    ) {
+      setDraft({ ...draft, mutedContainerIds: freshDraft.mutedContainerIds });
+    } else if (JSON.stringify(freshDraft) !== JSON.stringify(draft)) {
       setDraft(freshDraft);
       setQuietHoursEnabled(initial.quietStart !== null || initial.quietEnd !== null);
       setMessage(null);
@@ -107,12 +115,13 @@ function NotificationPreferencesForm({ initial, saving, onSave }: FormProps): Re
   }
 
   function removeMutedContainer(itemId: string, title: string): void {
-    const index = draft.mutedContainerIds.indexOf(itemId);
+    const saved = preferencesInputFrom(initial);
+    const index = saved.mutedContainerIds.indexOf(itemId);
+    if (index < 0) return;
     const next = {
-      ...draft,
-      mutedContainerIds: draft.mutedContainerIds.filter((id) => id !== itemId),
+      ...saved,
+      mutedContainerIds: saved.mutedContainerIds.filter((id) => id !== itemId),
     };
-    change(next);
     void onSave(next).then((ok) => {
       if (!ok) return;
       setMessage(`“${title}” unmuted, saved to your account.`);
@@ -122,7 +131,7 @@ function NotificationPreferencesForm({ initial, saving, onSave }: FormProps): Re
         const ids = [...current.mutedContainerIds];
         ids.splice(Math.min(index, ids.length), 0, itemId);
         const ok = await latest.current.onSave({ ...current, mutedContainerIds: ids });
-        if (ok) setDraft((d) => ({ ...d, mutedContainerIds: ids }));
+        if (!ok) throw new Error('Could not restore the mute.');
       });
     });
   }

@@ -23,6 +23,14 @@ export function SiteApprovalsSection(): ReactElement {
   const requesterNames = useRequesterNames(approvals);
   const narrow = useNarrowViewport();
 
+  function requester(entry: SiteApprovalEntry): ReactElement {
+    return (
+      <span className="wrap-anywhere" title={entry.requestedBy}>
+        {requesterNames.get(entry.requestedBy) ?? entry.requestedBy.slice(0, 8)}
+      </span>
+    );
+  }
+
   const decisionButtons = (entry: SiteApprovalEntry): ReactElement => (
     <span className="inline-flex gap-2">
       {(['approve', 'reject'] as const).map((decision) => (
@@ -30,6 +38,11 @@ export function SiteApprovalsSection(): ReactElement {
           key={decision}
           variant="secondary"
           disabled={busySiteId !== null}
+          aria-description={[
+            entry.slug,
+            ...entry.hostnames,
+            requesterNames.get(entry.requestedBy) ?? entry.requestedBy,
+          ].join(' · ')}
           aria-label={`${decision === 'approve' ? 'Approve' : 'Reject'} ${entry.name}`}
           onClick={() => {
             setDeciding({ entry, decision });
@@ -58,11 +71,7 @@ export function SiteApprovalsSection(): ReactElement {
     {
       key: 'requestedBy',
       header: 'Asked by',
-      cell: (entry: SiteApprovalEntry) => (
-        <span title={entry.requestedBy}>
-          {requesterNames.get(entry.requestedBy) ?? entry.requestedBy.slice(0, 8)}
-        </span>
-      ),
+      cell: (entry: SiteApprovalEntry) => requester(entry),
     },
     {
       key: 'requestedAt',
@@ -123,6 +132,9 @@ export function SiteApprovalsSection(): ReactElement {
               <Text as="p" variant="caption" tone="muted" className="break-words">
                 {`${entry.hostnames.join(', ')} · asked ${formatDateTime(new Date(entry.approval.requestedAt))}`}
               </Text>
+              <Text as="p" variant="bodySmall">
+                Requested by {requester(entry)}
+              </Text>
               {decisionButtons(entry)}
             </li>
           ))}
@@ -143,6 +155,7 @@ export function SiteApprovalsSection(): ReactElement {
 
       {deciding === null ? null : (
         <DecisionDialog
+          requesterName={requesterNames.get(deciding.entry.requestedBy)}
           deciding={deciding}
           onClose={() => {
             setDeciding(null);
@@ -155,10 +168,12 @@ export function SiteApprovalsSection(): ReactElement {
 }
 
 function DecisionDialog({
+  requesterName,
   deciding,
   onDecide,
   onClose,
 }: {
+  readonly requesterName: string | undefined;
   readonly deciding: Deciding;
   readonly onDecide: (note: string | undefined) => Promise<string | null>;
   readonly onClose: () => void;
@@ -199,10 +214,15 @@ function DecisionDialog({
       }
     >
       <div className="flex flex-col gap-3">
+        <Text className="wrap-anywhere">
+          Requested by {requesterName ? requesterName + ' · ' : ''}
+          {deciding.entry.requestedBy}
+        </Text>
+        <Text className="wrap-anywhere">
+          {deciding.entry.name} ({deciding.entry.slug}) · {deciding.entry.hostnames.join(', ')}
+        </Text>
         {approving ? (
-          <Text>
-            {`This starts the first publish and makes ${deciding.entry.name} public at ${deciding.entry.hostnames.join(', ')}.`}
-          </Text>
+          <Text>Approving starts the first publish and makes this site public.</Text>
         ) : (
           <Field label="Note (optional)" hint="Shown to the site’s managers.">
             {(control) => (

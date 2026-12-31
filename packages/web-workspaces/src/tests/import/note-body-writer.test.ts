@@ -63,6 +63,24 @@ describe('writing an imported body', () => {
     expect(rebuilt.textContent).toBe('Hello import');
   });
 
+  it('refuses to retry into a changed body and guards an empty body against a late edit', async () => {
+    const { fetchImpl, posts } = collab(() => Response.json({ docId: ITEM, headSeq: '1' }));
+    const request = { itemId: ITEM, doc: DOC, token: 't', onlyIfEmpty: true };
+    expect(await writeImportedBody({ ...request, fetchImpl })).toMatchObject({ ok: false });
+    expect(posts).toHaveLength(1);
+    let calls = 0;
+    const late = collab(() =>
+      ++calls === 1
+        ? Response.json({ docId: ITEM, headSeq: '0' })
+        : Response.json({ detail: 'Another edit' }, { status: 409 }),
+    );
+    expect(await writeImportedBody({ ...request, fetchImpl: late.fetchImpl })).toEqual({
+      ok: false,
+      error: 'Another edit',
+    });
+    expect(late.posts[1]?.body).toMatchObject({ expectedDocId: ITEM, expectedHeadSeq: '0' });
+  });
+
   it('returns the service refusal in its own words, never a throw', async () => {
     const { fetchImpl } = collab(
       () => new Response(JSON.stringify({ detail: 'not yours to write' }), { status: 403 }),

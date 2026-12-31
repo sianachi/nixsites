@@ -82,6 +82,35 @@ function renderHarness(): void {
   );
 }
 
+it('keeps a refused row rename editable and returns focus to that row after retry', async () => {
+  const user = userEvent.setup();
+  const renameRefusal = vi.fn((title: string) =>
+    title === 'Beta' ? 'Choose a different title.' : null,
+  );
+  stubCoreApi({ items: [FOLDER, MOVING, STAYING], renameRefusal });
+  renderHarness();
+  const row = await screen.findByRole('row', { name: /Alpha/ });
+  await user.pointer({ keys: '[MouseRight]', target: row });
+  await user.click(await screen.findByRole('menuitem', { name: /Rename/ }));
+  const dialog = await screen.findByRole('dialog', { name: 'Rename' });
+  const title = within(dialog).getByRole('textbox', { name: 'Title' });
+  expect(title).toHaveValue('Alpha');
+  await user.clear(title);
+  await user.type(title, 'Beta{Enter}');
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Choose a different title.');
+  expect(title).toHaveValue('Beta');
+  expect(title).toHaveFocus();
+  await user.type(title, ' II{Enter}');
+  await waitFor(() => {
+    expect(dialog).not.toBeInTheDocument();
+  });
+  expect(renameRefusal.mock.calls).toEqual([['Beta'], ['Beta II']]);
+  const renamed = await screen.findByRole('row', { name: /Beta II/ });
+  await waitFor(() => {
+    expect(renamed.contains(document.activeElement)).toBe(true);
+  });
+});
+
 it('drops a row from the list it left when Move to... finishes, without a reload', async () => {
   const user = userEvent.setup();
   stubCoreApi({ items: [FOLDER, MOVING, STAYING, DESTINATION] });

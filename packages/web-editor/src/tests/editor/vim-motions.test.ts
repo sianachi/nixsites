@@ -1489,6 +1489,14 @@ describe('Vim : commands', () => {
     expect(editor.state.selection.from).toBe(19);
   });
 
+  it('refuses confirmation substitutions before changing any matches', () => {
+    const editor = open(THREE_LINES);
+    const before = blocks(editor);
+    commandLine(editor, ':', '%s/e/E/gc');
+    expect(blocks(editor)).toEqual(before);
+    expect(status(editor).message).toContain('No text was changed');
+  });
+
   it('substitutes on the line, over the document, and over the Visual lines', () => {
     const line = open(THREE_LINES);
     line.commands.setTextSelection(1);

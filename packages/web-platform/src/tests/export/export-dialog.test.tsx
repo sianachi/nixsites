@@ -300,6 +300,40 @@ describe('the durable export job', () => {
     expect(screen.getByText('Letter, portrait, normal margins, sans 11 pt')).toBeVisible();
   });
 
+  it('previews direct children, then excludes source records with This item', async () => {
+    const user = userEvent.setup();
+    client = {
+      ...client,
+      paginate: vi.fn(async function* () {
+        await Promise.resolve();
+        yield { title: 'Jam' };
+        yield { title: 'Tea' };
+      }),
+    } as unknown as NixClient;
+    const request = vi
+      .spyOn(archiveRequests, 'requestArchive')
+      .mockResolvedValue({ ok: true, value: result() });
+    open({ workspaceId: 'workspace' });
+    await user.click(await screen.findByText(/Preview direct children/));
+    expect(screen.getByText('Jam')).toBeVisible();
+    expect(screen.getByText('Tea')).toBeVisible();
+    await user.click(screen.getByText('This item'));
+    expect(screen.getByText(/source rows are excluded/)).toBeVisible();
+    expect(screen.queryByText('Jam')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^Export$/i }));
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ scope: 'item' }));
+  });
+
+  it('explains the element list and the editable archive before downloading a canvas', async () => {
+    open({ itemType: 'canvas', hasChildren: false });
+    const format = await screen.findByRole('combobox', { name: 'Format' });
+    await userEvent.selectOptions(format, 'pdf');
+    expect(screen.getByText(/text list of shapes and connections/)).toBeVisible();
+    await userEvent.selectOptions(format, 'nix');
+    expect(screen.getByText(/Archive keeps editable canvas drawings/)).toBeVisible();
+    expect(screen.queryByText(/text list of shapes/)).toBeNull();
+  });
+
   it('offers the scope choice only when the item has children', async () => {
     open({ hasChildren: false });
 

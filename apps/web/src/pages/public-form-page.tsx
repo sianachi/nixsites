@@ -7,7 +7,7 @@ import { isCanceledError, isNixApiError } from '@nix/api-client';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { PropertyInput, isKnownPropertyType } from '@nix/web-collections/properties/property-input';
 import { type PropertyValue } from '@nix/web-collections/core/container-model';
-import { isEmpty, isVisible, resolveFlow } from '@nix/web-views/form/form-flow';
+import { isEmpty, resolveFlow } from '@nix/web-views/form/form-flow';
 import { reportFormValidity } from '@nix/web-views/form/form-validity';
 import { FormReview, countMissing, showAnswer } from '@nix/web-views/form/form-review';
 import { ErrorPanel, LoadingPanel } from '@nix/web-foundation/components/states/status-panels';
@@ -56,12 +56,13 @@ function readDraft(
   }
 }
 
-function writeDraft(token: string, answers: Record<string, PropertyValue>, page: number): void {
+function writeDraft(token: string, answers: Record<string, PropertyValue>, page: number): boolean {
   try {
     if (Object.keys(answers).length === 0) localStorage.removeItem(draftKey(token));
     else localStorage.setItem(draftKey(token), JSON.stringify({ answers, page }));
+    return true;
   } catch {
-    // Storage can be blocked; the form still works without a draft.
+    return false;
   }
 }
 
@@ -74,9 +75,13 @@ function clearDraft(token: string): void {
 }
 
 export function PublicFormPage(): ReactNode {
+  const { token = '' } = useParams();
+  return <PublicFormResponse key={token} token={token} />;
+}
+
+function PublicFormResponse({ token }: { readonly token: string }): ReactNode {
   useLayoutEffect(claimZenSurface, []);
   const zen = useZenActive();
-  const { token = '' } = useParams();
   const client = useApiClient();
   const [form, setForm] = useState<PublicForm | null>(null);
   const [failed, setFailed] = useState(false);
@@ -89,6 +94,8 @@ export function PublicFormPage(): ReactNode {
   const [submitting, setSubmitting] = useState(false);
   const [complete, setComplete] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<boolean>();
+  const [editing, setEditing] = useState(false);
   const [restored, setRestored] = useState(false);
   const [sent, setSent] = useState<{
     at: string;
@@ -113,6 +120,7 @@ export function PublicFormPage(): ReactNode {
           setAnswers(draft.answers);
           setPageIndex(draft.page);
           setRestored(true);
+          setSaved(true);
         }
         setForm(loaded);
       })
@@ -125,9 +133,11 @@ export function PublicFormPage(): ReactNode {
     };
   }, [client, token]);
 
-  useEffect(() => {
-    if (form !== null && !complete) writeDraft(token, answers, pageIndex);
-  }, [form, complete, token, answers, pageIndex]);
+  function changePage(index: number): void {
+    setPageIndex(index);
+    const latest = answersRef.current;
+    if (Object.keys(latest).length > 0) setSaved(writeDraft(token, latest, index));
+  }
 
   const fields = new Map((form?.fields ?? []).map((field) => [field.blockId, field]));
 
@@ -208,7 +218,7 @@ export function PublicFormPage(): ReactNode {
         </Text>
       </PublicFrame>
     );
-  const blocks = page.blocks.filter((block) => isVisible(block, answers));
+  const blocks = page.blocks;
   const current = pages.indexOf(page);
   const last = current >= pages.length - 1;
   const returning = fromReview && hasReview && !reviewing;
@@ -243,7 +253,7 @@ export function PublicFormPage(): ReactNode {
     );
     if (firstMissingPage >= 0) {
       if (reviewing) setFromReview(true);
-      setPageIndex(firstMissingPage);
+      changePage(firstMissingPage);
     }
     requestAnimationFrame(() =>
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
@@ -267,9 +277,14 @@ export function PublicFormPage(): ReactNode {
         at: new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
         rows: shown.flatMap((block) => {
           const value = flow.answers[block.id];
-          return block.kind !== 'field' || isEmpty(value) || value === false || value === undefined
+          return block.kind !== 'field'
             ? []
-            : [[block.text, showAnswer(value)] as const];
+            : [
+                [
+                  block.text,
+                  value === undefined || isEmpty(value) ? 'Unanswered' : showAnswer(value),
+                ] as const,
+              ];
         }),
       });
       clearDraft(token);
@@ -295,11 +310,25 @@ export function PublicFormPage(): ReactNode {
         aria-label={form.name}
         className="flex min-w-0 flex-col gap-5"
         noValidate
+        onChange={(event) => {
+          // Text fields keep a local draft until blur. An earlier saved answer no
+          // longer describes what is visible while a newer value is being typed.
+          const field = event.target;
+          if (
+            field instanceof HTMLTextAreaElement ||
+            (field instanceof HTMLInputElement &&
+              ['text', 'url', 'number', 'email'].includes(field.type))
+          )
+            setEditing(true);
+        }}
+        onBlur={() => {
+          setEditing(false);
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           if (reviewing || (!hasReview && last)) void submit();
           else if (validate(blocks)) {
-            setPageIndex(returning || last ? pages.length : current + 1);
+            changePage(returning || last ? pages.length : current + 1);
             setFromReview(false);
           }
         }}
@@ -347,7 +376,7 @@ export function PublicFormPage(): ReactNode {
               setErrors({});
               setSubmitError(null);
               setFromReview(true);
-              setPageIndex(index);
+              changePage(index);
             }}
           />
         ) : (
@@ -432,6 +461,8 @@ export function PublicFormPage(): ReactNode {
                         const next = { ...answersRef.current, [block.id]: value };
                         answersRef.current = next;
                         setAnswers(next);
+                        setEditing(false);
+                        setSaved(writeDraft(token, next, pageIndex));
                         setErrors((current) =>
                           Object.fromEntries(
                             Object.entries(current).filter(([id]) => id !== block.id),
@@ -477,7 +508,7 @@ export function PublicFormPage(): ReactNode {
                   setErrors({});
                   setSubmitError(null);
                   setFromReview(false);
-                  setPageIndex(step - 1);
+                  changePage(step - 1);
                 }}
               >
                 Back
@@ -507,12 +538,29 @@ export function PublicFormPage(): ReactNode {
               )}
             </Button>
           </div>
-          <Text variant="note" tone="muted" className="text-right">
+          <Text variant="note" tone="muted" className="text-right" aria-live="polite">
             {!reviewing && blocks.some((block) => block.kind === 'field' && block.required)
               ? '* required · '
               : ''}
-            Answers are saved on this device as you go
+            {editing
+              ? 'Leave the field to save this answer on this device.'
+              : saved === true
+                ? 'Draft saved on this device.'
+                : saved === false
+                  ? 'Your latest answers are only in this tab. Keep it open.'
+                  : 'Drafts use this device when storage is available.'}
           </Text>
+          {saved === false && !editing ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setSaved(writeDraft(token, answersRef.current, pageIndex));
+              }}
+            >
+              Retry saving draft
+            </Button>
+          ) : null}
         </div>
       </form>
     </PublicFrame>

@@ -108,6 +108,31 @@ public sealed class ExportParityTests
     }
 
     [Fact]
+    public async Task A_canvas_exports_as_an_element_list_with_its_connector_and_no_deleted_shapes()
+    {
+        using var body = JsonDocument.Parse("""
+            {"canvas":{"elements":{
+                "left":{"type":"rectangle","x":20},
+                "right":{"type":"ellipse","x":80},
+                "connector":{"type":"arrow","startBinding":{"elementId":"left"},"endBinding":{"elementId":"right"}},
+                "discarded":{"type":"text","isDeleted":true}
+            }}}
+            """);
+        var projected = await Projection.ProjectAsync(new Bundle { Type = "canvas", Body = body.RootElement }, Limits.MaxLine, null, true, TestContext.Current.CancellationToken);
+        using var output = new MemoryStream();
+        await ExportWriters.WriteAsync("markdown", ToAsync([new ExportRecord { Id = "canvas", Title = "Diagram", Blocks = projected.Blocks, Images = projected.Images }]), output, Limits, new ExportOptions(), TestContext.Current.CancellationToken);
+        var text = Encoding.UTF8.GetString(output.ToArray());
+        Assert.Contains("rectangle left", text, StringComparison.Ordinal);
+        Assert.Contains("ellipse right", text, StringComparison.Ordinal);
+        Assert.Contains("arrow connector", text, StringComparison.Ordinal);
+        Assert.Contains("startBinding", text, StringComparison.Ordinal);
+        Assert.Contains("endBinding", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("discarded", text, StringComparison.Ordinal);
+        Assert.Empty(projected.Images);
+        Assert.Contains(projected.Losses, loss => loss.Contains("text inventory", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Nix_archive_entries_match_the_go_worker()
     {
         var directory = Path.Combine(FixtureRoot(), "rich");

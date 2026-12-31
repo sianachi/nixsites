@@ -12,6 +12,7 @@ import {
   formatMeasure,
   isChartPeriod,
   measureOf,
+  observationOf,
   plottedSeries,
   sharesOf,
   seriesStyle,
@@ -29,7 +30,7 @@ import { YearGrid } from './year-grid';
 function columnLabels(chart: ItemChart): { value: string; share: string }[] {
   const shares = sharesOf(chart);
   return chart.buckets.map((bucket, index) => ({
-    value: formatMeasure(measureOf(bucket, chart.measure === 'sum')),
+    value: formatMeasure(observationOf(bucket, chart.measure === 'sum')),
     share: `${String(Math.round(shares[index] ?? 0))}%`,
   }));
 }
@@ -102,7 +103,7 @@ export function Drawing({
           {
             key: ' total',
             label: 'All',
-            values: chart.buckets.map((bucket) => measureOf(bucket, totals)),
+            values: chart.buckets.map((bucket) => observationOf(bucket, totals)),
           },
         ]
       : []),

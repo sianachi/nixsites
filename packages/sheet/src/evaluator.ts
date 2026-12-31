@@ -148,12 +148,36 @@ function evaluateBinary(
         case '*':
           return finiteOrValueError(l * r);
         case '/':
-          return r === 0 ? sheetError('#DIV/0!') : finiteOrValueError(l / r);
+          return r === 0 ? sheetError('#DIV/0!') : finiteOrValueError(divide(l, r));
         case '^':
           return finiteOrValueError(l ** r);
       }
     }
   }
+}
+
+// Decimal inputs such as 2.1 and 0.3 should divide like 21 and 3. Use a common
+// unit only while both exact digits fit in safe integers. An epsilon applied
+// at ROUNDUP would also erase genuine quantities just over a boundary.
+function divide(left: number, right: number): number {
+  if (Number.isInteger(left) && Number.isInteger(right)) return left / right;
+  const a = decimalParts(left);
+  const b = decimalParts(right);
+  const unit = Math.min(a.power, b.power);
+  const numerator = a.coefficient * 10 ** (a.power - unit);
+  const denominator = b.coefficient * 10 ** (b.power - unit);
+  return Number.isSafeInteger(numerator) && Number.isSafeInteger(denominator)
+    ? numerator / denominator
+    : left / right;
+}
+
+function decimalParts(value: number): { coefficient: number; power: number } {
+  const [digits = '', exponent = '0'] = value.toExponential().split('e');
+  const point = digits.indexOf('.');
+  return {
+    coefficient: Number(digits.replace('.', '')),
+    power: Number(exponent) - (point < 0 ? 0 : digits.length - point - 1),
+  };
 }
 
 function finiteOrValueError(value: number): CellValue {

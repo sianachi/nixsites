@@ -132,7 +132,7 @@ export function registerHabitAndCommentTools(server: McpServer, { session }: Mcp
   server.registerTool(
     'read_habit',
     {
-      description: 'Read habit settings, check-ins, and weekly progress for a date window.',
+      description: 'Read habit status, settings, check-ins, and weekly progress for a date window.',
       inputSchema: {
         habitId: identifier,
         from: z.iso.date(),

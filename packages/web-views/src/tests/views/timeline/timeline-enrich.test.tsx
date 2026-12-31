@@ -7,6 +7,7 @@ import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { aView } from '@nix/web-collections/testing/view-fixture';
 import { aContainer, views } from '@nix/web-collections/testing/container-fixture';
 import type { EffectiveSchema, Item } from '@nix/web-collections/core/container-model';
+import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
 import { TimelineView } from '../../../timeline/timeline-view';
 
 process.env.TZ = 'Pacific/Honolulu';
@@ -96,6 +97,7 @@ function person() {
 }
 
 beforeEach(() => {
+  stubViewport(true);
   localStorage.clear();
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.setSystemTime(new Date(2026, 2, 17, 12, 0, 0));
@@ -118,6 +120,42 @@ describe('today and late', () => {
     expect(within(bar).getByText('11d late')).toBeVisible();
     expect(screen.getByRole('button', { name: /^Finished, .*Done$/ })).toBeVisible();
     expect(screen.getByRole('button', { name: /1 late/ })).toBeVisible();
+  });
+
+  it.each([390, 820, 1280])(
+    'focuses the earliest unfinished entry from the count at %i pixels',
+    async (width) => {
+      stubViewport(width);
+      const user = person();
+      render([FINISHED, BEHIND, OLD]);
+      await user.click(screen.getByRole('button', { name: /2 late/ }));
+      expect(screen.getByRole('button', { name: /^Old(?:,|$)/ })).toHaveFocus();
+    },
+  );
+
+  it('opens the target group even when it is outside the starting month', async () => {
+    const user = person();
+    render([PLANNED, BEHIND, OLD]);
+    await user.selectOptions(screen.getByLabelText('Group rows by'), 'status');
+    await user.click(screen.getByRole('button', { name: /To do, 1 item/ }));
+    await user.click(screen.getByRole('button', { name: /2 late/ }));
+    expect(screen.getByRole('button', { name: /To do, 1 item/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: /^Old,/ })).toHaveFocus();
+  });
+
+  it('mounts an offscreen virtual row before focusing its open button', async () => {
+    const user = person();
+    const others = Array.from({ length: 140 }, (_, i) =>
+      itemOf(String(i), `Ready ${String(i)}`, PLANNED.properties),
+    );
+    render([...others, BEHIND]);
+    expect(document.querySelector('[data-timeline-item="behind"]')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /1 late/ }));
+    expect(screen.getByRole('button', { name: /^Behind,/ })).toHaveFocus();
+    expect(document.querySelectorAll('[data-virtual-index]').length).toBeLessThan(100);
   });
 
   it('jumps to the earliest late item even when it is off the window', async () => {

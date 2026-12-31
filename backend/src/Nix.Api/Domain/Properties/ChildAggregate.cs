@@ -44,9 +44,7 @@ public readonly record struct ChildAggregate(
 {
     /// <summary>What every fold answers for an item with no children at all.</summary>
     /// <remarks>
-    /// Not the same as "no answer". An empty container's count is zero and its "all" is true, which
-    /// is what an empty conjunction means - reporting either as absent would leave a rollup column
-    /// blank on exactly the rows a person is most likely to be checking.
+    /// An empty container has a count of zero but no responses for an All rollup.
     /// </remarks>
     public static readonly ChildAggregate Empty = new(0, 0, 0, null, null, null, 0, 0);
 
@@ -85,14 +83,9 @@ public readonly record struct ChildAggregate(
 
         RollupAggregate.Any => JsonValue.Create(Truths > 0),
 
-        // True of nothing, as an empty conjunction is - but only when there was genuinely nothing
-        // to judge. A container of three hundred children none of whose values is a boolean is not
-        // a container where everything is true; answering true there is the most damaging possible
-        // default for the most misleading possible reason, so it answers nothing instead and the
-        // column says so.
-        RollupAggregate.All => Booleans > 0
-            ? JsonValue.Create(Truths == Booleans)
-            : Present == 0 ? JsonValue.Create(true) : null,
+        // A recorded No decides the result. Silence never counts as an affirmative vote.
+        RollupAggregate.All when Booleans > Truths => JsonValue.Create(false),
+        RollupAggregate.All => Children > 0 && Truths == Children ? JsonValue.Create(true) : null,
 
         _ => throw new ArgumentOutOfRangeException(
             nameof(aggregate),

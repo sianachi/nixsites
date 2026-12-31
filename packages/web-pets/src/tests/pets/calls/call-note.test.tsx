@@ -38,7 +38,7 @@ beforeEach(() => {
   fixture.append.mockResolvedValue({ appended: true });
 });
 
-async function openForm(mode: 'off' | 'ask' | 'always') {
+async function openForm(mode: 'off' | 'ask' | 'always', clear = false) {
   const user = userEvent.setup();
   const onClose = vi.fn();
   render(
@@ -52,12 +52,16 @@ async function openForm(mode: 'off' | 'ask' | 'always') {
         }}
         workspaceId={fixture.workspaceId}
         mode={mode}
-        initial="note"
+        initial={clear ? 'summary' : 'note'}
         facts={[]}
         onClose={onClose}
       />
     </MemoryRouter>,
   );
+  if (clear) {
+    await user.clear(screen.getByRole('textbox', { name: 'Call summary' }));
+    await user.selectOptions(screen.getByRole('combobox'), 'note');
+  }
   await user.click(screen.getByRole('button', { name: 'Create note' }));
   const save = screen.getByRole('button', { name: 'Save to Personal' });
   expect(save).toBeDisabled();
@@ -66,6 +70,22 @@ async function openForm(mode: 'off' | 'ask' | 'always') {
   );
   return { user, save, onClose };
 }
+
+it('keeps a cleared summary empty through separate audience confirmation', async () => {
+  const { user, save } = await openForm('off', true);
+  const content = screen.getByRole('textbox', { name: 'Insight content' });
+  expect(content).toHaveValue('');
+  expect(save).toBeDisabled();
+  await user.type(content, 'Share only this');
+  await user.click(save);
+  await waitFor(() => {
+    expect(fixture.append).toHaveBeenCalledExactlyOnceWith(
+      fixture.noteId,
+      'Share only this',
+      expect.any(AbortSignal),
+    );
+  });
+});
 
 it.each(['off', 'ask', 'always'] as const)(
   'uses one confirmed destination with memory set to %s and saves no private transcript',

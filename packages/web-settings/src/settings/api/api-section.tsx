@@ -27,6 +27,7 @@ export function apiBase(origin: string): { readonly base: string; readonly local
 export function ApiSection(): ReactElement {
   const { pathname } = useLocation();
   const { base, localDev } = apiBase(globalThis.location.origin);
+  const bodyPath = '/api/v1/items/{itemId}/body';
   const exchange = [
     `curl -sS '${base}/public/v1/auth/token' \\`,
     `  -A 'nix-api-example/1.0' \\`,
@@ -59,8 +60,34 @@ export function ApiSection(): ReactElement {
       <CopyBox label="the example" text={exchange} />
       <Text variant="note" tone="muted">
         The response field accessToken is the bearer token for /api/v1. It lasts a few minutes.
-        Exchange again before it runs out. Renaming an item does not edit a note body. The API has
-        no route for that yet.
+        Exchange again before it runs out. Renaming an item leaves the note body unchanged.
+      </Text>
+      <Text as="h3" variant="h6">
+        Note bodies
+      </Text>
+      <Text variant="note">
+        Replace {'{itemId}'} with the note ID. Use your bearer token and User-Agent for every
+        request. Send writes as application/json with the write scope.
+      </Text>
+      <Text variant="note">
+        <strong>GET {bodyPath}</strong> reads the Markdown with the read scope. Check the reported
+        conversion losses before reusing that Markdown.
+      </Text>
+      <Text variant="note">
+        <strong>POST {bodyPath}</strong> appends new blocks after the existing lines. The original
+        content and formatting stay in place.
+      </Text>
+      <CopyBox label="append JSON" text={JSON.stringify({ markdown: 'Added by the API.' })} />
+      <Text variant="note">
+        <strong>PUT {bodyPath}</strong> replaces the entire note body. This example overwrites every
+        existing line. An empty Markdown string clears the note.
+      </Text>
+      <CopyBox
+        label="replacement JSON"
+        text={JSON.stringify({ markdown: '# Replaced\n\nOnly this remains.' })}
+      />
+      <Text variant="note" tone="muted">
+        Check the result with GET. Use a disposable note when testing replacement.
       </Text>
       <Text variant="note">
         Guides, error codes, and the generated reference are in the{' '}

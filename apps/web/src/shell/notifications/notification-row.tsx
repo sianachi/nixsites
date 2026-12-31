@@ -77,7 +77,7 @@ export function NotificationRow({
       setText('');
       setPanel(null);
       undo.notify('Reply sent');
-      if (unread) inbox.markRead(notification.id);
+      if (unread) void inbox.markRead(notification.id);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The reply could not be sent.');
     } finally {
@@ -100,26 +100,38 @@ export function NotificationRow({
       return;
     }
     setDone(true);
-    if (unread) inbox.markRead(notification.id);
     try {
       await client.execute(structure.setItemProperties(itemId, { completion: true }));
+      const marked = unread && (await inbox.markRead(notification.id));
+      if (unread && !marked) setError('Task completed. Could not mark this notification as read.');
+      let restored = false;
       undo.push(`Marked ${notification.title} done`, async () => {
-        // Back to what it was, not blindly cleared.
-        await client.execute(structure.setItemProperties(itemId, { completion: before }));
-        setDone(false);
-        await inbox.bringBack(notification.id);
+        // Once the task is restored, a retry must not overwrite any newer task edit.
+        if (!restored) {
+          await client.execute(structure.setItemProperties(itemId, { completion: before }));
+          restored = true;
+          setDone(false);
+        }
+        if (marked) await inbox.bringBack(notification.id);
       });
     } catch (cause) {
       setDone(false);
-      if (unread) await inbox.bringBack(notification.id);
       setError(cause instanceof Error ? cause.message : 'This task could not be completed.');
     } finally {
       setBusy(false);
     }
   }
 
-  function markRead(): void {
-    inbox.markRead(notification.id);
+  async function markRead(): Promise<void> {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const saved = await inbox.markRead(notification.id);
+    setBusy(false);
+    if (!saved) {
+      setError('Could not mark this notification as read.');
+      return;
+    }
     undo.push(`Marked ${notification.title} read`, () => inbox.bringBack(notification.id));
   }
 
@@ -209,7 +221,7 @@ export function NotificationRow({
           )
         ) : null}
         {unread ? (
-          <Button type="button" variant="subtle" onClick={markRead}>
+          <Button type="button" variant="subtle" disabled={busy} onClick={() => void markRead()}>
             Mark read
           </Button>
         ) : null}
@@ -262,7 +274,7 @@ export function NotificationRow({
             runId={petDecision.runId}
             decisionId={petDecision.decisionId}
             onSettled={() => {
-              if (unread) inbox.markRead(notification.id);
+              if (unread) void inbox.markRead(notification.id);
             }}
           />
         </div>

@@ -1,3 +1,4 @@
+import { checkUndo } from '../core/property-undo';
 import { addDays, dayFromText, dayText } from '@nix/web-collections/core/calendar-dates';
 import { useUndo } from '@nix/ui';
 import { useCallback, useState } from 'react';
@@ -87,6 +88,7 @@ export function useMoveDates(
               ? `Took "${title}" off the timeline.`
               : `Could not undo scheduling "${title}": ${again}`,
           );
+          checkUndo(again);
         });
       });
     },
@@ -146,6 +148,7 @@ export function useMoveDates(
               ? `Put "${title}" back: ${plural(-days)}.`
               : `Could not undo the move of "${title}": ${again}`,
           );
+          checkUndo(again);
         });
       });
     },

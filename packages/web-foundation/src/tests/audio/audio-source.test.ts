@@ -15,6 +15,21 @@ function source(url: string) {
 }
 
 describe('audio capabilities', () => {
+  it('pins the audio version and checks metadata on every refresh', async () => {
+    const url = 'https://files.example.test/audio';
+    const { client, query } = source(url);
+    const version = { id: 'approved', sha256: 'a'.repeat(64), fileName: 'file.mp3' };
+    query
+      .mockResolvedValueOnce({ ...version, versionId: version.id, url })
+      .mockResolvedValueOnce({ ...version, versionId: 'draft', url });
+    expect(await authorisedAudioUrl(client, 'file', undefined, version)).toBe(url);
+    expect(query.mock.calls[0]?.[0]).toMatchObject({
+      query: { versionId: 'approved', preview: true },
+    });
+    await expect(authorisedAudioUrl(client, 'file', undefined, version)).rejects.toThrow(
+      'does not match',
+    );
+  });
   it.each([
     'https://files.example.test/audio',
     'http://localhost:7070/audio',

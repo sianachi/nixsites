@@ -30,6 +30,7 @@ import {
   propertyTypeLabel,
 } from '@nix/web-collections/core/property-types';
 import type { ViewConfiguration } from '../core/view-kinds';
+import { PublishingControls } from '../form/editor/publishing-controls';
 import { StructuredViewConfiguration } from '../core/structured-view-configuration';
 import {
   companionView,
@@ -43,6 +44,7 @@ import { ViewTypePicker } from '../core/view-type-picker';
 import { findStructuredRecipe, keyForProperty, type StructuredRecipe } from './structured-recipes';
 
 export function BasicsStep({
+  savedItemId,
   recipe,
   draft,
   onChange,
@@ -54,6 +56,7 @@ export function BasicsStep({
   readonly recipe: StructuredRecipe;
   readonly draft: StudioDraft;
   readonly onChange: (draft: StudioDraft) => void;
+  readonly savedItemId?: string | undefined;
   readonly showFields?: boolean;
   readonly onLayoutChange?: ((next: StructuredRecipe) => void) | undefined;
   readonly existingProperties?: readonly PropertyDefinitionType[];
@@ -128,6 +131,7 @@ export function BasicsStep({
       ) : null}
       {quick ? (
         <QuickSetup
+          savedItemId={intent === 'edit' ? savedItemId : undefined}
           draft={draft}
           fields={fields}
           onChange={onChange}
@@ -221,12 +225,15 @@ function LayoutChoices({
 }
 
 export function OptionsStep({
+  intent,
+  savedItemId,
   draft,
   existingProperties,
   onChange,
 }: {
   readonly draft: StudioDraft;
   readonly existingProperties: readonly PropertyDefinitionType[];
+  readonly savedItemId?: string | undefined;
   readonly intent?: StudioIntent;
   readonly onChange: (draft: StudioDraft) => void;
 }): ReactNode {
@@ -239,6 +246,7 @@ export function OptionsStep({
         </Text>
       </div>
       <StructuredViewConfiguration
+        savedItemId={intent === 'edit' ? savedItemId : undefined}
         view={draft.view}
         fields={fields}
         showColumns={['board', 'list', 'sheet', 'form', 'gallery'].includes(draft.view.kind)}
@@ -247,7 +255,12 @@ export function OptionsStep({
           onChange({ ...draft, view });
         }}
       />
-      <CompanionSetup draft={draft} onChange={onChange} fields={fields} />
+      <CompanionSetup
+        draft={draft}
+        onChange={onChange}
+        fields={fields}
+        editing={intent === 'edit'}
+      />
     </section>
   );
 }
@@ -256,7 +269,9 @@ function CompanionSetup({
   draft,
   onChange,
   fields,
+  editing,
 }: {
+  readonly editing: boolean;
   readonly draft: StudioDraft;
   readonly onChange: (draft: StudioDraft) => void;
   readonly fields: readonly PropertyDefinitionType[];
@@ -267,7 +282,7 @@ function CompanionSetup({
   const offeredKinds = new Set(['list', 'sheet', 'board', 'calendar', 'gallery']);
   return (
     <>
-      {draft.view.kind === 'interactive_form' ? (
+      {!editing && draft.view.kind === 'interactive_form' ? (
         <Checkbox
           label="Publish a public response link"
           checked={draft.publish}
@@ -406,6 +421,7 @@ function DisplayOptions({
 }
 
 function QuickSetup({
+  savedItemId,
   draft,
   fields,
   onChange,
@@ -418,6 +434,7 @@ function QuickSetup({
   readonly onChange: (draft: StudioDraft) => void;
   readonly editProperties: (properties: readonly PropertyDefinitionType[]) => void;
   readonly showFields: boolean;
+  readonly savedItemId: string | undefined;
   readonly collapseDisplay: boolean;
 }): ReactNode {
   const { view, properties } = draft;
@@ -595,7 +612,15 @@ function QuickSetup({
       {kind === 'interactive_form' ? (
         <>
           <FirstQuestion view={view} onChange={onView} />
-          <CompanionSetup draft={draft} fields={fields} onChange={onChange} />
+          {savedItemId ? (
+            <PublishingControls key={view.id} itemId={savedItemId} viewId={view.id} />
+          ) : null}
+          <CompanionSetup
+            draft={draft}
+            fields={fields}
+            onChange={onChange}
+            editing={savedItemId !== undefined}
+          />
         </>
       ) : null}
     </>

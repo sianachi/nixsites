@@ -33,6 +33,7 @@ const ITEM = 'a1111111-1111-4111-8111-111111111111';
 const PET = '44444444-4444-4444-8444-444444444444';
 
 const answers = vi.hoisted((): { byOperation: Record<string, unknown> } => ({ byOperation: {} }));
+const hidden = vi.hoisted(() => new Set<string>());
 const open = vi.hoisted(() => ({ openPreview: vi.fn() }));
 const petSettings = vi.hoisted(() => ({ enabled: true }));
 const client = vi.hoisted(() => {
@@ -49,7 +50,7 @@ vi.mock('@nix/web-workspaces/workspaces/workspace-context', () => ({
 }));
 vi.mock('../../tabs/use-open-item', () => ({ useOpenItem: () => open }));
 vi.mock('@nix/web-collections/items/use-hidden-items', () => ({
-  useHiddenItems: () => ({ hiddenSet: new Set<string>() }),
+  useHiddenItems: () => ({ hiddenSet: hidden }),
 }));
 vi.mock('@nix/web-platform/api/use-pet-settings', () => ({
   usePetSettings: () => ({
@@ -354,6 +355,8 @@ function mount(Widget: () => ReactNode) {
 
 beforeEach(() => {
   answers.byOperation = {};
+  hidden.clear();
+  client.query.mockClear();
   open.openPreview.mockClear();
   clearPetDrafts();
   petSettings.enabled = true;
@@ -403,6 +406,34 @@ describe.each(cases)('$name widget', (entry) => {
 });
 
 describe('Next meeting link', () => {
+  it('skips a hidden earlier meeting before fetching the next visible event', async () => {
+    hidden.add(ITEM);
+    const later = `${new Date(Date.now() + 7_200_000).toISOString().slice(0, 19)}+00:00[UTC]`;
+    const visibleId = 'b2222222-2222-4222-8222-222222222222';
+    answers.byOperation = {
+      'navigation.myDay': {
+        unavailable: [],
+        schedule: {
+          entries: [
+            { itemId: ITEM, title: 'Private appointment', kind: 'timestamp', value: soon },
+            { itemId: visibleId, title: 'Design review', kind: 'timestamp', value: later },
+          ],
+        },
+      },
+      'items.get': { properties: { meeting_url: 'https://meet.example/design' } },
+    };
+    mount(DayNextMeeting);
+    expect(await screen.findByText('Design review')).toBeVisible();
+    expect(screen.queryByText('Private appointment')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Join meeting' })).toHaveAttribute(
+      'href',
+      'https://meet.example/design',
+    );
+    expect(
+      client.query.mock.calls.filter(([q]) => q.operation === 'items.get').map(([q]) => q),
+    ).toEqual([expect.objectContaining({ path: `/api/v1/items/${visibleId}` })]);
+  });
+
   it('offers the meeting address when the event has one', async () => {
     answers.byOperation = cases[0]?.rows ?? {};
     mount(DayNextMeeting);

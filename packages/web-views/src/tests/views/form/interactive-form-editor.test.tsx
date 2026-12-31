@@ -1,5 +1,5 @@
 import { createNixClient } from '@nix/api-client';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +13,8 @@ import {
   InteractiveFormEditor,
   InteractiveFormRespondentPreview,
 } from '../../../form/interactive-form-editor';
+import { OptionsStep } from '../../../wizard/creation-studio-steps';
+import { aView } from '@nix/web-collections/testing/view-fixture';
 import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { useChoiceOrderPreference } from '@nix/web-foundation/lib/suggestion-preferences';
 import { memoryStorage } from '@nix/web-foundation/testing/memory-storage';
@@ -91,6 +93,65 @@ describe('interactive form design', () => {
     expect(screen.queryByText('This answer is required.')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Preview confirmation' }));
     expect(screen.getByRole('heading', { name: 'Response received' })).toBeInTheDocument();
+  });
+
+  it('loads the live link when editing a saved form and revokes only after confirmation', async () => {
+    const user = userEvent.setup();
+    const client = createNixClient({
+      baseUrl: 'https://nix.test',
+      tokens: {
+        getAccessToken: () => Promise.resolve('token'),
+        refreshAccessToken: () => Promise.resolve('token'),
+      },
+    });
+    const status = vi
+      .spyOn(client, 'query')
+      .mockResolvedValue({ published: true, url: 'https://nix.test/forms/live' });
+    const revoke = vi.spyOn(client, 'execute').mockResolvedValue({ published: false, url: null });
+    const draft = {
+      title: 'Survey',
+      properties: [],
+      view: aView({ id: 'form', kind: 'interactive_form', interactiveForm: FORM }),
+      companionKind: null,
+      companionView: null,
+      companionViewId: 'other',
+      companionPlacement: 'below' as const,
+      publish: false,
+    };
+    renderAt(
+      <ApiClientOverrideProvider client={client}>
+        <OptionsStep
+          intent="edit"
+          savedItemId="parent"
+          draft={draft}
+          existingProperties={SCHEMA}
+          onChange={() => undefined}
+        />
+      </ApiClientOverrideProvider>,
+    );
+    await screen.findByRole('textbox', { name: 'Public form URL' });
+    const button = await screen.findByRole('button', { name: 'Revoke link' });
+    expect(status.mock.calls[0]?.[0]).toMatchObject({
+      path: '/api/v1/items/parent/views/form/public-link',
+    });
+    expect(screen.queryByRole('checkbox', { name: /publish a public response link/i })).toBeNull();
+    await user.click(button);
+    await user.click(await screen.findByRole('button', { name: 'Keep link' }));
+    expect(revoke).not.toHaveBeenCalled();
+    await user.click(button);
+    await user.click(
+      within(await screen.findByRole('dialog', { name: /revoke the public link/i })).getByRole(
+        'button',
+        { name: 'Revoke link' },
+      ),
+    );
+    expect(revoke.mock.calls[0]?.[0]).toMatchObject({
+      method: 'DELETE',
+      path: '/api/v1/items/parent/views/form/public-link',
+    });
+    expect(await screen.findByText(/has been revoked/)).toBeVisible();
+    expect(screen.queryByRole('textbox', { name: 'Public form URL' })).toBeNull();
+    expect(button).toBeDisabled();
   });
 
   it('offers manual copying when clipboard access is refused', async () => {

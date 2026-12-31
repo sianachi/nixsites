@@ -1177,6 +1177,7 @@ export function SuggestingControl({
     selector: ({ editor: current }) =>
       current.isDestroyed ? '' : suggestionIdsAt(current.state).join(' '),
   });
+  const [conflict, setConflict] = useState(false);
   const ids = here === '' ? [] : here.split(' ');
   function decide(accept: boolean): void {
     const chain = editor.chain().focus(undefined, { scrollIntoView: false });
@@ -1184,11 +1185,17 @@ export function SuggestingControl({
       if (accept) chain.acceptSuggestion(id);
       else chain.rejectSuggestion(id);
     }
-    chain.run();
-    announce(accept ? 'Suggestion accepted' : 'Suggestion rejected');
+    const applied = chain.run();
+    setConflict(!applied);
+    if (applied) announce(accept ? 'Suggestion accepted' : 'Suggestion rejected');
   }
   return (
     <>
+      {pending && conflict ? (
+        <Text role="alert" variant="note">
+          The blocks changed. Review the current layout before rejecting.
+        </Text>
+      ) : null}
       {canToggle ? (
         <Button
           variant="subtle"
@@ -1242,12 +1249,13 @@ export function SuggestingControl({
             variant="subtle"
             className="shrink-0 whitespace-nowrap"
             onClick={() => {
-              editor
+              const applied = editor
                 .chain()
                 .focus(undefined, { scrollIntoView: false })
                 .rejectAllSuggestions()
                 .run();
-              announce('Rejected all suggestions');
+              setConflict(!applied);
+              if (applied) announce('Rejected all suggestions');
             }}
           >
             Reject all

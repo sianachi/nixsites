@@ -1,6 +1,7 @@
 import { Button, Text, useUndo } from '@nix/ui';
 import { useState, type ReactNode } from 'react';
 import type { HabitTracker } from '@nix/api-client';
+import { checkUndo } from '../core/property-undo';
 import { missedYesterdayOf } from './habit-days';
 
 interface CatchUpHabit {
@@ -48,7 +49,7 @@ export function HabitCatchUp({
     setMessage(refusal);
     if (refusal === null)
       undo.push(`Marked ${habit.title || 'Untitled habit'} done (yesterday)`, async () => {
-        setMessage(
+        checkUndo(
           await (before === undefined
             ? onUndo(id, day)
             : onSave(id, day, before.completed, before.quantity)),

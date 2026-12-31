@@ -6,6 +6,7 @@ import { App } from '../../../app';
 // Load the real lazy route during collection so the first assertion waits only for the UI.
 import '../../../pages/settings-page';
 import { stubCoreApi } from '@nix/web-foundation/testing/api-stub';
+import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 import { layerRoutes, reply } from './fake-routes';
 
@@ -27,6 +28,7 @@ const entry = {
 };
 
 beforeEach(() => {
+  stubViewport(true);
   signedIn();
 });
 
@@ -77,6 +79,45 @@ describe('Settings > Site approvals', () => {
     });
     expect(await screen.findByText(/No site is waiting for approval/)).toBeVisible();
   });
+
+  it.each([390, 820, 1280])(
+    'identifies the requester and target for similar requests at %i px',
+    async (width) => {
+      stubViewport(width);
+      const other = {
+        ...entry,
+        siteId: '5a5a5a5a-1111-4111-8111-5a5a5a5a5a5b',
+        requestedBy: '9b9b9b9b-1111-4111-8111-9b9b9b9b9b9c',
+        slug: 'garden-two',
+        hostnames: ['two.nixsites.com'],
+      };
+      stubCoreApi({
+        siteApprover: true,
+        members: [entry, other].map((request, index) => ({
+          subjectType: 'principal' as const,
+          subjectId: request.requestedBy,
+          subjectDisplayName: index ? 'Ada Two' : 'Ada One',
+          role: 'owner' as const,
+          grantedAt: '2026-10-01T00:00:00.000Z',
+        })),
+      });
+      serve({ approvals: [entry, other] });
+      const user = userEvent.setup();
+      renderAt(<App />, '/settings?tab=site-approvals');
+      const person = await screen.findByText('Ada Two');
+      const row = person.closest('li,tr');
+      if (!row) throw new Error('No approval row');
+      expect(row).toHaveTextContent('two.nixsites.com');
+      expect(row).not.toHaveTextContent('Ada One');
+      await user.click(
+        within(row as HTMLElement).getByRole('button', { name: 'Approve Garden notes' }),
+      );
+      const dialog = await screen.findByRole('dialog', { name: 'Approve Garden notes' });
+      expect(dialog).toHaveTextContent('Ada Two');
+      expect(dialog).toHaveTextContent(other.requestedBy);
+      expect(dialog).toHaveTextContent('two.nixsites.com');
+    },
+  );
 
   it('names the requester from the workspace members', async () => {
     stubCoreApi({

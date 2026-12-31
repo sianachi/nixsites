@@ -665,10 +665,13 @@ describe('workspace-scoped companion tools', () => {
       const { ports, query, execute, signal } = setup();
       query.mockResolvedValue(settings());
       const outcome = await remember(ports, '  Prefers   metric units. ', signal);
-      expect(JSON.parse(outcome.text)).toEqual({ remembered: 'Prefers metric units.' });
       const saved = execute.mock.calls[0]?.[0] as {
-        body: { expectedRevision: number; settings: { memories: { text: string }[] } };
+        body: { expectedRevision: number; settings: { memories: { id: string; text: string }[] } };
       };
+      expect(JSON.parse(outcome.text)).toEqual({
+        remembered: 'Prefers metric units.',
+        memoryId: saved.body.settings.memories[1]?.id,
+      });
       expect(saved.body.expectedRevision).toBe(7);
       expect(saved.body.settings.memories.map((memory) => memory.text)).toEqual([
         'Works in London.',

@@ -1047,7 +1047,10 @@ export const OPENUI_LIBRARY = {
               "values": {
                 "type": "array",
                 "items": {
-                  "type": "number"
+                  "type": [
+                    "number",
+                    "null"
+                  ]
                 }
               }
             },

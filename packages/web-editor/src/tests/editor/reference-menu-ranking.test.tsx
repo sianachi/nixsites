@@ -36,7 +36,24 @@ function Harness(): ReactNode {
       captured = created;
     },
   });
-  const client = { query } as unknown as NixClient;
+  const client = {
+    query,
+    paginate: async function* () {
+      await Promise.resolve();
+      yield {
+        subjectType: 'principal',
+        subjectId: 'member-plan',
+        subjectDisplayName: 'Plan 0',
+        email: 'plan@example.org',
+      };
+      yield {
+        subjectType: 'group',
+        subjectId: 'group-plan',
+        subjectDisplayName: 'Plan 0',
+        email: null,
+      };
+    },
+  } as unknown as NixClient;
   return (
     <ApiClientOverrideProvider client={client}>
       <ReferenceMenu editor={editor} workspaceId={WORKSPACE} itemId="current-note" />
@@ -77,6 +94,25 @@ afterEach(() => {
 });
 
 describe('ranking the reference picker', () => {
+  it.each([
+    { kind: 'item', targetId: 'plan-0', name: /Plan 0\s*Item/ },
+    { kind: 'principal', targetId: 'member-plan', name: /Plan 0\s*Person/ },
+  ])(
+    'writes the selected $kind and ID from @ when an item and person share a name',
+    async ({ kind, targetId, name }) => {
+      const editor = await openWith('@plan');
+      const choice = await screen.findByRole('option', { name });
+      expect(screen.getAllByRole('option', { name: /Plan 0\s*Person/ })).toHaveLength(1);
+      await screen.findByRole('option', { name: /Plan 0\s*Item/ });
+      fireEvent.mouseDown(choice, { button: 0 });
+      expect(editor.state.doc.firstChild?.firstChild?.attrs).toMatchObject({
+        kind,
+        targetId,
+        label: 'Plan 0',
+      });
+    },
+  );
+
   it('asks the server for the candidate pool and shows eight of it', async () => {
     await openWith('[[plan');
 

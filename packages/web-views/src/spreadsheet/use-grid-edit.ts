@@ -13,6 +13,7 @@ import {
   type SelectionAction,
   type SelectionState,
 } from '@nix/web-collections/sheet/selection';
+import { checkUndo, rememberSavedRows } from '../core/property-undo';
 import { type PlanVerb } from './grid-geometry';
 import { cellText, coerceCellText, type SpreadsheetColumn, type WritePlan } from './grid-model';
 
@@ -72,6 +73,12 @@ export function useGridEdit(args: GridEditArgs): GridEdit {
     onOpen,
   } = args;
   const undo = useUndo();
+
+  // The rollback written by the container on a failed Undo must use its latest rows.
+  const latest = useRef({ onWrite, onWriteMany });
+  useEffect(() => {
+    latest.current = { onWrite, onWriteMany };
+  }, [onWrite, onWriteMany]);
 
   /** The values a bag is about to overwrite, so Undo can put exactly those back. */
   function previous(item: Item, bag: Record<string, unknown>): Record<string, unknown> {
@@ -157,14 +164,15 @@ export function useGridEdit(args: GridEditArgs): GridEdit {
       properties: previous(write.item, write.bag),
     }));
     const done = { taken: 'Pasted into', filled: 'Filled', cleared: 'Cleared' }[verb];
-    if (writes.length > 0) {
-      undo.push(`${done} ${String(writes.length)} ${writes.length === 1 ? 'row' : 'rows'}`, () => {
-        void onWriteMany(reverse);
-      });
-    }
-
     void onWriteMany(writes)
       .then((outcome) => {
+        rememberSavedRows(
+          undo,
+          (saved) => `${done} ${String(saved)} ${saved === 1 ? 'row' : 'rows'}`,
+          reverse,
+          outcome,
+          (rows) => latest.current.onWriteMany(rows),
+        );
         const parts: string[] = [];
 
         if (outcome.refused.length > 0) {
@@ -230,15 +238,15 @@ export function useGridEdit(args: GridEditArgs): GridEdit {
     editSettledRef.current = true;
 
     const reverse = previous(item, { [column.key]: coerced.value });
-    undo.push(`Changed ${column.label} on ${item.title || 'Untitled'}`, () => {
-      void onWrite(item.id, reverse);
-    });
-
     void onWrite(item.id, { [column.key]: coerced.value })
       .then((refusal) => {
         if (refusal !== null) {
           say(item.title || 'Untitled', column.label, refusal);
+          return;
         }
+        undo.push(`Changed ${column.label} on ${item.title || 'Untitled'}`, async () => {
+          checkUndo(await latest.current.onWrite(item.id, reverse));
+        });
       })
       .catch(() => {
         say(
@@ -336,14 +344,6 @@ export function useGridEdit(args: GridEditArgs): GridEdit {
       label: target.title || 'Untitled',
       properties: previous(target, bag),
     }));
-    undo.push(
-      many
-        ? `Set ${editedProperty.label} on ${String(targets.length)} rows`
-        : `Set ${editedProperty.label} on ${editedItem.title || 'Untitled'}`,
-      () => {
-        void onWriteMany(reverse);
-      },
-    );
     const send = many
       ? onWriteMany(
           targets.map((target) => ({
@@ -351,8 +351,28 @@ export function useGridEdit(args: GridEditArgs): GridEdit {
             label: target.title || 'Untitled',
             properties: bag,
           })),
-        ).then((outcome) => outcome.refused[0]?.reason ?? null)
-      : onWrite(editedItem.id, bag);
+        ).then((outcome) => {
+          rememberSavedRows(
+            undo,
+            (saved) =>
+              `Set ${editedProperty.label} on ${String(saved)} ${saved === 1 ? 'row' : 'rows'}`,
+            reverse,
+            outcome,
+            (rows) => latest.current.onWriteMany(rows),
+          );
+          return outcome.refused[0]?.reason ?? null;
+        })
+      : onWrite(editedItem.id, bag).then((refusal) => {
+          if (refusal === null) {
+            undo.push(
+              `Set ${editedProperty.label} on ${editedItem.title || 'Untitled'}`,
+              async () => {
+                checkUndo(await latest.current.onWrite(editedItem.id, previous(editedItem, bag)));
+              },
+            );
+          }
+          return refusal;
+        });
     void send
       .then((refusal) => {
         if (

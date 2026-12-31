@@ -3,6 +3,7 @@ import { defineQuery, items, workspaceCalendar } from '@nix/api-client';
 import { Text } from '@nix/ui';
 import type { ReactNode } from 'react';
 import { z } from 'zod';
+import { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
 import { readTimestampValue } from '@nix/web-collections/core/timestamps';
 import { useWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { dateText } from '@nix/web-views/habit-tracker/habit-days';
@@ -20,13 +21,16 @@ import {
 
 export function DayNextMeeting(): ReactNode {
   const shared = useDayReads();
+  const { hiddenSet } = useHiddenItems();
   return (
     <DayData
+      key={[...hiddenSet].join(',')}
       label="Next meeting"
       load={async (client, signal): Promise<DayRow[]> => {
         const calendar = await shared.calendar(signal);
         const now = Date.now();
         const next = calendar.entries
+          .filter((entry) => !hiddenSet.has(entry.itemId))
           .flatMap((entry) => {
             const moment = entry.kind === 'timestamp' ? readTimestampValue(entry, 'value') : null;
             return moment !== null && moment.at.toMillis() >= now

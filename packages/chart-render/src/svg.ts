@@ -7,6 +7,7 @@ import {
   formatMeasure,
   isChartPeriod,
   measureOf,
+  observationOf,
   plottedSeries,
   seriesPattern,
   trailingAverage,
@@ -112,13 +113,14 @@ function swatch(prefix: string, style: SeriesPattern, line: boolean): string {
 function frame(input: {
   readonly body: string;
   readonly defs: string;
+  readonly signed: boolean;
   readonly maximum: number;
   readonly whole: boolean;
   readonly labels: readonly string[];
 }): { svg: string; width: number; height: number } {
   const width = GUTTER + CHART_WIDTH + 8;
   const height = TOP + CHART_HEIGHT + AXIS;
-  const ticks = scaleTicks(input.maximum, input.whole)
+  const ticks = scaleTicks(input.maximum, input.whole, input.signed)
     .map(
       (value, index) =>
         `<text x="${String(GUTTER - 8)}" y="${num(TOP + (index * CHART_HEIGHT) / 2 + 4)}" text-anchor="end" class="nix-chart-text">${escapeXml(formatMeasure(value))}</text>`,
@@ -269,6 +271,7 @@ export function renderChartSvg(chart: ChartInput, options: ChartRenderOptions): 
     series.map((entry) => entry.style),
   );
   let body: string;
+  let signed: boolean;
   let maximum: number;
   if (lines) {
     const geometry = lineGeometry({
@@ -280,6 +283,7 @@ export function renderChartSvg(chart: ChartInput, options: ChartRenderOptions): 
       averages,
     });
     maximum = geometry.maximum;
+    signed = geometry.signed;
     const areas = geometry.areas
       .map(
         (points, position) =>
@@ -303,23 +307,24 @@ export function renderChartSvg(chart: ChartInput, options: ChartRenderOptions): 
       .map((point) => {
         const entry = series[point.series];
         const role = entry?.style.role ?? 0;
-        return `<circle cx="${num(point.cx)}" cy="${num(point.cy)}" r="3" class="nix-chart-s${String(role)}"><title>${escapeXml(`${rowLabels[point.bucket] ?? ''}, ${entry?.label ?? ''}: ${formatMeasure(entry?.values[point.bucket] ?? 0)}`)}</title></circle>`;
+        return `<circle cx="${num(point.cx)}" cy="${num(point.cy)}" r="3" class="nix-chart-s${String(role)}"><title>${escapeXml(`${rowLabels[point.bucket] ?? ''}, ${entry?.label ?? ''}: ${formatMeasure(entry?.values[point.bucket] ?? null)}`)}</title></circle>`;
       })
       .join('');
     body = areas + paths + dotted + points;
   } else {
     const geometry = columnGeometry({ series, count: chart.buckets.length, whole, stacked });
     maximum = geometry.maximum;
+    signed = geometry.signed;
     body = geometry.rects
       .map((rect) => {
         const entry = series[rect.series];
         const separator = geometry.separated ? ' class="nix-chart-separator" stroke-width="1"' : '';
-        return `<rect x="${num(rect.x)}" y="${num(rect.y)}" width="${num(rect.width)}" height="${num(rect.height)}" fill="url(#${prefix}-${String(rect.series)})"${separator}><title>${escapeXml(`${rowLabels[rect.bucket] ?? ''}, ${entry?.label ?? ''}: ${formatMeasure(entry?.values[rect.bucket] ?? 0)}`)}</title></rect>`;
+        return `<rect x="${num(rect.x)}" y="${num(rect.y)}" width="${num(rect.width)}" height="${num(rect.height)}" fill="url(#${prefix}-${String(rect.series)})"${separator}><title>${escapeXml(`${rowLabels[rect.bucket] ?? ''}, ${entry?.label ?? ''}: ${formatMeasure(entry?.values[rect.bucket] ?? null)}`)}</title></rect>`;
       })
       .join('');
   }
 
-  const drawn = frame({ body, defs, maximum, whole, labels: shortLabels });
+  const drawn = frame({ body, defs, maximum, signed, whole, labels: shortLabels });
   const drawnLabel = (label: string) => (cumulative ? `${label} (running total)` : label);
   const columns = [
     ...series.map((entry) => ({ label: drawnLabel(entry.label), values: entry.values })),
@@ -328,7 +333,7 @@ export function renderChartSvg(chart: ChartInput, options: ChartRenderOptions): 
       values,
     })),
     ...(split && !cumulative
-      ? [{ label: 'All', values: chart.buckets.map((bucket) => measureOf(bucket, totals)) }]
+      ? [{ label: 'All', values: chart.buckets.map((bucket) => observationOf(bucket, totals)) }]
       : []),
   ];
 

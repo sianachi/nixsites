@@ -23,6 +23,7 @@ import {
   type View,
   type ViewFilterRule,
 } from '@nix/web-collections/core/container-model';
+import { checkUndo, rememberSavedRows } from '../core/property-undo';
 import { CreateItemControl } from '../core/create-item-control';
 import { suggestSourceOf } from '../suggest/suggest-source';
 import { useItemContextActions } from '@nix/web-collections/core/use-item-context-actions';
@@ -166,28 +167,29 @@ export function ListView(props: ListViewProps): ReactNode {
   useEffect(() => {
     bulk.current = async (key, value, said) => {
       if (selection === null) return;
-      const targets = latest.current.children.filter((child) => selection.selected.has(child.id));
-      const before = new Map(targets.map((child) => [child.id, child.properties[key] ?? null]));
-      const write = (valueFor: (id: string) => unknown) =>
-        latest.current.setPropertiesMany(
-          targets.map((child) => ({
-            itemId: child.id,
-            label: child.title || 'Untitled',
-            properties: { [key]: valueFor(child.id) },
-          })),
-        );
-      const outcome = await write(() => value);
+      const targets = latest.current.children.filter(
+        (child) => selection.selected.has(child.id) && (child.properties[key] ?? null) !== value,
+      );
+      const reverse = targets.map((child) => ({
+        itemId: child.id,
+        label: child.title || 'Untitled',
+        properties: { [key]: child.properties[key] ?? null },
+      }));
+      const outcome = await latest.current.setPropertiesMany(
+        reverse.map((row) => ({ ...row, properties: { [key]: value } })),
+      );
       setBulkProblem(
         outcome.refused.length === 0
           ? null
           : `${String(outcome.refused.length)} could not be changed: ${outcome.refused[0]?.reason ?? ''}`,
       );
-      if (outcome.saved > 0) {
-        const what = outcome.saved === 1 ? 'item' : 'items';
-        undo.push(`${said} on ${String(outcome.saved)} ${what}`, async () => {
-          await write((id) => before.get(id));
-        });
-      }
+      rememberSavedRows(
+        undo,
+        (saved) => `${said} on ${String(saved)} ${saved === 1 ? 'item' : 'items'}`,
+        reverse,
+        outcome,
+        (rows) => latest.current.setPropertiesMany(rows),
+      );
     };
   });
   const ownersKey = owners.join('\u0000');
@@ -362,6 +364,8 @@ export function ListView(props: ListViewProps): ReactNode {
         ? 'descending'
         : 'ascending';
 
+  const today = readerToday();
+  const quickParse = (text: string) => parseQuickAdd(text, fields, owners, today);
   const chrome = useViewChrome({
     container,
     viewState,
@@ -371,7 +375,9 @@ export function ListView(props: ListViewProps): ReactNode {
     drawable: drawable(null),
     emptyTitle: 'Nothing in here yet',
     emptyDetail: 'Items added to this one appear here as rows.',
-    emptyAction: <CreateItemControl label="Add an item" onCreate={container.create} />,
+    emptyAction: (
+      <CreateItemControl label="Add an item" onCreate={container.create} quickParse={quickParse} />
+    ),
     filtered: (total) => ({
       title: 'No items match the filters',
       // Says how many are hidden, because "no items match" leaves open the possibility that the
@@ -395,13 +401,12 @@ export function ListView(props: ListViewProps): ReactNode {
     if (refusal === null && row !== undefined) {
       const label = schemaProps.find((p) => p.key === key)?.label ?? key;
       undo.push(`Changed ${label.toLowerCase()} of "${row.title || 'Untitled'}"`, async () => {
-        await container.setProperties(itemId, { [key]: before });
+        checkUndo(await container.setProperties(itemId, { [key]: before }));
       });
     }
     return refusal;
   }
 
-  const today = readerToday();
   // Overdue is a list-held filter on top of the address's, so every count and row below follows it.
   const shown = overdueOnly
     ? chrome.items.filter((item) => isOverdue(item, fields, today))
@@ -469,7 +474,6 @@ export function ListView(props: ListViewProps): ReactNode {
         }
       />
     );
-  const quickParse = (text: string) => parseQuickAdd(text, fields, owners, today);
 
   const refusalStore: CellRefusalStore = {
     read: (itemId, key) => refusals.get(cellRefusalKey(itemId, key)) ?? null,

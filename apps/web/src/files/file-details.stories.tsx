@@ -29,7 +29,14 @@ const record: FileRecord = {
 export function TinyScreen(): ReactElement {
   return (
     <div className="w-64 max-w-full">
-      <FileDetails record={record} downloading={false} onDownloadVersion={() => undefined} />
+      <FileDetails
+        record={record}
+        file={record.current}
+        onSelectVersion={() => undefined}
+        unsaved={false}
+        downloading={false}
+        onDownloadVersion={() => undefined}
+      />
     </div>
   );
 }
@@ -37,7 +44,14 @@ export function TinyScreen(): ReactElement {
 export function Desktop(): ReactElement {
   return (
     <div className="max-w-lg">
-      <FileDetails record={record} downloading={false} onDownloadVersion={() => undefined} />
+      <FileDetails
+        record={record}
+        file={record.current}
+        onSelectVersion={() => undefined}
+        unsaved={false}
+        downloading={false}
+        onDownloadVersion={() => undefined}
+      />
     </div>
   );
 }

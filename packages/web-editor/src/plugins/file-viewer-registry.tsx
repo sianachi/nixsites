@@ -20,6 +20,7 @@ export type FileViewerSourceKind = 'text' | 'url' | 'stream';
 
 /** What the host gives a viewer. `source` is empty for a `stream` viewer. */
 export interface FileViewerProps extends Pick<FileViewerPluginInput, 'fileName' | 'source'> {
+  readonly version?: { readonly id: string; readonly sha256: string; readonly fileName: string };
   readonly itemId: string;
   /**
    * The authorised bytes, held by the host for a `url` viewer. For a viewer that has to read the

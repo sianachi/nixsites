@@ -40,6 +40,26 @@ describe('every chart type', () => {
     expect(screen.getByRole('row', { name: /todo/i })).toHaveTextContent('60');
   });
 
+  it('draws a gap for an unreported month and keeps a measured zero', () => {
+    const chart = aTimeChart({
+      measure: 'sum',
+      measureProperty: 'balance',
+      buckets: [-7, null, 0, 9].map((total, index) => ({
+        value: '2026-0' + String(index + 1) + '-01',
+        children: 1,
+        total,
+      })),
+    });
+    const { container } = render(<ChartBody chart={chart} />);
+    expect(screen.getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+      '-7',
+      '-',
+      '0',
+      '9',
+    ]);
+    expect(container.querySelectorAll('circle')).toHaveLength(3);
+  });
+
   it('labels a time axis by its periods, earliest first', () => {
     render(<ChartBody chart={aTimeChart()} />);
 

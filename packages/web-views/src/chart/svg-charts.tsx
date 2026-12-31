@@ -28,8 +28,7 @@ import type { ChartPicking } from './chart-selection';
  * around the drawing, so text is never stretched with it. The pie keeps its aspect ratio; a
  * stretched circle would misstate every share.
  *
- * **Negative totals are drawn from zero up as nothing.** A sum can be negative; a column or a slice
- * cannot be. The table still carries the figure, signed.
+ * Negative observations sit below zero. Missing observations leave a gap in the line.
  *
  * Where each mark goes is computed by `@nix/chart-render`'s geometry, which a published site draws
  * from too; this file only turns those shapes into JSX.
@@ -76,12 +75,14 @@ function patternFill(prefix: string, index: number): string {
 }
 
 function Frame({
+  signed,
   maximum,
   whole,
   labels,
   shortLabels,
   children,
 }: {
+  readonly signed: boolean;
   readonly maximum: number;
   readonly whole: boolean;
   readonly labels: readonly string[];
@@ -93,7 +94,7 @@ function Frame({
   return (
     <div className="flex gap-2" aria-hidden="true">
       <div className="flex h-48 w-10 shrink-0 flex-col justify-between text-right">
-        {scaleTicks(maximum, whole).map((value, index) => (
+        {scaleTicks(maximum, whole, signed).map((value, index) => (
           <Text key={index} variant="caption" tone="muted">
             {formatMeasure(value)}
           </Text>
@@ -211,7 +212,13 @@ export function ColumnChart({
   const geometry = columnGeometry({ series, count: labels.length, whole, stacked });
 
   return (
-    <Frame maximum={geometry.maximum} whole={whole} labels={labels} shortLabels={shortLabels}>
+    <Frame
+      signed={geometry.signed}
+      maximum={geometry.maximum}
+      whole={whole}
+      labels={labels}
+      shortLabels={shortLabels}
+    >
       <div className="relative">
         <svg
           viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
@@ -264,7 +271,7 @@ export function ColumnChart({
                             }
                       }
                     >
-                      <title>{`${label}, ${entry.label}: ${formatMeasure(entry.values[index] ?? 0)}`}</title>
+                      <title>{`${label}, ${entry.label}: ${formatMeasure(entry.values[index] ?? null)}`}</title>
                     </rect>
                   );
                 })}
@@ -335,7 +342,13 @@ export function LineChart({
   });
 
   return (
-    <Frame maximum={geometry.maximum} whole={whole} labels={labels} shortLabels={shortLabels}>
+    <Frame
+      signed={geometry.signed}
+      maximum={geometry.maximum}
+      whole={whole}
+      labels={labels}
+      shortLabels={shortLabels}
+    >
       <svg
         viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
         preserveAspectRatio="none"
@@ -414,7 +427,7 @@ export function LineChart({
               strokeLinecap="round"
               vectorEffect="non-scaling-stroke"
             >
-              <title>{`${labels[point.bucket] ?? ''}, ${entry.label}: ${formatMeasure(entry.values[point.bucket] ?? 0)}`}</title>
+              <title>{`${labels[point.bucket] ?? ''}, ${entry.label}: ${formatMeasure(entry.values[point.bucket] ?? null)}`}</title>
             </circle>
           );
         })}

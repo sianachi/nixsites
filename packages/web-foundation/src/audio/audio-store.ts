@@ -24,6 +24,7 @@ import {
  */
 
 export interface AudioTrack {
+  readonly versionId?: string | undefined;
   readonly itemId: string;
   readonly title: string;
   readonly url: string;
@@ -330,7 +331,11 @@ function audioElement(): HTMLAudioElement {
  * track has expired.
  */
 export function play(track: AudioTrack, fresh?: FreshAudioUrl): void {
-  if (state.track?.itemId === track.itemId && state.error === null) {
+  if (
+    state.track?.itemId === track.itemId &&
+    state.track.versionId === track.versionId &&
+    state.error === null
+  ) {
     resume();
     return;
   }

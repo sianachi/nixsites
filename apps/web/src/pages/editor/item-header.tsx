@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { noteColumn } from '@nix/web-foundation/layout/regions';
 import { useNarrowViewport } from '@nix/web-foundation/layout/viewport';
+import { undoTreeChange } from '../../items/undo-tree-change';
 import type { ShellContext } from '../../shell/shell-context';
 import { useZenActive } from '@nix/web-foundation/lib/zen-mode';
 
@@ -50,18 +51,25 @@ export function ItemHeader({
   const cancelled = useRef(false);
   const [needsTitle, setNeedsTitle] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [savingTitle, setSavingTitle] = useState(false);
   const renameButton = useRef<HTMLButtonElement>(null);
   const undo = useUndo();
   const flash = useFlash(title);
 
   if (serverTitle !== title) {
     setServerTitle(title);
-    if (!editingTitle || draft === serverTitle) setDraft(title);
+    if ((!editingTitle && !savingTitle && renameError === null) || draft === serverTitle)
+      setDraft(title);
   }
 
-  function commitTitle(): void {
+  async function commitTitle(): Promise<void> {
+    if (savingTitle) return;
     if (cancelled.current) {
       cancelled.current = false;
+      setRenaming(false);
+      setRenameError(null);
+      setNeedsTitle(false);
       return;
     }
     const next = draft.trim();
@@ -71,14 +79,23 @@ export function ItemHeader({
       setNeedsTitle(true);
       return;
     }
+    setRenameError(null);
     if (next === title) {
       setDraft(title);
+      setRenaming(false);
       return;
     }
-    void tree.rename(itemId, next);
-    undo.push(`Renamed "${title}" to "${next}"`, async () => {
-      await tree.rename(itemId, title);
-    });
+    setSavingTitle(true);
+    const result = await tree.rename(itemId, next);
+    setSavingTitle(false);
+    if (result.refusal !== null) {
+      setRenameError(result.refusal);
+      if (document.activeElement === document.body) titleRef.current?.focus();
+      return;
+    }
+    setDraft(next);
+    setRenaming(false);
+    undo.push(`Renamed "${title}" to "${next}"`, () => undoTreeChange(tree.rename(itemId, title)));
   }
 
   // A freshly created item arrives called "Untitled note" and the next thing anybody does is name
@@ -166,6 +183,9 @@ export function ItemHeader({
                 ref={titleRef}
                 aria-label={`${bodyKind === 'canvas' ? 'Canvas' : bodyKind === 'spreadsheet' ? 'Spreadsheet' : 'Note'} title`}
                 value={draft}
+                readOnly={savingTitle}
+                aria-busy={savingTitle}
+                aria-invalid={renameError !== null || needsTitle}
                 placeholder="Untitled"
                 title="Rename"
                 onFocus={() => {
@@ -173,10 +193,12 @@ export function ItemHeader({
                 }}
                 onChange={(event) => {
                   setDraft(event.target.value);
+                  setRenameError(null);
                   setNeedsTitle(false);
                   onCommit();
                 }}
                 onKeyDown={(event) => {
+                  if (savingTitle) return;
                   if (event.key === 'Enter') {
                     event.currentTarget.blur();
                   } else if (event.key === 'Escape') {
@@ -190,9 +212,8 @@ export function ItemHeader({
                 // On blur rather than on every keystroke: a rename is a write to the item row, and one
                 // per character would be a request per character.
                 onBlur={() => {
-                  commitTitle();
+                  void commitTitle();
                   setEditingTitle(false);
-                  setRenaming(false);
                 }}
                 // No `outline-none` beside the ring. In Tailwind v4 that utility sets `--tw-outline-style:
                 // none` on the element, and `focus-visible:outline-2` resolves its style through the same
@@ -202,6 +223,11 @@ export function ItemHeader({
                 className={`min-h-(--control-sm) min-w-0 flex-1 bg-transparent font-heading text-lg font-semibold leading-snug sm:text-xl ${focusRing}`}
               />
             )}
+            {renameError ? (
+              <Text as="span" role="alert" variant="caption" className="text-danger">
+                {renameError}
+              </Text>
+            ) : null}
             {needsTitle ? (
               <span role="status">
                 <Text as="span" variant="caption" className="text-danger">

@@ -62,6 +62,8 @@ export function FileViewer({
   const zen = useZenActive();
   const nearTop = useNearTopEdge();
   const [record, setRecord] = useState<FileRecord | null>(null);
+  const [selection, setSelection] = useState<{ itemId: string; versionId: string } | null>(null);
+  const [editing, setEditing] = useState<{ itemId: string; versionId: string } | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<{ readonly itemId: string; readonly message: string } | null>(
     null,
@@ -82,12 +84,31 @@ export function FileViewer({
 
   const visibleRecord = record?.itemId === itemId ? record : null;
   const visibleError = error?.itemId === itemId ? error.message : null;
-  const currentVersionId = visibleRecord?.current.id;
-  const currentPreviewable = visibleRecord?.current.previewable ?? false;
-  const currentMediaType = visibleRecord?.current.mediaType ?? '';
-  const currentFileName = visibleRecord?.current.fileName ?? '';
+  // A metadata refresh may promote a new version while this one has local edits.
+  // Resolve the pin against the fresh, authorized list so a revoked copy still disappears.
+  const editingId = editing?.itemId === itemId ? editing.versionId : undefined;
+  const unsaved = editingId !== undefined;
+  const selectedId = selection?.itemId === itemId ? selection.versionId : undefined;
+  const shownId =
+    visibleRecord?.shownVersionId === undefined
+      ? visibleRecord?.current.id
+      : visibleRecord.shownVersionId;
+  const file = visibleRecord?.versions.find(
+    (version) => version.id === (editingId ?? selectedId ?? shownId) && version.state !== 'revoked',
+  );
+  const currentVersionId = file?.id;
+  const defaultVersion =
+    unsaved && currentVersionId !== shownId
+      ? visibleRecord?.versions.find(
+          (version) => version.id === shownId && version.state !== 'revoked',
+        )
+      : null;
+  const currentPreviewable = file?.previewable ?? false;
+  const currentMediaType = file?.mediaType ?? '';
+  const currentFileName = file?.fileName ?? '';
+  const currentChecksum = file?.sha256;
   const currentViewer =
-    visibleRecord === null
+    file === undefined
       ? null
       : findBuiltInFileViewer({ fileName: currentFileName, mediaType: currentMediaType });
   const viewerWantsText = currentViewer !== null && (currentViewer.source ?? 'text') === 'text';
@@ -136,8 +157,14 @@ export function FileViewer({
     const controller = new AbortController();
     let url: string | null = null;
     void fileResources
-      .fetchFileContent(client, itemId, undefined, true, controller.signal)
-      .then(async ({ blob }) => {
+      .fetchFileContent(client, itemId, versionId, true, controller.signal)
+      .then(async ({ blob, capability }) => {
+        if (
+          (capability.versionId != null && capability.versionId !== versionId) ||
+          capability.sha256 !== currentChecksum ||
+          capability.fileName !== currentFileName
+        )
+          throw new Error('The preview does not match this version.');
         if (viewerWantsText) {
           const source = await blob.text();
           if (!controller.signal.aborted)
@@ -158,6 +185,8 @@ export function FileViewer({
     };
   }, [
     client,
+    currentChecksum,
+    currentFileName,
     currentPreviewable,
     currentVersionId,
     currentViewer,
@@ -168,16 +197,19 @@ export function FileViewer({
 
   const currentPreview = preview?.versionId === currentVersionId ? preview : null;
 
-  async function download(versionId?: string): Promise<void> {
+  async function download(version = file): Promise<void> {
+    if (!version) return;
     setDownloading(true);
     setError(null);
     try {
-      const { blob } = await fileResources.fetchFileContent(client, itemId, versionId);
-      const fileName =
-        versionId === undefined
-          ? visibleRecord?.current.fileName
-          : visibleRecord?.versions.find((version) => version.id === versionId)?.fileName;
-      await saveFile(blob, fileName ?? 'download');
+      const { blob, capability } = await fileResources.fetchFileContent(client, itemId, version.id);
+      if (
+        (capability.versionId != null && capability.versionId !== version.id) ||
+        capability.sha256 !== version.sha256 ||
+        capability.fileName !== version.fileName
+      )
+        throw new Error('The download does not match this version.');
+      await saveFile(blob, version.fileName);
     } catch (reason) {
       setError({ itemId, message: refusal(reason, 'The download was refused.') });
     } finally {
@@ -202,6 +234,7 @@ export function FileViewer({
         }),
       );
       const updated = await fileResources.uploadAndCompleteFile(client, upload, file);
+      setSelection({ itemId, versionId: updated.current.id });
       setRecord(updated);
       return true;
     } catch (reason) {
@@ -222,13 +255,34 @@ export function FileViewer({
       </div>
     );
 
-  const file = visibleRecord.current;
+  if (!file)
+    return (
+      <div className="flex flex-col items-center gap-2 p-6">
+        <Text role="alert">This version is no longer available.</Text>
+        {selectedId && shownId && selectedId !== shownId ? (
+          <Button
+            onClick={() => {
+              setSelection(null);
+            }}
+          >
+            View default version
+          </Button>
+        ) : null}
+      </div>
+    );
   const canPreview = file.previewable || currentViewer !== null;
   const details = (
     <FileDetails
       record={visibleRecord}
       downloading={downloading}
-      onDownloadVersion={(versionId) => void download(versionId)}
+      file={file}
+      unsaved={unsaved}
+      onSelectVersion={(versionId) => {
+        setSelection(versionId === shownId ? null : { itemId, versionId });
+        setError(null);
+        if (overlayDetails || zen) setDetailsOpen(false);
+      }}
+      onDownloadVersion={(version) => void download(version)}
     />
   );
 
@@ -259,6 +313,12 @@ export function FileViewer({
           <Text as="span" variant="bodySmall" className="min-w-0 flex-1 truncate font-semibold">
             {file.fileName}
           </Text>
+          {visibleRecord.versions.length > 1 ? (
+            <Text as="span" variant="caption" className="shrink-0">
+              v{file.version}
+              {file.state ? ' · ' + file.state.replace('_', ' ') : ''}
+            </Text>
+          ) : null}
           <Text
             as="span"
             variant="caption"
@@ -283,7 +343,7 @@ export function FileViewer({
             variant="ghost"
             className="shrink-0"
             aria-label={replacing ? 'Replacing…' : 'Replace file'}
-            disabled={replacing}
+            disabled={replacing || unsaved}
             onClick={() => replacementRef.current?.click()}
           >
             <Icon icon={Upload} size="sm" />
@@ -328,6 +388,13 @@ export function FileViewer({
         </Text>
       )}
 
+      {defaultVersion ? (
+        <Text variant="note" as="p" role="status" className="shrink-0 px-5 py-1.5 sm:px-8">
+          Editing version {file.version}. The default is version {defaultVersion.version}. Saving
+          creates a new version.
+        </Text>
+      ) : null}
+
       <div className="flex min-h-0 min-w-0 flex-1">
         {/* The stage. It owns the scrolling so a tall image or a long listing scrolls under the
             bar rather than pushing it away. */}
@@ -343,7 +410,7 @@ export function FileViewer({
             {
               label: 'Replace file',
               icon: Upload,
-              disabled: replacing,
+              disabled: replacing || unsaved,
               onSelect: () => {
                 replacementRef.current?.click();
               },
@@ -367,6 +434,9 @@ export function FileViewer({
                 canPreview={canPreview}
                 downloading={downloading}
                 onDownload={() => void download()}
+                onDirtyChange={(dirty) => {
+                  setEditing(dirty ? { itemId, versionId: file.id } : null);
+                }}
                 readOnly={writeRefused}
                 onSaveText={(text) =>
                   replace(new File([text], file.fileName, { type: file.mediaType }))
@@ -411,9 +481,11 @@ function Stage({
   downloading,
   onDownload,
   readOnly,
+  onDirtyChange,
   onSaveText,
 }: {
   readonly readOnly: boolean;
+  readonly onDirtyChange: (dirty: boolean) => void;
   readonly onSaveText: (text: string) => Promise<boolean>;
   readonly itemId: string;
   readonly file: FileRecord['current'];
@@ -437,6 +509,7 @@ function Stage({
         key={file.id}
         itemId={itemId}
         fileName={file.fileName}
+        version={file}
         source=""
         onDownload={onDownload}
       />
@@ -468,6 +541,7 @@ function Stage({
           fileName={file.fileName}
           source={source}
           readOnly={readOnly}
+          onDirtyChange={onDirtyChange}
           onSave={onSaveText}
         />
       );

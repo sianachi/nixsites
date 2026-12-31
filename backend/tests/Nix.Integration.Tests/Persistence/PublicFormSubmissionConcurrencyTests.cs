@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using System.Data.Common;
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -138,6 +140,34 @@ public sealed class PublicFormSubmissionConcurrencyTests(NixPostgresFixture fixt
             var item = await verify.Resolve<IItemTree>().FindAsync(link.ItemId, Cancellation);
             Assert.Equal("temporary", ViewDefinitionsJson.Read(Assert.IsType<Item>(item).Views).Views[0].Mode);
         });
+    }
+
+    [Fact]
+    public async Task Revoking_the_saved_form_link_blocks_both_public_reads_and_submissions()
+    {
+        var link = await CreatePublishedFormAsync();
+        await using var factory = Host(new SubmissionLockInterceptor(pauseAfterLock: false));
+        using var client = factory.CreateClient();
+        await AssertPublishedAsync(client, link);
+        await using var work = await fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
+        var token = await work.Resolve<NixDispatcher>().SendAsync<CreateAccessToken, IssuedAccessToken>(
+            new CreateAccessToken("revoke-form", [AccessTokenScopes.Read, AccessTokenScopes.Write, AccessTokenScopes.Admin], 1), Cancellation);
+        Assert.True(token.IsSuccess);
+        await work.CommitAsync(Cancellation);
+        using var exchange = await client.PostAsJsonAsync(new Uri("/public/v1/auth/token", UriKind.Relative), new { token = token.Value.Secret }, Cancellation);
+        exchange.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(await exchange.Content.ReadAsStringAsync(Cancellation));
+        using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri($"/api/v1/items/{link.ItemId.Value:D}/views/{link.ViewId}/public-link", UriKind.Relative));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", document.RootElement.GetProperty("accessToken").GetString());
+        using var revoked = await client.SendAsync(request, Cancellation);
+        Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+        using var status = JsonDocument.Parse(await revoked.Content.ReadAsStringAsync(Cancellation));
+        Assert.False(status.RootElement.GetProperty("published").GetBoolean());
+        using var read = await client.GetAsync(FormPath(link), Cancellation);
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+        using var submit = await SubmitAsync(client, link, Cancellation);
+        Assert.Equal(HttpStatusCode.NotFound, submit.StatusCode);
+        await AssertSavedResponsesAsync(link.ItemId, 0);
     }
 
     [Fact]

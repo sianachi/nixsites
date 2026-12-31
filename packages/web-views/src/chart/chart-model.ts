@@ -1,6 +1,7 @@
 import type { ChartBucket, ItemChart } from '@nix/api-client';
 import {
   measureOf as measuredBy,
+  observationOf,
   bucketLabel as drawnBucketLabel,
   chartCaption as drawnChartCaption,
   labelsFor,
@@ -37,6 +38,7 @@ export {
   formatMeasure,
   isChartPeriod,
   measureOf,
+  observationOf,
   trailingAverage,
   type ChartKind,
   type ChartLabels,
@@ -187,8 +189,8 @@ export function chartCsv(chart: ItemChart, labels: ChartLabels, rowHeader: strin
   const rows = chart.buckets.map((bucket, index) => [
     bucketLabel(bucket.value, chart.period, labels, chart.groupBy),
     ...series.map((entry) => entry.values[index] ?? null),
-    ...(split ? [measuredBy(bucket, totals)] : []),
-    shares[index] ?? 0,
+    ...(split ? [observationOf(bucket, totals)] : []),
+    observationOf(bucket, totals) === null ? null : (shares[index] ?? 0),
   ]);
   const head = [
     rowHeader,

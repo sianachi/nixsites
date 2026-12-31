@@ -319,8 +319,7 @@ export function CalendarView(props: CalendarViewProps): ReactNode {
       : (container.schema?.properties.find((property) => property.key === secondaryKey) ?? null);
 
   /** Where a write put an item, in words: "Tue 17 Mar at 14:00", or "Unscheduled". */
-  function whereText(values: Record<string, string | null>): string {
-    const value = values[dateProperty];
+  function whereText(value: string | null | undefined): string {
     if (value === null || value === undefined) {
       return 'Unscheduled';
     }
@@ -345,8 +344,21 @@ export function CalendarView(props: CalendarViewProps): ReactNode {
         return;
       }
       setLanded((last) => ({ id: itemId, n: (last?.n ?? 0) + 1 }));
-      undo.push(`Moved ${item.title || 'Untitled'} to ${whereText(values)}`, async () => {
-        await container.setProperties(itemId, before);
+      const name = item.title || 'Untitled';
+      const endOnly =
+        endDateProperty !== null &&
+        endDateProperty in values &&
+        (!(dateProperty in values) ||
+          (values[dateProperty] === before[dateProperty] &&
+            values[endDateProperty] !== before[endDateProperty]));
+      const label = endOnly
+        ? values[endDateProperty] === null
+          ? 'Removed the end of ' + name
+          : name + ' now ends ' + whereText(values[endDateProperty])
+        : 'Moved ' + name + ' to ' + whereText(values[dateProperty]);
+      undo.push(label, async () => {
+        const failure = await container.setProperties(itemId, before);
+        if (failure !== null) throw new Error(failure);
         setLanded((last) => ({ id: itemId, n: (last?.n ?? 0) + 1 }));
       });
     });
@@ -378,15 +390,29 @@ export function CalendarView(props: CalendarViewProps): ReactNode {
       const start = item === undefined ? null : readDayValue(item, dateProperty, zone);
       const end = item === undefined ? null : readDayValue(item, endDateProperty, zone);
 
-      if (start !== null && end !== null && end > start) {
+      if (start !== null && end !== null && end >= start) {
         const delta = daysBetween(from, to);
         const shiftedStart = delta === null ? null : shiftDateText(start, delta);
         const shiftedEnd = delta === null ? null : shiftDateText(end, delta);
 
         if (item !== undefined && shiftedStart !== null && shiftedEnd !== null) {
+          const nextStart = onDay(item, dateProperty, shiftedStart);
+          const oldStart = readTimestampValue(item.properties, dateProperty);
+          const oldEnd = readTimestampValue(item.properties, endDateProperty);
+          const movedStart = readTimestampValue({ [dateProperty]: nextStart }, dateProperty);
+          // For timed meetings keep elapsed duration even across a change of UTC offset.
+          const movedEnd =
+            oldStart && oldEnd && movedStart
+              ? movedStart.at
+                  .plus(oldEnd.at.diff(oldStart.at))
+                  .setZone(zone)
+                  .toISO({ suppressMilliseconds: true })
+              : null;
           moveTo(itemId, {
-            [dateProperty]: onDay(item, dateProperty, shiftedStart),
-            [endDateProperty]: onDay(item, endDateProperty, shiftedEnd),
+            [dateProperty]: nextStart,
+            [endDateProperty]: movedEnd
+              ? movedEnd + '[' + zone + ']'
+              : onDay(item, endDateProperty, shiftedEnd),
           });
           return;
         }

@@ -4,7 +4,7 @@ import {
   type ChatChange,
   type ChatFollowUp,
 } from '@nix/api-client';
-import { useUndo } from '@nix/ui';
+import { UndoRefusal, useUndo } from '@nix/ui';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { useCacheInvalidation } from '@nix/web-platform/api/use-cache-invalidation';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
@@ -95,7 +95,7 @@ export function useMessageSaves({ watchPreviews = false } = {}): MessageSaves {
           try {
             await client.execute(revert);
           } catch {
-            undo.notify('Could not undo this change. Check your saved messages.');
+            throw new UndoRefusal('Could not undo this change. Check your saved messages.');
           }
         });
       }

@@ -16,14 +16,17 @@ function conditionMatches(condition: Condition, answers: Answers): boolean {
   const answer = answers[condition.fieldBlockId];
   const expected = condition.value ?? '';
   if (condition.operator === 'checked') return answer === true;
-  if (condition.operator === 'not_checked') return answer !== true;
-  if (condition.operator === 'not_equals') return String(answer ?? '') !== expected;
+  if (condition.operator === 'not_checked') return answer == null || answer === false;
   if (condition.operator === 'contains') {
     return Array.isArray(answer)
       ? answer.includes(expected)
       : String(answer ?? '').includes(expected);
   }
-  return String(answer ?? '') === expected;
+  // A single selection is equal to that choice. Multiple selections only match Contains.
+  const equal = Array.isArray(answer)
+    ? answer.length === 1 && answer[0] === expected
+    : String(answer ?? '') === expected;
+  return condition.operator === 'not_equals' ? !equal : equal;
 }
 
 export function isVisible(subject: Visible, answers: Answers): boolean {
@@ -34,7 +37,7 @@ export function isEmpty(value: PropertyValue | undefined): boolean {
   return (
     value === undefined ||
     value === null ||
-    value === '' ||
+    (typeof value === 'string' && value.trim() === '') ||
     (Array.isArray(value) && value.length === 0)
   );
 }

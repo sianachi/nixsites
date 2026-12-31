@@ -6,6 +6,8 @@ import type {
 } from '@nix/web-collections/items/use-workspace-tree';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
 
+import { undoTreeChange } from './undo-tree-change';
+
 type MoveTree = Pick<WorkspaceTree, 'find' | 'childrenOf' | 'move'>;
 
 /**
@@ -43,9 +45,8 @@ export async function moveWithUndo(
         ? ' to the top level'
         : ` to "${nameOf(tree.find(parentId)?.title)}"`;
   undo.push(`Moved ${title}${where}`, async () => {
-    const back = await tree.move(itemId, fromParent, fromAfter);
-    if (back.refusal !== null) publishNotice({ key: 'move-refused', message: back.refusal });
-    else onMoved?.(itemId);
+    await undoTreeChange(tree.move(itemId, fromParent, fromAfter));
+    onMoved?.(itemId);
   });
   onMoved?.(itemId);
   return outcome;

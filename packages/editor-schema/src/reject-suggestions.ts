@@ -3,7 +3,7 @@
  *
  * Exports, the site renderer and the Markdown writer draw the document as it stood before anyone
  * proposed a change: inserted text and blocks go, deleted text and blocks stay, a format change
- * goes back to its `before` marks, and a restructure goes back to its snapshot.
+ * goes back to its `before` marks, and a restructure restores the old layout around the current text.
  */
 
 import { isRecord } from './is-record.js';
@@ -84,6 +84,52 @@ function mergeInto(previous: Json, node: Json): boolean {
   return true;
 }
 
+/**
+ * A restructure changes the containers, not the inline content. Match text blocks and
+ * atomic blocks in document order. If a block was added or removed we cannot safely
+ * fit the new content into the old layout. Never fall back to the old words.
+ */
+export function restoreBlockLayout(before: unknown, live: unknown[]): unknown[] | null {
+  const snapshot = parseJson(before);
+  if (
+    !isRecord(snapshot) ||
+    !Array.isArray(snapshot.content) ||
+    snapshot.openStart ||
+    snapshot.openEnd
+  )
+    return null;
+  const leaves: Json[] = [];
+  function visit(node: unknown): void {
+    if (!isRecord(node)) return;
+    if (TEXTBLOCKS.has(String(node.type)) || !Array.isArray(node.content)) leaves.push(node);
+    else node.content.forEach(visit);
+  }
+  live.forEach(visit);
+  let index = 0;
+  function fill(node: unknown): Json | null {
+    if (!isRecord(node)) return null;
+    const text = TEXTBLOCKS.has(String(node.type));
+    if (!text && Array.isArray(node.content)) {
+      const content = node.content.map(fill);
+      return content.includes(null) ? null : { ...node, content };
+    }
+    const current = leaves[index++];
+    if (!current || (text ? !TEXTBLOCKS.has(String(current.type)) : current.type !== node.type))
+      return null;
+    if (!text)
+      return {
+        ...node,
+        attrs: { ...(isRecord(current.attrs) ? current.attrs : {}), suggestion: null },
+      };
+    const copy = { ...node };
+    if (current.content === undefined) delete copy.content;
+    else copy.content = current.content;
+    return copy;
+  }
+  const restored = snapshot.content.map(fill);
+  return index === leaves.length && !restored.includes(null) ? restored : null;
+}
+
 function rejectChildren(children: unknown[]): unknown[] {
   const out: unknown[] = [];
   for (let i = 0; i < children.length; i += 1) {
@@ -98,17 +144,17 @@ function rejectChildren(children: unknown[]): unknown[] {
       continue;
     }
     const suggestion = suggestionOf(child);
-    const snapshot = suggestion?.op === 'restructure' ? parseJson(suggestion.before) : null;
-    if (suggestion !== null && isRecord(snapshot) && Array.isArray(snapshot.content)) {
-      // The run of blocks one restructure produced is replaced by what it replaced. An open
-      // snapshot cannot be placed without the surrounding blocks, so it keeps the new structure.
-      if (!snapshot.openStart && !snapshot.openEnd) {
-        while (i + 1 < children.length) {
-          const next = children[i + 1];
-          if (!isRecord(next) || suggestionOf(next)?.id !== suggestion.id) break;
-          i += 1;
-        }
-        out.push(...rejectChildren(snapshot.content));
+    if (suggestion?.op === 'restructure' && typeof suggestion.before === 'string') {
+      let end = i + 1;
+      while (end < children.length) {
+        const next = children[end];
+        if (!isRecord(next) || suggestionOf(next)?.id !== suggestion.id) break;
+        end += 1;
+      }
+      const restored = restoreBlockLayout(suggestion.before, children.slice(i, end));
+      if (restored !== null) {
+        out.push(...rejectChildren(restored));
+        i = end - 1;
         continue;
       }
     }

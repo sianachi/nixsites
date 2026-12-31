@@ -135,11 +135,11 @@ export function TimelineView(props: ViewRendererProps): ReactNode {
 
   useEffect(() => {
     if (jump === null) return;
-    const row = [...(rootRef.current?.querySelectorAll('[data-timeline-item]') ?? [])].find(
-      (element) => element.getAttribute('data-timeline-item') === jump.id,
-    );
-    row?.scrollIntoView({ block: 'center', inline: 'center' });
-    row?.querySelector('button')?.focus();
+    const target = [
+      ...(rootRef.current?.querySelectorAll<HTMLElement>('[data-timeline-open]') ?? []),
+    ].find((element) => element.dataset.timelineOpen === jump.id);
+    target?.scrollIntoView({ block: 'center', inline: 'center' });
+    target?.focus({ preventScroll: true });
   }, [jump]);
 
   // The view's own grain, overridable by the address the way the view itself is - a link saying
@@ -243,10 +243,22 @@ export function TimelineView(props: ViewRendererProps): ReactNode {
     if (first === undefined || day === null) return;
     setAnchor(day);
     // A late item inside a folded group would be scrolled to and not seen.
-    const key = groups?.find((entry) => entry.rows.some(byId(first.item.id)))?.key;
+    const key = group === null ? undefined : groupRows([first], group, fields)[0]?.key;
     if (key !== undefined) setPrefs({ collapsed: prefs.collapsed.filter((k) => k !== key) });
     setJump({ id: first.item.id });
   }
+
+  const lateButton =
+    late.length === 0 ? null : (
+      <Button
+        variant="secondary"
+        className="py-1 text-danger"
+        aria-label={`${String(late.length)} late. Jump to the earliest`}
+        onClick={jumpToLate}
+      >
+        {`${String(late.length)} late`}
+      </Button>
+    );
 
   const base: Omit<AsideContext, 'move' | 'schedule' | 'fresh'> = {
     daysPerColumn: scale === 'quarter' ? 7 : 1,
@@ -270,7 +282,9 @@ export function TimelineView(props: ViewRendererProps): ReactNode {
     // owned by the track below, and a second vertical scroller here would compete with the pane's.
     <div ref={rootRef} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
       <ShownItems ids={placed.map((entry) => entry.item.id)} />
-      {narrow ? null : (
+      {narrow ? (
+        lateButton
+      ) : (
         <div className="flex flex-wrap items-center gap-2">
           <Text variant="h6" as="h2" className="min-w-0 break-words">
             {axis.label}
@@ -340,16 +354,7 @@ export function TimelineView(props: ViewRendererProps): ReactNode {
             </Select>
           )}
 
-          {late.length === 0 ? null : (
-            <Button
-              variant="secondary"
-              className="py-1 text-danger"
-              aria-label={`${String(late.length)} late. Jump to the earliest`}
-              onClick={jumpToLate}
-            >
-              {`${String(late.length)} late`}
-            </Button>
-          )}
+          {lateButton}
 
           <div className="ml-auto flex items-center gap-1">
             <Button
@@ -437,6 +442,7 @@ export function TimelineView(props: ViewRendererProps): ReactNode {
               name={view.name}
               axis={axis}
               rows={rows}
+              jumpId={jump?.id}
               todayText={todayText}
               aside={aside}
               placing={placingEntry}

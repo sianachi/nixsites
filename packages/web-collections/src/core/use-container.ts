@@ -161,6 +161,7 @@ export interface ContainerData {
   readonly setViews: (
     views: readonly View[],
     defaultView?: string | null,
+    onAccessDenied?: () => void,
   ) => Promise<string | null>;
 
   /** Atomically appends fields and views assembled by the guided setup studio. */
@@ -247,8 +248,46 @@ export interface PlanWrite {
   readonly properties: Record<string, unknown>;
 }
 
+// A write may already have succeeded when a reload brings in a later change.
+// Date.parse handles the offset but drops Core's sub-millisecond precision.
+function hasLaterEdit(row: Item, other: Item): boolean {
+  if (row.updatedAt === other.updatedAt) return false;
+  const difference = Date.parse(row.updatedAt) - Date.parse(other.updatedAt);
+  if (difference !== 0) return difference > 0;
+  const fraction = (time: string) => (/\.(\d+)/.exec(time)?.[1] ?? '').padEnd(7, '0');
+  return fraction(row.updatedAt) > fraction(other.updatedAt);
+}
+
+function reconcileWrite(current: Item, saved: Item): Item {
+  return hasLaterEdit(current, saved) ? current : keepComputed(current, saved);
+}
+
+// A refusal can arrive after a reload or a second edit. Only roll back the exact
+// preview we put on screen, even if the replacement row has the same ID and value.
+function previewProperties(
+  rows: readonly Item[],
+  writes: readonly Pick<PlanWrite, 'itemId' | 'properties'>[],
+) {
+  const changes = new Map(writes.map((write) => [write.itemId, write.properties]));
+  const drafts = new Map<Item, Item>();
+  const originals = new Map<Item, Item>();
+  for (const row of rows) {
+    const properties = changes.get(row.id);
+    if (!properties) continue;
+    const draft = { ...row, properties: { ...row.properties, ...properties } };
+    drafts.set(row, draft);
+    originals.set(draft, row);
+  }
+  return {
+    apply: (row: Item) => drafts.get(row) ?? row,
+    revert: (row: Item) => originals.get(row) ?? row,
+  };
+}
+
 /** One refused or failed row of a bulk write, named so a sentence can say which row. */
 interface PlanRefusal {
+  /** Null only when the entire gesture was refused before any writes. */
+  readonly itemId: string | null;
   readonly label: string;
   readonly reason: string;
 }
@@ -307,6 +346,12 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
   const [children, setChildren] = useState<readonly Item[]>([]);
   const [locked, setLocked] = useState(false);
   const [truncated, setTruncated] = useState(false);
+  // A toast can invoke Undo after a reload. Recover a refused edit from the rows on
+  // screen when Undo was pressed, even when the callback came from an older render.
+  const currentChildren = useRef(children);
+  useEffect(() => {
+    currentChildren.current = children;
+  }, [children]);
   const defaultViewWrite = useRef(0);
   const activeLoad = useRef<AbortController | null>(null);
   const activeRequests = useRef(new Set<AbortController>());
@@ -538,29 +583,8 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
     async (itemId: string, properties: Record<string, unknown>): Promise<string | null> => {
       setWriteError(null);
 
-      // Optimistic: the card moves under the pointer and the request follows. A drag that waited
-      // for a round trip before moving would feel broken, and the reconcile below puts it back if
-      // the server disagrees.
-      //
-      // The one item is captured, not the whole array: concurrent writes fired in one tick share
-      // this closure, and reverting the array a write happened to see would wipe the optimistic
-      // values of every other write in flight - including rows the server had already stored.
-      const before = children.find((item) => item.id === itemId);
-      setChildren((current) =>
-        current.map((item) =>
-          item.id === itemId
-            ? { ...item, properties: { ...item.properties, ...properties } }
-            : item,
-        ),
-      );
-
-      const putBack = (): void => {
-        // Put it back exactly where it was and say why. Leaving the card in its new column after
-        // the server refused would be a lie that survives until the next reload.
-        if (before !== undefined) {
-          setChildren((current) => current.map((item) => (item.id === itemId ? before : item)));
-        }
-      };
+      const preview = previewProperties(currentChildren.current, [{ itemId, properties }]);
+      setChildren((current) => current.map(preview.apply));
 
       const controller = new AbortController();
       activeRequests.current.add(controller);
@@ -572,14 +596,14 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
         );
         if (controller.signal.aborted) return 'That change was cancelled.';
         setChildren((current) =>
-          current.map((item) => (item.id === itemId ? keepComputed(item, updated) : item)),
+          current.map((item) => (item.id === itemId ? reconcileWrite(item, updated) : item)),
         );
         return null;
       } catch (reason) {
         // The request never reached the server - offline, DNS, a dropped connection. Without this
         // the promise rejected, nothing rolled back, and the cell kept showing a value the server
         // never took, with no sentence anywhere saying so.
-        putBack();
+        setChildren((current) => current.map(preview.revert));
         const failure = isNixApiError(reason)
           ? (reason.detail ?? 'That change could not be saved.')
           : 'That change could not be sent. Check the connection and try again.';
@@ -589,7 +613,7 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
         activeRequests.current.delete(controller);
       }
     },
-    [children, client],
+    [client],
   );
 
   const setPropertiesMany = useCallback(
@@ -603,6 +627,7 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
           saved: 0,
           refused: [
             {
+              itemId: null,
               label: 'The whole gesture',
               reason: `this would change ${String(writes.length)} rows at once, and the most one gesture takes is ${String(MAXIMUM_PLAN_WRITES)}.`,
             },
@@ -612,14 +637,8 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
 
       // One optimistic pass for the whole plan, not one per row: N chained map passes are N
       // renders and N walks, and the plan is one gesture that should paint once.
-      const beforeById = new Map(children.map((item) => [item.id, item]));
-      const bags = new Map(writes.map((write) => [write.itemId, write.properties]));
-      setChildren((current) =>
-        current.map((item) => {
-          const bag = bags.get(item.id);
-          return bag === undefined ? item : { ...item, properties: { ...item.properties, ...bag } };
-        }),
-      );
+      const preview = previewProperties(currentChildren.current, writes);
+      setChildren((current) => current.map(preview.apply));
 
       // Bounded concurrency rather than a request storm: a 1,000-row paste at full parallelism is
       // 1,000 sockets fighting the browser's own per-host cap, and there is no cancelling it.
@@ -637,16 +656,15 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
             return;
           }
 
+          const controller = new AbortController();
+          activeRequests.current.add(controller);
           try {
-            const controller = new AbortController();
-            activeRequests.current.add(controller);
             const updated = ItemSchema.safeParse(
               await client.execute(
                 coreStructure.setItemProperties(write.itemId, write.properties),
                 { signal: controller.signal },
               ),
             );
-            activeRequests.current.delete(controller);
             results[index] = {
               write,
               refusal: null,
@@ -660,6 +678,8 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
                 : 'that change could not be sent. Check the connection and try again.',
               stored: null,
             };
+          } finally {
+            activeRequests.current.delete(controller);
           }
         }
       }
@@ -668,16 +688,18 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
         Array.from({ length: Math.min(PLAN_CONCURRENCY, writes.length) }, () => worker()),
       );
 
-      // One reconciling pass: rows the server stored take its answer, rows it refused go back
-      // exactly as they were, rows it never mentioned keep their optimistic value. This is what
-      // the per-row path cannot do - its rollback knows one row and one snapshot.
+      // Reconcile by row in one pass. A refreshed row is no longer our preview.
       const storedById = new Map<string, Item>();
       const revertIds = new Set<string>();
       const refused: PlanRefusal[] = [];
 
       for (const result of results) {
         if (result.refusal !== null) {
-          refused.push({ label: result.write.label, reason: result.refusal });
+          refused.push({
+            itemId: result.write.itemId,
+            label: result.write.label,
+            reason: result.refusal,
+          });
           revertIds.add(result.write.itemId);
         } else if (result.stored !== null) {
           storedById.set(result.stored.id, result.stored);
@@ -687,27 +709,24 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
       setChildren((current) =>
         current.map((item) => {
           const stored = storedById.get(item.id);
-          if (stored !== undefined) {
-            return stored;
-          }
-          if (revertIds.has(item.id)) {
-            return beforeById.get(item.id) ?? item;
-          }
+          if (stored !== undefined) return reconcileWrite(item, stored);
+          if (revertIds.has(item.id)) return preview.revert(item);
           return item;
         }),
       );
 
       return { saved: writes.length - refused.length, refused };
     },
-    [children, client],
+    [client],
   );
 
   const placeAfter = useCallback(
     async (itemId: string, afterId: string | null): Promise<string | null> => {
-      const index = children.findIndex((item) => item.id === itemId);
-      const original = children[index];
+      const rows = currentChildren.current;
+      const index = rows.findIndex((item) => item.id === itemId);
+      const original = rows[index];
       if (original === undefined) return 'That item is no longer here.';
-      const originalAfter = children[index - 1]?.id ?? null;
+      const originalAfter = rows[index - 1]?.id ?? null;
       setChildren((current) => reposition(current, itemId, afterId));
       try {
         const moved = ItemSchema.parse(
@@ -716,21 +735,23 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
           ),
         );
         setChildren((current) =>
-          current.map((item) => (item.id === itemId ? keepComputed(item, moved) : item)),
+          current.map((item) => (item.id === itemId ? reconcileWrite(item, moved) : item)),
         );
         return null;
       } catch (reason) {
-        setChildren((current) =>
-          reposition(current, itemId, originalAfter).map((item) =>
+        setChildren((current) => {
+          const row = current.find((item) => item.id === itemId);
+          if (row === undefined || hasLaterEdit(row, original)) return current;
+          return reposition(current, itemId, originalAfter).map((item) =>
             item.id === itemId ? { ...item, seq: original.seq } : item,
-          ),
-        );
+          );
+        });
         return isNixApiError(reason)
           ? (reason.detail ?? 'That could not be moved.')
           : 'That could not be sent. Check the connection and try again.';
       }
     },
-    [children, client, workspaceId, containerId],
+    [client, workspaceId, containerId],
   );
 
   /**
@@ -743,6 +764,7 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
       failure: string,
       offline = failure,
       reload = true,
+      onAccessDenied?: () => void,
     ): Promise<string | null> => {
       const controller = new AbortController();
       activeRequests.current.add(controller);
@@ -751,6 +773,12 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
         if (reload && !controller.signal.aborted) await load();
         return null;
       } catch (reason) {
+        if (
+          isNixApiError(reason) &&
+          reason.status !== undefined &&
+          [401, 403, 404, 423].includes(reason.status)
+        )
+          onAccessDenied?.();
         return isNixApiError(reason) ? (reason.detail ?? failure) : offline;
       } finally {
         activeRequests.current.delete(controller);
@@ -801,7 +829,11 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
   );
 
   const setViews = useCallback(
-    async (next: readonly View[], defaultView?: string | null): Promise<string | null> => {
+    async (
+      next: readonly View[],
+      defaultView?: string | null,
+      onAccessDenied?: () => void,
+    ): Promise<string | null> => {
       if (containerId === null) {
         return 'A workspace root cannot offer views.';
       }
@@ -824,6 +856,7 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
         'That could not be saved.',
         'That could not be saved.',
         false,
+        onAccessDenied,
       );
 
       // No reload (it would refetch every child), so keep the local copy current: the next writer

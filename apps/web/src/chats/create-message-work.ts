@@ -22,8 +22,35 @@ export function createMessageWork(
   work: MessageWork,
   idempotencyKey: string,
 ): ReturnType<typeof createNote> {
-  const { kind, workspaceId, text, due, assignee, source } = work;
+  const { kind, workspaceId, due, assignee } = work;
   const title = work.title.trim();
+  const doc = messageWorkDocument(work);
+
+  return createNote({
+    client,
+    getAccessToken,
+    workspaceId,
+    parentId: work.parentId,
+    title,
+    idempotencyKey,
+    ...(kind === 'task'
+      ? {
+          properties: {
+            completion: false,
+            ...(due ? { due_date: due } : {}),
+            ...(assignee ? { assignee } : {}),
+          },
+        }
+      : {}),
+    ...(doc ? { body: { doc } } : {}),
+  });
+}
+
+/** Reuse the exact reviewed details for recovery, without issuing another create. */
+export function messageWorkDocument({
+  source,
+  text,
+}: MessageWork): { type: 'doc'; content: unknown[] } | null {
   const url = source
     ? new URL(messageHref(source.target, source.position), window.location.origin).href
     : null;
@@ -47,22 +74,5 @@ export function createMessageWork(
         },
       ],
     });
-  return createNote({
-    client,
-    getAccessToken,
-    workspaceId,
-    parentId: work.parentId,
-    title,
-    idempotencyKey,
-    ...(kind === 'task'
-      ? {
-          properties: {
-            completion: false,
-            ...(due ? { due_date: due } : {}),
-            ...(assignee ? { assignee } : {}),
-          },
-        }
-      : {}),
-    ...(content.length ? { body: { doc: { type: 'doc', content } } } : {}),
-  });
+  return content.length ? { type: 'doc', content } : null;
 }

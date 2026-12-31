@@ -4,7 +4,7 @@ import {
   type CollaborationInfo,
   type Workspace,
 } from '@nix/api-client';
-import { UndoProvider } from '@nix/ui';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { STUB_WORKSPACE } from '@nix/web-foundation/testing/api-stub';
 import {
   CapabilitiesProvider,
@@ -104,6 +104,7 @@ function setup(
     status?: CollaborationInfo['status'];
     reviewId?: string;
     fail?: boolean;
+    refuseUndo?: boolean;
     more?: boolean;
     requests?: boolean;
     canComment?: boolean;
@@ -115,6 +116,7 @@ function setup(
   } = {},
 ) {
   const calls: { url: URL; body: unknown }[] = [];
+  let refuseUndo = options.refuseUndo;
   let fail = options.fail;
   const user = userEvent.setup();
   const client = createNixClient({
@@ -189,6 +191,17 @@ function setup(
             canManage: options.canManage ?? info.canManage,
             status: options.status ?? info.status,
           });
+        if (
+          refuseUndo &&
+          path.endsWith('/collaboration') &&
+          body &&
+          typeof body === 'object' &&
+          'action' in body &&
+          body.action === 'unfollow'
+        ) {
+          refuseUndo = false;
+          return Response.json({ code: 'conflict', detail: 'Changed elsewhere.' }, { status: 409 });
+        }
         if (path.endsWith('/collaboration'))
           return Response.json({ eventId, taskId: null, hasAccess: null });
         throw new Error(path);
@@ -386,6 +399,27 @@ it('keeps a draft but prevents an old form from overwriting an incoming reassign
   expect(await action('Save task')).toBeDisabled();
   expect(screen.getByRole('textbox', { name: 'Task title' })).toHaveValue('Verify the price');
   expect(writes()).toEqual([]);
+});
+
+it('retries only the refused unfollow for this thread', async () => {
+  const { user, writes } = setup(
+    <>
+      {actions()}
+      <StatusLine />
+    </>,
+    { refuseUndo: true },
+  );
+  await user.click(await action('Discussion actions'));
+  await user.click(await screen.findByRole('menuitem', { name: 'Follow' }));
+  await user.click(await action('Undo'));
+  await user.click(await action('Retry Undo'));
+  await waitFor(() => {
+    expect(writes()).toEqual([
+      { action: 'follow', threadId },
+      { action: 'unfollow', threadId },
+      { action: 'unfollow', threadId },
+    ]);
+  });
 });
 
 it('keeps discussion actions scoped to that thread and closes the menu on Escape', async () => {

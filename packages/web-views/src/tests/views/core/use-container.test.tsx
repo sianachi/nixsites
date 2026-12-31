@@ -135,6 +135,217 @@ describe('container loading', () => {
     expect(fetchMock.mock.calls).toHaveLength(afterUnmount);
   });
 
+  it.each([
+    { bulk: false, whilePending: false, accepted: false },
+    { bulk: true, whilePending: false, accepted: false },
+    { bulk: false, whilePending: true, accepted: false },
+    { bulk: true, whilePending: true, accepted: false },
+    { bulk: false, whilePending: true, accepted: true },
+    { bulk: true, whilePending: true, accepted: true },
+  ])(
+    'keeps the latest row after Undo (bulk $bulk, refresh while pending $whilePending, accepted $accepted)',
+    async ({ bulk, whilePending, accepted }) => {
+      const parentId = 'a1000000-0000-4000-8000-000000000020';
+      const id = 'a1000000-0000-4000-8000-000000000010';
+      let status = 'Open';
+      const initial = item({ id, parentId, title: 'Alpha' });
+      let updatedAt = initial.updatedAt;
+      let finish: () => void = () => undefined;
+      const pending = new Promise<Response>((resolve) => {
+        finish = () => {
+          if (accepted) {
+            resolve(
+              Response.json({
+                ...initial,
+                properties: { status: 'Open' },
+                updatedAt: '2026-07-27T09:00:01+00:00',
+              }),
+            );
+            return;
+          }
+          resolve(
+            Response.json(
+              { status: 409, code: 'conflict', detail: 'Edit refused' },
+              { status: 409, headers: { 'content-type': 'application/problem+json' } },
+            ),
+          );
+        };
+      });
+      fetchMock.mockImplementation((input: RequestInfo | URL) => {
+        const url = requestUrl(input);
+        if (url.endsWith('/properties')) return pending;
+        const payload = url.endsWith('/schema')
+          ? { properties: [], declared: [], inherit: true }
+          : url.endsWith('/views')
+            ? { views: [], unrenderable: [], default: 'document' }
+            : {
+                items: [{ ...initial, updatedAt, properties: { status } }],
+                nextCursor: null,
+              };
+        return Promise.resolve(Response.json(payload));
+      });
+      const { result } = renderHook(() => useContainer(parentId), { wrapper: Wrapper });
+      await waitFor(() => {
+        expect(result.current.status).toBe('ready');
+      });
+      const captured = result.current;
+      status = 'Done';
+      await act(async () => {
+        await result.current.reload();
+      });
+      expect(result.current.children[0]?.properties.status).toBe('Done');
+      const runUndo = async () => {
+        const properties = { status: 'Open' };
+        if (bulk) {
+          const response = await captured.setPropertiesMany([
+            { itemId: id, label: 'Alpha', properties },
+          ]);
+          expect(response.saved).toBe(accepted ? 1 : 0);
+          expect(response.refused).toEqual(
+            accepted ? [] : [{ itemId: id, label: 'Alpha', reason: 'Edit refused' }],
+          );
+        } else {
+          expect(await captured.setProperties(id, properties)).toBe(
+            accepted ? null : 'Edit refused',
+          );
+        }
+      };
+      let undo: Promise<void>;
+      act(() => {
+        undo = runUndo();
+      });
+      expect(result.current.children[0]?.properties.status).toBe('Open');
+      if (whilePending) {
+        status = 'Reopened by collaborator';
+        updatedAt = '2026-07-27T09:00:02Z';
+        await act(async () => {
+          await result.current.reload();
+        });
+        expect(result.current.children[0]?.properties.status).toBe(status);
+      }
+      await act(async () => {
+        finish();
+        await undo;
+      });
+      expect(result.current.children[0]?.properties.status).toBe(status);
+    },
+  );
+
+  it.each([
+    { accepted: true, refreshed: false, positions: [2000, 3000, 4000] },
+    { accepted: false, refreshed: false, positions: [1000, 2000, 3000] },
+    { accepted: true, refreshed: true, positions: [2000, 2100, 3000] },
+    { accepted: false, refreshed: true, positions: [2000, 2100, 3000] },
+  ])(
+    'reconciles a late move reply with the latest position (accepted $accepted, refreshed $refreshed)',
+    async ({ accepted, refreshed, positions }) => {
+      const parentId = 'a1000000-0000-4000-8000-000000000020';
+      const alpha = item({ id: 'a1000000-0000-4000-8000-000000000010', parentId, title: 'Alpha' });
+      const beta = item({
+        id: 'a1000000-0000-4000-8000-000000000011',
+        parentId,
+        title: 'Beta',
+        seq: 2000,
+      });
+      const gamma = item({
+        id: 'a1000000-0000-4000-8000-000000000012',
+        parentId,
+        title: 'Gamma',
+        seq: 3000,
+      });
+      let items = [alpha, beta, gamma];
+      let finish!: (reply: Response) => void;
+      const pending = new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+      fetchMock.mockImplementation((input: RequestInfo | URL) => {
+        const url = requestUrl(input);
+        if (url.endsWith('/move')) return pending;
+        const data = url.endsWith('/schema')
+          ? { properties: [], declared: [], inherit: true }
+          : url.endsWith('/views')
+            ? { views: [], unrenderable: [], default: 'document' }
+            : { items, nextCursor: null };
+        return Promise.resolve(Response.json(data));
+      });
+      const { result } = renderHook(() => useContainer(parentId), { wrapper: Wrapper });
+      await waitFor(() => {
+        expect(result.current.status).toBe('ready');
+      });
+      let moved: Promise<string | null>;
+      act(() => {
+        moved = result.current.placeAfter(alpha.id, gamma.id);
+      });
+      expect(result.current.children.map((row) => row.title)).toEqual(['Beta', 'Gamma', 'Alpha']);
+      if (refreshed) {
+        const newer = { ...alpha, seq: 2100, updatedAt: '2026-07-27T09:00:02.123457Z' };
+        items = [beta, newer, gamma];
+        await act(async () => {
+          await result.current.reload();
+        });
+        expect(result.current.children.map((row) => row.seq)).toEqual([2000, 2100, 3000]);
+      }
+      await act(async () => {
+        finish(
+          accepted
+            ? Response.json({ ...alpha, seq: 4000, updatedAt: '2026-07-27T09:00:02.123456+00:00' })
+            : Response.json({}, { status: 409 }),
+        );
+        expect((await moved) === null).toBe(accepted);
+      });
+      expect(result.current.children.map((row) => row.seq)).toEqual(positions);
+    },
+  );
+
+  it('keeps rollup coverage on both saved and refused rows of one batch', async () => {
+    const parentId = 'a1000000-0000-4000-8000-000000000020';
+    const alpha = item({ id: 'a1000000-0000-4000-8000-000000000010', parentId, title: 'Alpha' });
+    const beta = item({ id: 'a1000000-0000-4000-8000-000000000011', parentId, title: 'Beta' });
+    const computed = { total: 0, $coverage: { approved: { yes: 3, total: 4, pending: 1 } } };
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = requestUrl(input);
+      if (url.endsWith('/properties')) {
+        return Promise.resolve(
+          url.includes(beta.id)
+            ? Response.json({}, { status: 409 })
+            : Response.json({ ...alpha, properties: { priority: 1 }, computed: null }),
+        );
+      }
+      const payload = url.endsWith('/schema')
+        ? { properties: [], declared: [], inherit: true }
+        : url.endsWith('/views')
+          ? { views: [], unrenderable: [], default: 'document' }
+          : {
+              items: [
+                { ...alpha, computed },
+                { ...beta, computed },
+              ],
+              nextCursor: null,
+            };
+      return Promise.resolve(Response.json(payload));
+    });
+    const { result } = renderHook(() => useContainer(parentId), { wrapper: Wrapper });
+    await waitFor(() => {
+      expect(result.current.status).toBe('ready');
+    });
+    await act(async () => {
+      const outcome = await result.current.setPropertiesMany(
+        [alpha, beta].map((row) => ({
+          itemId: row.id,
+          label: row.title,
+          properties: { priority: 1 },
+        })),
+      );
+      expect(outcome.saved).toBe(1);
+      expect(outcome.refused.map((row) => row.itemId)).toEqual([beta.id]);
+    });
+    expect(result.current.children.map((row) => row.properties.priority)).toEqual([1, undefined]);
+    for (const row of result.current.children) {
+      expect(row.properties.total).toBe(0);
+      expect(row.properties.approved).toBe('3 of 4 approved · 1 pending');
+    }
+  });
+
   it('removes a confirmed deletion from the tree and view before refresh finishes, then restores both', async () => {
     const note = item({
       id: 'e1000000-0000-4000-8000-000000000001',

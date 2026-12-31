@@ -31,6 +31,7 @@ internal static class AutomationEndpoints
         automations.MapPost("/run", Run).WithName("RunAutomation")
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
         automations.MapPost("/test", Test).WithName("TestAutomation")
+            .WithDescription("Preview a rule without running actions. Disabled rules skip conditions unless simulateDisabled is true. A simulation leaves the rule disabled and reports wouldRunIfEnabled separately.")
             .RequireRateLimiting(RateLimitRefusal.WritesPolicyName);
         return endpoints;
     }
@@ -91,9 +92,10 @@ internal static class AutomationEndpoints
             new(ruleId, request.ItemId), context.RequestAborted).ConfigureAwait(false));
 
     private static async Task<Results<Ok<AutomationTestResponse>, ProblemHttpResult>> Test(
-        Guid ruleId, AutomationItemRequest request, HttpContext context, [FromServices] NixDispatcher dispatcher) =>
+        Guid ruleId, AutomationItemRequest request, HttpContext context, [FromServices] NixDispatcher dispatcher,
+        bool simulateDisabled = false) =>
         Map(context, await dispatcher.SendAsync<TestAutomation, AutomationTestResponse>(
-            new(ruleId, request.ItemId), context.RequestAborted).ConfigureAwait(false));
+            new(ruleId, request.ItemId, simulateDisabled), context.RequestAborted).ConfigureAwait(false));
 
     private static Results<Ok<T>, ProblemHttpResult> Map<T>(HttpContext context, Result<T> result) =>
         result.Match<Results<Ok<T>, ProblemHttpResult>>(value => TypedResults.Ok(value), error => Problem(context, error));

@@ -349,9 +349,12 @@ Operation id: `TestAutomation`.
 
 **Token.** Requires a personal access token with the admin scope, or an interactive session. Admin covers sharing, membership, automations, sites, and moving an item.
 
+Preview a rule without running actions. Disabled rules skip conditions unless simulateDisabled is true. A simulation leaves the rule disabled and reports wouldRunIfEnabled separately.
+
 Parameters:
 
 - `ruleId` in path (required, string (uuid))
+- `simulateDisabled` in query (optional, boolean)
 
 Request body: `AutomationItemRequest`.
 

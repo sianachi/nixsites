@@ -140,6 +140,8 @@ interface TimelineTableProps {
   readonly rows: readonly Placed[];
   readonly todayText: string;
   readonly aside: AsideContext;
+  /** Keep the destination mounted until its open button receives focus. */
+  readonly jumpId?: string | undefined;
 
   /**
    * Rows under collapsible headers. Grouped rows are never virtualized (shortcut: a grouped
@@ -321,6 +323,7 @@ function VirtualTimelineTable(props: TimelineTableProps): ReactNode {
     keys,
     rootRef,
     estimate: ESTIMATED_TIMELINE_ROW_HEIGHT,
+    retainedIndexes: props.jumpId === undefined ? [] : [keys.indexOf(props.jumpId)],
   });
   return (
     <TimelineTableContent

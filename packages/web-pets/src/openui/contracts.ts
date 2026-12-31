@@ -236,7 +236,7 @@ export const CONTRACTS = {
       kind: z.enum(['column', 'line', 'pie']),
       caption: z.string(),
       labels: z.array(z.string()),
-      series: z.array(z.object({ label: z.string(), values: z.array(z.number()) })),
+      series: z.array(z.object({ label: z.string(), values: z.array(z.number().nullable()) })),
     }),
   },
   ItemList: {

@@ -2,6 +2,17 @@ import { useState } from 'react';
 
 import { type PropertyValue } from '../../core/container-model';
 
+// Suppress a duplicate blur after Enter or a picker change. A refused write stops
+// counting as sent, so the same draft can be submitted again or cancelled with Escape.
+export function useSentValue(
+  stored: string,
+  error?: string | null,
+): readonly [string, (value: string) => void] {
+  const [sent, setSent] = useState(stored);
+  if (error && sent !== stored) setSent(stored);
+  return [sent, setSent];
+}
+
 interface Draft {
   /** What is on screen, which is what somebody is part-way through typing. */
   readonly draft: string;
@@ -20,9 +31,13 @@ interface Draft {
  * An unsent edit survives a refreshed stored value. The refreshed value becomes the baseline for
  * committing or cancelling the edit; a field with no unsent changes follows the stored value.
  */
-export function useDraft(stored: string, onCommit: (value: PropertyValue) => void): Draft {
+export function useDraft(
+  stored: string,
+  onCommit: (value: PropertyValue) => void,
+  error?: string | null,
+): Draft {
   const [draft, setDraft] = useState(stored);
-  const [sent, setSent] = useState(stored);
+  const [sent, setSent] = useSentValue(stored, error);
   const [seen, setSeen] = useState(stored);
 
   if (stored !== seen) {

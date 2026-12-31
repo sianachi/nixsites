@@ -60,6 +60,55 @@ public sealed class ItemRollupsTests
     }
 
     [Fact]
+    public async Task Incomplete_approval_has_coverage_without_a_false_yes()
+    {
+        var aggregates = new RecordingAggregates
+        {
+            Folds =
+            {
+                [new ChildAggregateKey(First, "vote")] = new ChildAggregate(4, 3, 0, null, null, null, 3, 3),
+            },
+        };
+        var result = await HandlerOver(aggregates, Rollup("approved", RollupAggregate.All, "vote"))
+            .HandleAsync(new ItemRollups(Workspace, [First, Second], Container), TestContext.Current.CancellationToken);
+        Assert.Null(result[First]["approved"]);
+        Assert.Equal(3L, result[First]["$coverage"]?["approved"]?["yes"]?.GetValue<long>());
+        Assert.Equal(4L, result[First]["$coverage"]?["approved"]?["total"]?.GetValue<long>());
+        Assert.Equal(1L, result[First]["$coverage"]?["approved"]?["pending"]?.GetValue<long>());
+        Assert.Null(result[Second]["approved"]);
+        Assert.Equal(0L, result[Second]["$coverage"]?["approved"]?["total"]?.GetValue<long>());
+    }
+
+    [Fact]
+    public async Task Omitted_sources_are_unavailable_even_when_an_empty_fold_would_have_a_value()
+    {
+        var declarations = Enumerable.Range(1, ItemRollupsHandler.MaximumFoldKeys)
+            .Select(i => Rollup($"sum{i}", RollupAggregate.Sum, $"key{i}")).ToList();
+        declarations.Add(Rollup("ninth", RollupAggregate.Sum, "key9"));
+        declarations.Add(Rollup("some", RollupAggregate.Any, "vote"));
+        declarations.Add(Rollup("all", RollupAggregate.All, "vote"));
+        declarations.Add(Rollup("again", RollupAggregate.Sum, "key8"));
+        var aggregates = new RecordingAggregates
+        {
+            Folds =
+            {
+                [new ChildAggregateKey(First, "key8")] = new ChildAggregate(2, 2, 2, 30m, 10m, 20m, 0, 0),
+            },
+        };
+        var result = await HandlerOver(aggregates, [.. declarations])
+            .HandleAsync(new ItemRollups(Workspace, [First], Container), TestContext.Current.CancellationToken);
+        Assert.Equal(8, Assert.Single(aggregates.Calls).Keys.Count);
+        Assert.Equal("30", result[First]["sum8"]?.ToJsonString());
+        Assert.Equal("30", result[First]["again"]?.ToJsonString());
+        foreach (var key in new[] { "ninth", "some", "all" })
+        {
+            Assert.False(result[First].ContainsKey(key));
+            Assert.True(result[First]["$coverage"]?.AsObject().ContainsKey(key));
+            Assert.Null(result[First]["$coverage"]?[key]);
+        }
+    }
+
+    [Fact]
     public async Task Two_rollups_over_one_property_fold_it_once()
     {
         // A sum and an average of the same estimate read the same column; scanning it twice would

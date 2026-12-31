@@ -38,11 +38,13 @@ function rateLabel(rate: number): string {
 }
 
 export function AudioPlayer({
+  versionId,
   itemId,
   title,
   resolveUrl,
   onDownload,
 }: {
+  readonly versionId?: string | undefined;
   readonly itemId: string;
   readonly title: string;
   /** Asks for an authorised address; called to start, and again if the address has expired. */
@@ -54,9 +56,9 @@ export function AudioPlayer({
   const [startFailed, setStartFailed] = useState(false);
   const [remembered] = useState(() => readAudioPosition(itemId));
 
-  useEffect(() => registerAudioViewer(itemId), [itemId]);
+  useEffect(() => registerAudioViewer(versionId ?? itemId), [itemId, versionId]);
 
-  const mine = state.track?.itemId === itemId;
+  const mine = state.track?.itemId === itemId && state.track.versionId === versionId;
   const loaded = mine && state.duration > 0;
   const failure = startFailed ? 'network' : mine ? state.error : null;
   const currentTime = mine ? state.currentTime : (remembered ?? 0);
@@ -70,7 +72,7 @@ export function AudioPlayer({
     setStartFailed(false);
     try {
       const url = await resolveUrl();
-      play({ itemId, title, url }, resolveUrl);
+      play({ itemId, title, url, versionId }, resolveUrl);
     } catch {
       setStartFailed(true);
     } finally {

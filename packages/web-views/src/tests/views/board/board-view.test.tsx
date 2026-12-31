@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { aView, itemOf, schemaOf } from '@nix/web-collections/testing/view-fixture';
 import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
@@ -77,7 +78,7 @@ function boardWith(options: {
   readonly onOpen?: (itemId: string) => void;
   readonly onWrite?: (itemId: string, properties: Record<string, unknown>) => void;
   readonly onPlace?: (itemId: string, afterId: string | null) => void;
-  readonly onMany?: (writes: readonly { itemId: string }[]) => void;
+  readonly onMany?: ContainerData['setPropertiesMany'];
 }): ReactElement {
   function Harness(): ReactNode {
     const [children, setChildren] = useState<readonly Item[]>(options.items);
@@ -92,8 +93,7 @@ function boardWith(options: {
         return Promise.resolve(null);
       },
       setPropertiesMany: (writes) => {
-        options.onMany?.(writes);
-        return Promise.resolve({ saved: writes.length, refused: [] });
+        return options.onMany?.(writes) ?? Promise.resolve({ saved: writes.length, refused: [] });
       },
       setProperties: (itemId, properties) => {
         options.onWrite?.(itemId, properties);
@@ -304,56 +304,88 @@ describe('the board view', () => {
     });
   });
 
-  it('moves every selected card to a column from the selection tray', async () => {
-    const user = userEvent.setup();
-    const onMany = vi.fn();
-    let tray: ReactNode = null;
-    const spare = itemOf({ id: 'i4', title: 'Spare', properties: { status: 'Doing' }, seq: 4000 });
+  it.each([false, true])(
+    'moves selected cards and undoes only saved changes (partial %s)',
+    async (partial) => {
+      const user = userEvent.setup();
+      const onMany = vi
+        .fn<ContainerData['setPropertiesMany']>()
+        .mockResolvedValueOnce(
+          partial
+            ? { saved: 1, refused: [{ itemId: 'i4', label: 'Spare', reason: 'Locked' }] }
+            : { saved: 2, refused: [] },
+        )
+        .mockResolvedValueOnce({
+          saved: 0,
+          refused: [{ itemId: null, label: 'Gesture', reason: 'Offline' }],
+        })
+        .mockResolvedValueOnce({ saved: partial ? 1 : 2, refused: [] });
+      let tray: ReactNode = null;
+      const spare = itemOf({
+        id: 'i4',
+        title: 'Spare',
+        properties: { status: 'Doing' },
+        seq: 4000,
+      });
 
-    // Built once: calling `boardWith` inside `Tray` would mint a new `Harness` type per render and
-    // remount the board every time the tray is set, which sets the tray again, forever.
-    const board = boardWith({
-      items: [DOING, spare],
-      view: viewOf({ groupOrder: ['Doing', 'Done'] }),
-      onMany,
-    });
+      // Built once: calling `boardWith` inside `Tray` would mint a new `Harness` type per render and
+      // remount the board every time the tray is set, which sets the tray again, forever.
+      const board = boardWith({
+        items: [DOING, spare],
+        view: viewOf({ groupOrder: ['Doing', 'Done'] }),
+        onMany,
+      });
 
-    function Tray(): ReactNode {
-      const [node, setNode] = useState<ReactNode>(null);
-      tray = node;
-      return (
-        <ItemSelectionContext.Provider
-          value={{
-            selected: new Set(['i1', 'i4']),
-            toggle: vi.fn(),
-            capabilities: {
-              select: true,
-              move: true,
-              rename: true,
-              delete: true,
-              drag: 'group-value',
-            },
-            shown: ['i1', 'i4'],
-            show: vi.fn(),
-            setTrayActions: setNode,
-          }}
-        >
-          {board}
-          {node}
-        </ItemSelectionContext.Provider>
+      function Tray(): ReactNode {
+        const [node, setNode] = useState<ReactNode>(null);
+        tray = node;
+        return (
+          <ItemSelectionContext.Provider
+            value={{
+              selected: new Set(['i1', 'i4']),
+              toggle: vi.fn(),
+              capabilities: {
+                select: true,
+                move: true,
+                rename: true,
+                delete: true,
+                drag: 'group-value',
+              },
+              shown: ['i1', 'i4'],
+              show: vi.fn(),
+              setTrayActions: setNode,
+            }}
+          >
+            {board}
+            {node}
+          </ItemSelectionContext.Provider>
+        );
+      }
+      renderAt(
+        <UndoProvider>
+          <Tray />
+          <StatusLine />
+        </UndoProvider>,
       );
-    }
-    renderAt(<Tray />);
-    expect(tray).not.toBeNull();
+      expect(tray).not.toBeNull();
 
-    await user.click(await screen.findByRole('button', { name: 'Move to column' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Done' }));
+      await user.click(await screen.findByRole('button', { name: 'Move to column' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Done' }));
 
-    expect(onMany).toHaveBeenCalledWith([
-      expect.objectContaining({ itemId: 'i1' }),
-      expect.objectContaining({ itemId: 'i4' }),
-    ]);
-  });
+      expect(onMany).toHaveBeenCalledWith([
+        expect.objectContaining({ itemId: 'i1' }),
+        expect.objectContaining({ itemId: 'i4' }),
+      ]);
+      if (partial) expect(await screen.findByRole('alert')).toHaveTextContent('1 moved · 1 stayed');
+      await user.click(await screen.findByRole('button', { name: 'Undo' }));
+      await user.click(await screen.findByRole('button', { name: 'Retry Undo' }));
+      expect(onMany).toHaveBeenCalledTimes(3);
+      for (const attempt of onMany.mock.calls.slice(1)) {
+        expect(attempt[0].map((write) => write.itemId)).toEqual(partial ? ['i1'] : ['i1', 'i4']);
+        expect(attempt[0][0]?.properties).toEqual({ status: 'Doing' });
+      }
+    },
+  );
 
   it('explains itself when the grouping property is not in the schema', () => {
     renderAt(

@@ -45,7 +45,7 @@ export function NotificationInboxPanel({
 
   // Core's typed identifiers supply destinations. Untrusted titles and bodies are plain text.
   function openNotification(notification: NotificationDto): void {
-    if (notification.readAt === null) inbox.markRead(notification.id);
+    if (notification.readAt === null) void inbox.markRead(notification.id);
     const decisionHref = petDecisionNotificationHref(notification);
     const directHref = directNotificationHref(notification);
     if (directHref !== null && onOpenDirectConversation !== undefined) {
@@ -89,11 +89,12 @@ export function NotificationInboxPanel({
             <Button
               type="button"
               variant="secondary"
+              disabled={inbox.markingAll}
               onClick={() => {
                 inbox.markAllRead();
               }}
             >
-              Mark all read
+              {inbox.markingAll ? 'Marking read…' : 'Mark all read'}
             </Button>
           ) : null}
         </>
@@ -135,7 +136,11 @@ export function NotificationInboxPanel({
               </Button>
             </div>
           ) : null}
-          {!inbox.loading && inbox.error === null && inbox.items.length === 0 ? (
+          {!inbox.loading &&
+          inbox.error === null &&
+          !inbox.hasMore &&
+          inbox.unread === 0 &&
+          inbox.items.length === 0 ? (
             <Text variant="note" tone="muted">
               No notifications yet. Reminders, replies and requests from companions will show up
               here.
@@ -152,9 +157,18 @@ export function NotificationInboxPanel({
               onChange={setFilter}
             />
           ) : null}
-          {inbox.items.length > 0 && shown.length === 0 ? (
-            <Text variant="note" tone="muted">
-              You are all caught up. Nothing unread.
+          {shown.length === 0 &&
+          inbox.error === null &&
+          !inbox.loading &&
+          (inbox.items.length > 0 || inbox.hasMore || inbox.unread > 0) ? (
+            <Text role="status" variant="note" tone="muted">
+              {inbox.loadingMore
+                ? 'Checking more notifications…'
+                : inbox.hasMore
+                  ? 'Load more to check older notifications.'
+                  : inbox.unread > 0
+                    ? 'Unread notifications are still updating.'
+                    : 'You are all caught up. Nothing unread.'}
             </Text>
           ) : null}
           {groupByDay(shown).map((day) => (

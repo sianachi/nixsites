@@ -1,16 +1,18 @@
 import { Listbox, useListbox, type ListboxOption } from '@nix/ui';
-import { FileText } from 'lucide-react';
+import { FileText, User } from 'lucide-react';
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/react';
 
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
+import { useMemberDirectory } from '@nix/web-platform/api/use-member-directory';
 import { frecencyScores, recordPick } from '@nix/web-foundation/lib/frecency';
 import { choiceOrderOn } from '@nix/web-foundation/lib/suggestion-preferences';
 import { rankReferences } from '@nix/web-foundation/lib/suggest/rank-references';
 import {
   fetchCandidates,
   itemSearchEmptyMessage,
+  MINIMUM_QUERY,
   RESULT_LIMIT,
   useItemSearch,
   type SearchHit,
@@ -86,7 +88,7 @@ export function linkedTargets(
     if (visited > budget) {
       return false;
     }
-    if (node.type.name === 'reference') {
+    if (node.type.name === 'reference' && node.attrs.kind !== 'principal') {
       const target: unknown = node.attrs.targetId;
       if (typeof target === 'string' && target.length > 0) {
         targets.add(target);
@@ -228,14 +230,41 @@ export function ReferenceMenu({
   );
   const { hits, failed, answered } = useItemSearch(open ? query : null, find);
 
-  const options: readonly ListboxOption[] = hits.map((hit) => ({
-    id: hit.id,
-    label: hit.title ?? 'Untitled',
-    icon: FileText,
-  }));
+  const mentions = open && trigger?.kind === 'principal' && query.length >= MINIMUM_QUERY;
+  const directory = useMemberDirectory(mentions ? workspaceId : undefined);
+  const people =
+    mentions && answered
+      ? directory.members
+          .filter(
+            (member) =>
+              member.subjectType === 'principal' &&
+              member.subjectDisplayName.toLowerCase().includes(query.toLowerCase()),
+          )
+          .slice(0, hits.length === 0 ? RESULT_LIMIT : RESULT_LIMIT / 2)
+      : [];
+
+  // Both triggers can select an item. Only a member result may become a principal.
+  const options: (ListboxOption & { kind: 'item' | 'principal'; targetId: string })[] = [
+    ...hits.slice(0, RESULT_LIMIT - people.length).map((hit) => ({
+      id: `item:${hit.id}`,
+      kind: 'item' as const,
+      targetId: hit.id,
+      label: hit.title ?? 'Untitled',
+      ...(mentions ? { hint: 'Item' } : {}),
+      icon: FileText,
+    })),
+    ...people.map((member) => ({
+      id: `principal:${member.subjectId}`,
+      kind: 'principal' as const,
+      targetId: member.subjectId,
+      label: member.subjectDisplayName,
+      hint: member.email ? `Person · ${member.email}` : 'Person',
+      icon: User,
+    })),
+  ];
 
   const listbox = useListbox(options, (_option, index) => {
-    const hit = hits[index];
+    const hit = options[index];
     if (hit === undefined || trigger === null) {
       return;
     }
@@ -250,7 +279,7 @@ export function ReferenceMenu({
       .insertContent([
         {
           type: 'reference',
-          attrs: { kind: trigger.kind, targetId: hit.id, label: hit.title ?? 'Untitled' },
+          attrs: { kind: hit.kind, targetId: hit.targetId, label: hit.label },
         },
         { type: 'text', text: ' ' },
       ])
@@ -258,8 +287,8 @@ export function ReferenceMenu({
 
     // Remembered by id only, in this workspace's namespace: the next search in this workspace
     // ranks it higher, and no other workspace's picker ever sees it.
-    if (workspaceId !== undefined && choiceOrderOn()) {
-      recordPick(linkFrecencyNamespace(workspaceId), hit.id);
+    if (hit.kind === 'item' && workspaceId !== undefined && choiceOrderOn()) {
+      recordPick(linkFrecencyNamespace(workspaceId), hit.targetId);
     }
   });
 

@@ -1,7 +1,10 @@
-import { Icon, Input, Text } from '@nix/ui';
+import { Button, Field, Icon, Input, Select, Text } from '@nix/ui';
 import { Plus } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { useOptionalApiClient } from '@nix/web-platform/api/api-client-provider';
+import { memberChoices, useMemberDirectory } from '@nix/web-platform/api/use-member-directory';
+import { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { useViewSuggestionPreference } from '@nix/web-foundation/lib/suggestion-preferences';
 import type { CreateSuggestSource } from '../suggest/suggest-source';
 import type { PropertyValue } from '@nix/web-collections/core/container-model';
@@ -77,7 +80,50 @@ export interface CreateItemControlProps {
     title: string;
     properties: Record<string, PropertyValue>;
     chips: readonly string[];
+    assignment?: {
+      readonly key: string;
+      readonly label: string;
+      readonly name: string;
+      readonly literal: string;
+    };
   } | null;
+}
+
+function MatchingMembers({ name }: { readonly name: string }): ReactNode {
+  const client = useOptionalApiClient();
+  const workspace = useOptionalWorkspace();
+  if (!client || !workspace) return <option disabled>Members unavailable</option>;
+  return <MemberOptions name={name} workspaceId={workspace.workspaceId} />;
+}
+
+function MemberOptions({
+  name,
+  workspaceId,
+}: {
+  readonly name: string;
+  readonly workspaceId: string;
+}): ReactNode {
+  const { status, members, truncated } = useMemberDirectory(workspaceId);
+  if (status === 'loading') return <option disabled>Loading people…</option>;
+  if (status === 'error') return <option disabled>Members unavailable</option>;
+  const needle = name.toLowerCase();
+  const matching = members.filter(
+    (member) =>
+      member.subjectType === 'principal' &&
+      (member.subjectDisplayName.toLowerCase().includes(needle) ||
+        member.email?.toLowerCase().includes(needle)),
+  );
+  return (
+    <>
+      {memberChoices(matching).map((member) => (
+        <option key={member.id} value={member.id}>
+          {member.label}
+        </option>
+      ))}
+      {matching.length === 0 ? <option disabled>No matching members found</option> : null}
+      {truncated ? <option disabled>Only the first members are shown</option> : null}
+    </>
+  );
 }
 
 export function CreateItemControl(props: CreateItemControlProps): ReactNode {
@@ -94,6 +140,8 @@ export function CreateItemControl(props: CreateItemControlProps): ReactNode {
   const [accepted, setAccepted] = useState<Readonly<Record<string, PropertyValue>>>({});
   const buttonRef = useRef<HTMLButtonElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
+  const assignmentRef = useRef<HTMLSelectElement>(null);
+  const sending = useRef(false);
   const returnFocus = useRef(false);
 
   // Focus goes back to what opened the field, and it has to wait: the button does not exist while
@@ -125,27 +173,59 @@ export function CreateItemControl(props: CreateItemControlProps): ReactNode {
 
   async function submit(event: { preventDefault: () => void }): Promise<void> {
     event.preventDefault();
+    if (sending.current) return;
 
     const parsed = quickParse?.(title.trim()) ?? null;
-    const named = parsed?.title ?? title.trim();
+    const assignment = parsed?.assignment;
+    const chosen = assignmentRef.current?.value ?? '';
+    if (assignment && !chosen) {
+      setRefusal(`Choose who to assign or keep @${assignment.name} as text.`);
+      assignmentRef.current?.focus();
+      return;
+    }
+    const named =
+      assignment && chosen === 'literal' ? assignment.literal : (parsed?.title ?? title.trim());
     if (named.length === 0) {
       return;
     }
 
+    sending.current = true;
     setSaving(true);
     setRefusal(null);
 
     // The placement's own values win over an accepted suggestion for the same key, which cannot
     // happen in practice - suggestions skip every key the placement sets - but is stated so the
     // column a card was created in can never be overruled by a guess.
-    const reason = await onCreate(
-      named,
-      parsed === null && Object.keys(accepted).length === 0
-        ? properties
-        : { ...parsed?.properties, ...accepted, ...properties },
-    );
+    const suggestions = assignment
+      ? Object.fromEntries(Object.entries(accepted).filter(([key]) => key !== assignment.key))
+      : accepted;
+    const values = {
+      ...parsed?.properties,
+      ...suggestions,
+      ...(assignment && chosen !== 'literal' ? { [assignment.key]: chosen } : {}),
+      ...properties,
+    };
+    let reason: string | null;
+    try {
+      reason = await onCreate(
+        named,
+        parsed === null && Object.keys(accepted).length === 0 ? properties : values,
+      );
+    } catch {
+      reason = 'Could not confirm the save. Check the list before trying again.';
+    } finally {
+      sending.current = false;
+      setSaving(false);
+    }
 
-    setSaving(false);
+    // Keep the next entry within reach unless the user has moved to another control.
+    const field = fieldRef.current;
+    if (
+      field &&
+      (document.activeElement === document.body || field.form?.contains(document.activeElement))
+    ) {
+      field.focus();
+    }
 
     if (reason !== null) {
       // Kept open with the text still in it. Closing on a refusal would throw away what somebody
@@ -160,6 +240,7 @@ export function CreateItemControl(props: CreateItemControlProps): ReactNode {
   }
 
   const preview = open ? (quickParse?.(title.trim()) ?? null) : null;
+  const person = preview?.assignment;
 
   if (!open) {
     return (
@@ -200,14 +281,16 @@ export function CreateItemControl(props: CreateItemControlProps): ReactNode {
         aria-label={label}
         placeholder="Name it"
         value={title}
-        disabled={saving}
+        readOnly={saving}
+        aria-busy={saving}
         onChange={(event) => {
           setTitle(event.target.value);
+          setRefusal(null);
         }}
         onKeyDown={(event) => {
           // Escape leaves without creating anything, which is what somebody who opened this by
           // accident reaches for first.
-          if (event.key === 'Escape') {
+          if (event.key === 'Escape' && !sending.current) {
             event.preventDefault();
             close();
           }
@@ -222,7 +305,7 @@ export function CreateItemControl(props: CreateItemControlProps): ReactNode {
         className="text-sm"
       />
 
-      {preview === null ? null : (
+      {preview === null || preview.chips.length === 0 ? null : (
         <Text
           as="p"
           variant="caption"
@@ -239,12 +322,38 @@ export function CreateItemControl(props: CreateItemControlProps): ReactNode {
         </Text>
       )}
 
+      {person ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <Field className="flex-1" label={`${person.label} for @${person.name}`}>
+            {(control) => (
+              <Select
+                {...control}
+                key={`${person.key}-${person.name}`}
+                ref={assignmentRef}
+                defaultValue=""
+                disabled={saving}
+                onChange={() => {
+                  setRefusal(null);
+                }}
+              >
+                <option value="">Choose a member</option>
+                <MatchingMembers name={person.name} />
+                <option value="literal">Keep @{person.name} in the title</option>
+              </Select>
+            )}
+          </Field>
+          <Button type="submit" disabled={saving}>
+            Add item
+          </Button>
+        </div>
+      ) : null}
+
       {suggest === undefined || viewSuggestions === 'off' ? null : (
         <Suspense fallback={null}>
           <CreateSuggestions
             title={title}
             source={suggest}
-            fixed={properties}
+            fixed={person ? { ...properties, [person.key]: null } : properties}
             accepted={accepted}
             onAccept={(key, value) => {
               setAccepted((current) => ({ ...current, [key]: value }));

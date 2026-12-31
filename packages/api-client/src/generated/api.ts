@@ -3194,6 +3194,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
+    /** @description Preview a rule without running actions. Disabled rules skip conditions unless simulateDisabled is true. A simulation leaves the rule disabled and reports wouldRunIfEnabled separately. */
     post: operations['TestAutomation'];
     delete?: never;
     options?: never;
@@ -5190,6 +5191,8 @@ export interface components {
       wouldRun: boolean;
       reason: null | string;
       actions: components['schemas']['AutomationActionPreview'][];
+      conditionsEvaluated: boolean;
+      wouldRunIfEnabled: null | boolean;
     };
     BacklinkResponse: {
       source: components['schemas']['SearchHitResponse'];
@@ -16635,7 +16638,9 @@ export interface operations {
   };
   TestAutomation: {
     parameters: {
-      query?: never;
+      query?: {
+        simulateDisabled?: boolean;
+      };
       header?: never;
       path: {
         ruleId: string;

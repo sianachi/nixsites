@@ -28,6 +28,27 @@ function press(...labels: string[]) {
 }
 
 describe('generated tools built from generic primitives', () => {
+  it.each([
+    ['-7,0,9', ['Mon-7', 'Tue0', 'Wed9', 'Thu-']],
+    ['-7,null,0,9', ['Mon-7', 'Tue-', 'Wed0', 'Thu9']],
+  ] as const)(
+    'plots only the reported observations in %s on the correct sides of zero',
+    async (values, rows) => {
+      const { container } = block(
+        `root = Chart("line", "Balance", ["Mon","Tue","Wed","Thu"], [{label:"Net",values:[${values}]}])`,
+      );
+      const table = await screen.findByRole('table');
+      for (const row of rows) expect(table).toHaveTextContent(row);
+      const points = Array.from(container.querySelectorAll('figure svg circle'), (point) =>
+        Number(point.getAttribute('cy')),
+      );
+      expect(points).toHaveLength(3);
+      expect(points[0]).toBeGreaterThan(100);
+      expect(points[1]).toBe(100);
+      expect(points[2]).toBeLessThan(100);
+    },
+  );
+
   it('computes on a keypad calculator', async () => {
     block(calculator);
     await screen.findByRole('button', { name: '7' });

@@ -7,6 +7,7 @@ import {
   checkTitle,
   TITLE_INSTRUCTION,
 } from '@nix/web-editor/editor/inline-ai/inline-suggestion';
+import { undoTreeChange } from '../../items/undo-tree-change';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { readDismissals, rememberDismissal } from '@nix/web-foundation/lib/suggestion-dismissals';
 import { useTitleSuggestionPreference } from '@nix/web-foundation/lib/suggestion-preferences';
@@ -90,9 +91,7 @@ export async function applyTitle(
     });
     return false;
   }
-  undo.push(`Renamed "${from}" to "${to}"`, async () => {
-    await rename(itemId, from);
-  });
+  undo.push(`Renamed "${from}" to "${to}"`, () => undoTreeChange(rename(itemId, from)));
   clearTitleOffer(itemId);
   return true;
 }

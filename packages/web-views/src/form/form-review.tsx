@@ -79,8 +79,8 @@ export function FormReview({
                     >
                       {missing
                         ? 'Required: add an answer'
-                        : value === undefined || isEmpty(value) || value === false
-                          ? '—'
+                        : value === undefined || isEmpty(value)
+                          ? 'Unanswered'
                           : showAnswer(value)}
                     </dd>
                   </Fragment>

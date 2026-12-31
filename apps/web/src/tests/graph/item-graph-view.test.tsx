@@ -174,8 +174,11 @@ describe('the graph view', () => {
     );
   });
 
-  it('says nothing when the member cannot edit the views', async () => {
-    setViews.mockResolvedValue('You cannot change these views.');
+  it('distinguishes a private layout when the member cannot edit the views', async () => {
+    setViews.mockImplementation((_views: unknown, _default: unknown, denied: () => void) => {
+      denied();
+      return Promise.resolve('You cannot change these views.');
+    });
     const { container } = renderGraph();
     await screen.findByRole('button', { name: /Alpha/ });
     const disc = discOf(container, A);
@@ -187,7 +190,26 @@ describe('the graph view', () => {
     await waitFor(() => {
       expect(setViews).toHaveBeenCalled();
     });
-    expect(screen.queryByText(/cannot change/)).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'only visible here. You cannot change',
+    );
+    expect(screen.queryByRole('button', { name: 'Retry saving layout' })).not.toBeInTheDocument();
+  });
+
+  it('retries the same local pin after a temporary save failure', async () => {
+    setViews.mockResolvedValueOnce('Try again.');
+    const { container } = renderGraph();
+    await screen.findByRole('button', { name: /Alpha/ });
+    const disc = discOf(container, A);
+    fireEvent.pointerDown(disc, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(disc, { pointerId: 1, clientX: 200, clientY: 180 });
+    fireEvent.pointerUp(disc, { pointerId: 1, clientX: 200, clientY: 180 });
+    expect(screen.getByText('Saving graph layout…')).toBeVisible();
+    expect(await screen.findByRole('alert')).toHaveTextContent('only visible here. Try again.');
+    await userEvent.click(screen.getByRole('button', { name: 'Retry saving layout' }));
+    expect(setViews).toHaveBeenCalledTimes(2);
+    expect(setViews.mock.calls[1]?.[0]).toEqual(setViews.mock.calls[0]?.[0]);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('links two items as an item reference, and undo takes it back', async () => {

@@ -103,7 +103,12 @@ export function registerAutomationCommands(program: Command, act: Act): void {
     .command('test <ruleId>')
     .description('Dry-run a rule: whether it would run now and what its actions would do.')
     .option('--item <itemId>', 'the triggering item, for rules that act on one')
-    .action((ruleId: string, options: { item?: string }, command: Command) =>
-      act(command, (profile, output) => testAutomation(profile, ruleId, options, output)),
+    .option(
+      '--simulate-disabled',
+      'check conditions and preview actions while keeping the rule disabled',
+    )
+    .action(
+      (ruleId: string, options: { item?: string; simulateDisabled?: boolean }, command: Command) =>
+        act(command, (profile, output) => testAutomation(profile, ruleId, options, output)),
     );
 }

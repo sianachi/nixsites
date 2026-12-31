@@ -7,7 +7,7 @@ import {
   type GraphNode,
   type ItemGraph,
 } from '@nix/api-client';
-import { Button, useUndo } from '@nix/ui';
+import { Button, Text, UndoRefusal, useUndo } from '@nix/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import {
@@ -37,6 +37,18 @@ export const MAXIMUM_PINS = 500;
 const SAVE_DELAY_MS = 600;
 
 type Pins = ReadonlyMap<string, { readonly x: number; readonly y: number }>;
+
+interface LayoutFailure {
+  readonly reason: string;
+  readonly retry: boolean;
+}
+
+interface PinLayout {
+  readonly of: GraphOptions['positions'] | null;
+  readonly pins: Pins;
+  readonly saving: boolean;
+  readonly failure: LayoutFailure | null;
+}
 
 const EMPTY_GRAPH_OPTIONS: GraphOptions = {};
 
@@ -116,8 +128,8 @@ function useItemGraph(
  *
  * **Pins are the view's.** A node dropped in open space is pinned in `graph.positions` and saved
  * once, shortly after the last drag, through the same views write the other kinds use. Somebody who
- * may not edit the views still drags; Core refuses the save and nothing is said, because the drag
- * was theirs to try and the picture is theirs for the session.
+ * may not edit the views can still arrange a local layout. A refused write stays visible until
+ * another arrangement saves or the person leaves the graph.
  *
  * **Links made here are item references.** A link says whether it comes from a note's text or is
  * an item reference; Remove link is offered for references alone, and a drawn or chosen link is
@@ -136,8 +148,11 @@ export function ItemGraphView({ container, view, onOpen }: ViewRendererProps): R
 
   // Pins: the view's saved ones, until this component has a newer picture of its own.
   const savedPositions = options?.positions ?? null;
-  const [local, setLocal] = useState<{ readonly of: unknown; readonly pins: Pins } | null>(null);
-  const pins = local !== null && local.of === savedPositions ? local.pins : pinsOf(options);
+  const [local, setLocal] = useState<PinLayout | null>(null);
+  const pins =
+    local !== null && (local.saving || local.failure !== null || local.of === savedPositions)
+      ? local.pins
+      : pinsOf(options);
 
   const latest = useRef({ container, view, pins });
   useEffect(() => {
@@ -146,28 +161,64 @@ export function ItemGraphView({ container, view, onOpen }: ViewRendererProps): R
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Merges `patch` into this view's saved graph options, on the views as last saved.
-  const writeGraph = useCallback((patch: Partial<GraphOptions>): void => {
-    const { container: current, view: shown } = latest.current;
-    const stored = current.views?.views ?? [];
-    const target = stored.find((candidate) => candidate.id === shown.id);
-    if (target === undefined) return;
-    const graph: GraphOptions = { ...(target.graph ?? EMPTY_GRAPH_OPTIONS), ...patch };
-    // A refusal (a member who cannot edit the views) is dropped on purpose: see the component note.
-    void current.setViews(
-      stored.map((candidate) => (candidate.id === shown.id ? { ...candidate, graph } : candidate)),
-    );
-  }, []);
+  const writeGraph = useCallback(
+    async (patch: Partial<GraphOptions>): Promise<LayoutFailure | null> => {
+      const { container: current, view: shown } = latest.current;
+      const stored = current.views?.views ?? [];
+      const target = stored.find((candidate) => candidate.id === shown.id);
+      if (target === undefined) return { reason: 'This view is unavailable.', retry: false };
+      const graph: GraphOptions = { ...(target.graph ?? EMPTY_GRAPH_OPTIONS), ...patch };
+      let retry = true;
+      try {
+        const refusal = await current.setViews(
+          stored.map((candidate) =>
+            candidate.id === shown.id ? { ...candidate, graph } : candidate,
+          ),
+          undefined,
+          () => {
+            retry = false;
+          },
+        );
+        return refusal === null ? null : { reason: refusal, retry };
+      } catch {
+        return { reason: 'The graph could not be saved.', retry };
+      }
+    },
+    [],
+  );
 
-  const save = useCallback((): void => {
-    timer.current = null;
-    const next = latest.current.pins;
-    writeGraph({
-      positions: next.size === 0 ? null : [...next].map(([id, p]) => ({ itemId: id, ...p })),
-    });
-  }, [writeGraph]);
+  const saving = useRef(false);
+  const queued = useRef(false);
+  // An older response must neither replace a newer layout nor clear its unsaved notice.
+  const save = useCallback(
+    function flush(): void {
+      timer.current = null;
+      if (saving.current) {
+        queued.current = true;
+        return;
+      }
+      saving.current = true;
+      const next = latest.current.pins;
+      setLocal((draft) =>
+        draft?.pins === next ? { ...draft, saving: true, failure: null } : draft,
+      );
+      void writeGraph({
+        positions: next.size === 0 ? null : [...next].map(([id, p]) => ({ itemId: id, ...p })),
+      }).then((failure) => {
+        setLocal((draft) => (draft?.pins === next ? { ...draft, saving: false, failure } : draft));
+        saving.current = false;
+        if (queued.current) {
+          queued.current = false;
+          flush();
+        }
+      });
+    },
+    [writeGraph],
+  );
 
   const setPins = (next: Pins): void => {
-    setLocal({ of: savedPositions, pins: next });
+    setLocal({ of: savedPositions, pins: next, saving: true, failure: null });
+    queued.current = false;
     latest.current = { ...latest.current, pins: next };
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = setTimeout(save, SAVE_DELAY_MS);
@@ -236,9 +287,15 @@ export function ItemGraphView({ container, view, onOpen }: ViewRendererProps): R
     const before: Partial<GraphOptions> = Object.fromEntries(
       Object.keys(patch).map((key) => [key, saved[key as keyof GraphOptions] ?? null]),
     );
-    writeGraph(patch);
-    undo.push('Changed what the graph shows', () => {
-      writeGraph(before);
+    void writeGraph(patch).then((failure) => {
+      if (failure !== null) {
+        undo.notify(failure.reason);
+        return;
+      }
+      undo.push('Changed what the graph shows', async () => {
+        const error = await writeGraph(before);
+        if (error !== null) throw new UndoRefusal(error.reason);
+      });
     });
   };
 
@@ -427,13 +484,30 @@ export function ItemGraphView({ container, view, onOpen }: ViewRendererProps): R
     return <ErrorPanel title="This graph could not be drawn" detail={loaded.message} />;
   }
   const scopeBar = (
-    <GraphScopeBar
-      options={options ?? EMPTY_GRAPH_OPTIONS}
-      shown={nodes.filter((node) => node.id !== itemId).length}
-      pinned={pins.size}
-      onChange={changeScope}
-      onReset={resetLayout}
-    />
+    <>
+      <GraphScopeBar
+        options={options ?? EMPTY_GRAPH_OPTIONS}
+        shown={nodes.filter((node) => node.id !== itemId).length}
+        pinned={pins.size}
+        onChange={changeScope}
+        onReset={resetLayout}
+      />
+      {local?.saving ? (
+        <Text variant="note" role="status">
+          Saving graph layout…
+        </Text>
+      ) : null}
+      {local?.failure ? (
+        <div className="flex flex-wrap items-center gap-2" role="alert">
+          <Text variant="bodySmall">This layout is only visible here. {local.failure.reason}</Text>
+          {local.failure.retry ? (
+            <Button variant="secondary" onClick={save}>
+              Retry saving layout
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </>
   );
   if (nodes.every((node) => node.id === itemId)) {
     const hidden =

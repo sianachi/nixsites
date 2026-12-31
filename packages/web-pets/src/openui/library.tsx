@@ -404,13 +404,17 @@ function OpenUiChart(props: ContractProps<'Chart'>): ReactNode {
   const series = given.map((entry, index) => ({
     key: String(index),
     label: entry.label,
-    values: labels.map((_, bucket) => Math.max(0, list(entry.values)[bucket] ?? 0)),
+    values: labels.map((_, bucket) => list(entry.values)[bucket] ?? null),
     style: seriesStyle(index, false),
   }));
   const axis = { labels: labels, shortLabels: labels, whole: false };
   return (
     <figure className="flex min-w-0 flex-col gap-3">
-      {props.kind === 'pie' ? (
+      {props.kind === 'pie' && series[0]?.values.some((value) => value !== null && value < 0) ? (
+        <Text variant="note">
+          A pie cannot represent negative values. See the table for the signed amounts.
+        </Text>
+      ) : props.kind === 'pie' ? (
         <PieChart
           slices={labels.map((label, index) => ({
             key: String(index),

@@ -328,6 +328,67 @@ describe('MatrixView', () => {
     expect(screen.getAllByText(/^Overdue \d+d$/)).toHaveLength(1);
   });
 
+  it('keeps refused cards selected and retries only their moves, with separate Undo entries', async () => {
+    const user = userEvent.setup();
+    const setProperties = vi
+      .fn<ContainerData['setProperties']>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce('Could not move mail.')
+      .mockResolvedValue(null);
+    function Tray(): ReactNode {
+      const [node, setNode] = useState<ReactNode>(null);
+      const [selected, setSelected] = useState(() => new Set(['fire', 'mail']));
+      return (
+        <ItemSelectionContext
+          value={{
+            selected,
+            toggle: (id) => {
+              setSelected((prior) => {
+                const next = new Set(prior);
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+                return next;
+              });
+            },
+            capabilities: { select: true, move: true, rename: true, delete: true, drag: null },
+            shown: [],
+            show: vi.fn(),
+            setTrayActions: setNode,
+          }}
+        >
+          <MatrixView
+            container={aContainer({ schema: SCHEMA, children: CARDS, setProperties })}
+            view={aView({ kind: 'matrix', groupBy: 'urgency', rowBy: 'important', columns: [] })}
+            onOpen={vi.fn()}
+          />
+          {node}
+        </ItemSelectionContext>
+      );
+    }
+    renderAt(
+      <UndoProvider>
+        <Tray />
+        <StatusLine />
+      </UndoProvider>,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Move to cell' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Important, Later' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('1 moved · 1 stayed');
+    expect(alert).toHaveTextContent('Could not move mail.');
+    expect(screen.getByRole('checkbox', { name: 'Select Answer mail' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Select Put out the fire' })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
+    await user.click(within(alert).getByRole('button', { name: 'Retry failed moves' }));
+    expect(setProperties.mock.calls.map(([id]) => id)).toEqual(['fire', 'mail', 'mail']);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo (2)' }));
+    expect(setProperties).toHaveBeenLastCalledWith('mail', { important: false, urgency: 'Urgent' });
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(setProperties).toHaveBeenLastCalledWith('fire', { important: true, urgency: 'Urgent' });
+    expect(setProperties).toHaveBeenCalledTimes(5);
+  });
+
   it('moves every selected card to one cell with a single undo entry', async () => {
     const user = userEvent.setup();
     const setProperties = vi.fn(() => Promise.resolve(null));

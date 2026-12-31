@@ -13,6 +13,7 @@ import { uploadErrorText, uploadWorkspaceEntries } from '../items/drop-upload';
 import { items, search } from '@nix/api-client';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { NewChatNote } from '@nix/web-pets/pets/chat/new-chat-note';
+import { undoTreeChange } from '../items/undo-tree-change';
 import { NoteCapture } from '../items/note-capture';
 import {
   useMobileKeyboard,
@@ -30,7 +31,7 @@ import { MediaHost } from '@nix/web-pets/pets/calls/media-host';
 import { PetJobCompanion } from '../pages/pet-page';
 import { PwaControls } from '@nix/web-platform/pwa/pwa-controls';
 import { useRememberLocation } from '@nix/web-platform/pwa/use-remember-location';
-import { StatusLine, focusRing, useUndo } from '@nix/ui';
+import { StatusLine, UndoRefusal, focusRing, useUndo } from '@nix/ui';
 import {
   Suspense,
   useEffect,
@@ -580,7 +581,8 @@ function WorkspaceShell({
             ? {
                 label: 'Review',
                 onAction: () => {
-                  if (notification.readAt === null) notificationsInbox.markRead(notification.id);
+                  if (notification.readAt === null)
+                    void notificationsInbox.markRead(notification.id);
                   void navigate(decisionHref);
                 },
               }
@@ -653,29 +655,28 @@ function WorkspaceShell({
     treeRegionRef.current?.focus();
     const summary = describeBulkDelete(outcome);
     // The summary names any failure, so one line says both; with nothing deleted there is no Undo.
-    if (outcome.deleted.length > 0) undo.push(summary, () => undoBulkDeletion(outcome.deleted));
-    else notify(summary);
+    if (outcome.deleted.length > 0) {
+      const remaining = new Set(outcome.deleted);
+      undo.push(summary, async () => {
+        for (const item of remaining) {
+          const { refusal } = await tree.restore(item.id);
+          if (refusal === null) remaining.delete(item);
+        }
+        if (remaining.size > 0) {
+          const first = remaining.values().next().value;
+          throw new UndoRefusal(
+            `Restored ${String(outcome.deleted.length - remaining.size)} of ${String(outcome.deleted.length)} items. "${first?.title.trim() ? first.title : 'Untitled'}" could not be restored.`,
+          );
+        }
+      });
+    } else notify(summary);
     return outcome.deleted.map((item) => item.id);
   }
 
-  async function undoBulkDeletion(deleted: readonly TreeItem[]): Promise<void> {
-    const failed: string[] = [];
-    for (const item of deleted) {
-      const { refusal } = await tree.restore(item.id);
-      if (refusal !== null) failed.push(item.title || 'Untitled');
-    }
-    if (failed.length > 0) {
-      notify(
-        `Restored ${String(deleted.length - failed.length)} of ${String(deleted.length)} items. "${failed[0] ?? ''}" could not be restored.`,
-      );
-    }
-  }
-
-  /** What Undo does, and what it says when the restore fails: the "Undid" line is already up. */
   async function undoDeletion(itemId: string, title: string): Promise<void> {
     const { refusal } = await tree.restore(itemId);
     if (refusal !== null) {
-      notify(`"${title}" could not be restored.`);
+      throw new UndoRefusal(`"${title}" could not be restored.`);
     }
   }
 
@@ -1261,9 +1262,7 @@ function WorkspaceShell({
           const parent = parentId === null ? null : tree.find(parentId);
           undo.push(
             `Created "${title}"${parent === null ? '' : ` in "${parent.title || 'Untitled'}"`}`,
-            async () => {
-              await tree.remove(id);
-            },
+            () => undoTreeChange(tree.remove(id)),
           );
         }}
         onOpenStructured={(title, parentId, recipe) => {
@@ -1361,9 +1360,7 @@ function WorkspaceShell({
                 return;
               }
               openInNewTab(id);
-              undo.push(`Created "${title}"`, async () => {
-                await tree.remove(id);
-              });
+              undo.push(`Created "${title}"`, () => undoTreeChange(tree.remove(id)));
             });
           }}
         />

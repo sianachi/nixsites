@@ -62,6 +62,11 @@ export async function createNote(request: {
   if (token === null) {
     return { ok: true, itemId, bodyError: 'Your session could not be read to write the text.' };
   }
-  const written = await writeImportedBody({ itemId, doc, token });
+  const written = await writeImportedBody({
+    itemId,
+    doc,
+    token,
+    onlyIfEmpty: request.idempotencyKey !== undefined,
+  });
   return { ok: true, itemId, bodyError: written.ok ? null : written.error };
 }

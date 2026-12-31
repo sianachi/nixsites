@@ -3,7 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DailyCaptureDialog } from '../../daily-notes/daily-capture-dialog';
 
-const io = vi.hoisted(() => ({ query: vi.fn(), execute: vi.fn(), append: vi.fn() }));
+const io = vi.hoisted(() => ({
+  query: vi.fn(),
+  execute: vi.fn<(command: { path: string }) => Promise<{ itemId: string; created: boolean }>>(),
+  append: vi.fn(),
+}));
 vi.mock('@nix/web-platform/api/api-client-provider', () => ({ useApiClient: () => io }));
 vi.mock('@nix/companion', () => ({ createCompanionBodies: () => ({ append: io.append }) }));
 
@@ -56,6 +60,35 @@ describe('daily quick capture', () => {
         expect.any(AbortSignal),
       );
     });
+  });
+
+  it('holds a 1am draft until the 4am rollover is known and the previous date is confirmed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 30, 1));
+      io.query
+        .mockRejectedValueOnce(new Error('Offline'))
+        .mockResolvedValue({ rolloverHour: 4, template: 'Day log' });
+      const { user } = openCapture();
+      await user.type(screen.getByRole('textbox'), 'Late thought');
+      await user.click(screen.getByRole('button', { name: 'Add' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Retry');
+      expect(screen.getByRole('textbox')).toHaveValue('Late thought');
+      vi.setSystemTime(new Date(2026, 11, 30, 5));
+      await user.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(io.execute).not.toHaveBeenCalled();
+      await user.click(await screen.findByRole('button', { name: 'Add to 2026-12-29' }));
+      await waitFor(() => {
+        expect(io.append).toHaveBeenCalledWith(
+          'daily-note',
+          'Day log\n\nLate thought',
+          expect.any(AbortSignal),
+        );
+      });
+      expect(io.execute.mock.calls[0]?.[0].path).toContain('2026-12-29');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps the draft and explains a failed collaborative write', async () => {

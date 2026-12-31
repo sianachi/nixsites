@@ -584,8 +584,9 @@ export async function executeTestAutomation(
   session: Session,
   ruleId: string,
   itemId?: string,
+  simulateDisabled = false,
 ): Promise<AutomationTestResponse> {
-  return session.client.execute(automations.dryRun(ruleId, itemId ?? null));
+  return session.client.execute(automations.dryRun(ruleId, itemId ?? null, simulateDisabled));
 }
 
 // CLI commands.
@@ -744,12 +745,25 @@ export async function runAutomation(
 export async function testAutomation(
   profileName: string | undefined,
   ruleId: string,
-  options: RunAutomationOptions,
+  options: RunAutomationOptions & { readonly simulateDisabled?: boolean },
   output: OutputOptions,
   deps: SessionDeps = {},
 ): Promise<void> {
   parseUuid(ruleId, 'The automation id');
   const item = options.item === undefined ? undefined : parseUuid(options.item, '--item');
   const session = await resolveSession(profileName, deps);
-  printResult(await executeTestAutomation(session, ruleId, item), output);
+  const result = await executeTestAutomation(session, ruleId, item, options.simulateDisabled);
+  if (humanReadable(output)) {
+    if (result.wouldRunIfEnabled != null) {
+      const verdict = result.wouldRunIfEnabled ? 'would run' : 'would skip its actions';
+      process.stdout.write(
+        `If enabled, this rule ${verdict}. It remains disabled. No actions ran.\n`,
+      );
+    } else if (result.reason === 'rule_disabled' && !result.conditionsEvaluated) {
+      process.stdout.write('Rule disabled. Conditions were not evaluated. No actions ran.\n');
+      if (!options.simulateDisabled)
+        process.stdout.write('Use --simulate-disabled to check this sample.\n');
+    }
+  }
+  printResult(result, output);
 }

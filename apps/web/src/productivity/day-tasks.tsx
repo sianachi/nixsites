@@ -41,6 +41,7 @@ export function DayTasks({ upcoming = false }: { readonly upcoming?: boolean }):
           setWriteError(
             reason instanceof Error ? reason.message : 'Completion could not be undone.',
           );
+          throw reason;
         }
       });
       await shared.tasksChanged(task.id, upcoming ? 'upcoming' : 'tasks');

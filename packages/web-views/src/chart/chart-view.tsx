@@ -1,3 +1,4 @@
+import { checkUndo } from '../core/property-undo';
 import { useCompactCollection } from '@nix/web-foundation/layout/zen-presentation';
 import type { ItemChart } from '@nix/api-client';
 import type { Item } from '@nix/web-collections/core/container-model';
@@ -117,7 +118,7 @@ export function ChartView(props: ViewRendererProps): ReactNode {
         }
         undo.push(label, async () => {
           const { groupBy, measure, measureProperty, chart } = before;
-          await latest.current.setViews(
+          const failure = await latest.current.setViews(
             (latest.current.views?.views ?? []).map((candidate) =>
               candidate.id === before.id
                 ? ({
@@ -130,6 +131,7 @@ export function ChartView(props: ViewRendererProps): ReactNode {
                 : candidate,
             ),
           );
+          checkUndo(failure);
         });
       });
   };

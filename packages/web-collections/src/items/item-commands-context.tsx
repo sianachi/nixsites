@@ -1,4 +1,4 @@
-import { useUndo } from '@nix/ui';
+import { UndoRefusal, useUndo } from '@nix/ui';
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 
 import { announce } from '@nix/web-foundation/a11y/announcer';
@@ -39,7 +39,7 @@ export interface ItemCommands {
    * the ids that moved (or were carried along), so the view they left can reload.
    */
   readonly dropItems: (ids: readonly string[], targetId: string) => Promise<readonly string[]>;
-  readonly renameItem: (itemId: string) => void;
+  readonly renameItem: (itemId: string, title: string) => void;
   /** Deletes with the shell's undo window. */
   readonly deleteItem: (item: Pick<TreeItem, 'id' | 'title' | 'hasChildren'>) => void;
   /**
@@ -77,8 +77,8 @@ export function ItemCommandsProvider({
     readonly plan: BulkDeletePlan;
     readonly settle: (deleted: readonly string[]) => void;
   } | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const renamed = renaming === null ? null : tree.find(renaming);
+  // A collection can show a child before its parent has been expanded in Explorer.
+  const [renamed, setRenaming] = useState<Pick<TreeItem, 'id' | 'title'> | null>(null);
 
   /** A bulk move that lands on the shared undo history, putting each moved item back under its parent. */
   async function moveWithUndo(
@@ -96,8 +96,15 @@ export function ItemCommandsProvider({
     const back = outcome.moved.filter((id) => from.get(id) !== undefined);
     if (back.length > 0) {
       const what = back.length === 1 ? 'item' : 'items';
+      const remaining = new Set(back);
       undo.push(`Moved ${String(back.length)} ${what} to ${where}`, async () => {
-        for (const id of back) await tree.move(id, from.get(id) ?? null, null);
+        let failure: string | null = null;
+        for (const id of remaining) {
+          const { refusal } = await tree.move(id, from.get(id) ?? null, null);
+          if (refusal === null) remaining.delete(id);
+          else failure ??= refusal;
+        }
+        if (failure !== null) throw new UndoRefusal(failure);
       });
     }
     return outcome;
@@ -132,7 +139,9 @@ export function ItemCommandsProvider({
       onMoved?.(moved);
       return moved;
     },
-    renameItem: setRenaming,
+    renameItem: (id, title) => {
+      setRenaming({ id, title });
+    },
     deleteItem: onDeleteItem,
     deleteItems: (selected) =>
       new Promise((settle) => {
@@ -195,10 +204,8 @@ export function ItemCommandsProvider({
             setRenaming(null);
           }}
           onRename={async (title) => {
-            // `tree.rename` never throws: a refusal lands in `tree.error`, which the sidebar's
-            // foot reports, so the dialog closes and the tree says what did not change.
-            await tree.rename(renamed.id, title);
-            return null;
+            const { refusal } = await tree.rename(renamed.id, title);
+            return refusal;
           }}
         />
       )}

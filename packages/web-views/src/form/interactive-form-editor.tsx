@@ -71,6 +71,7 @@ export function InteractiveFormEditor({
   useEffect(() => {
     latest.current = { form, commit };
   });
+  const [pageBoundary, setPageBoundary] = useState<number | null>(null);
   const [dragged, setDragged] = useState<Dragged | null>(null);
 
   /** Arrows, drag, duplicate: one commit and one Undo entry. Undo keeps later edits where it can. */
@@ -99,20 +100,26 @@ export function InteractiveFormEditor({
     );
   }
 
-  function movePageTo(pageId: string, toIndex: number, label: string): void {
+  function movePageTo(pageId: string, toIndex: number): void {
     const from = form.pages.findIndex((page) => page.id === pageId);
-    if (from < 0 || from === toIndex) return;
-    rearrange(`Moved ${label}`, movePage(form.pages, pageId, toIndex), (pages) =>
+    const moved = form.pages[from];
+    if (!moved || from === toIndex) return;
+    rearrange(`Moved ${moved.title}`, movePage(form.pages, pageId, toIndex), (pages) =>
       movePage(pages, pageId, from),
     );
+  }
+
+  function afterMidpoint(event: DragEvent): boolean {
+    const box = event.currentTarget.getBoundingClientRect();
+    return event.clientY >= box.top + box.height / 2;
   }
 
   function dropOn(event: DragEvent, drop: (after: boolean) => void): void {
     if (dragged === null) return;
     event.preventDefault();
     event.stopPropagation();
-    const box = event.currentTarget.getBoundingClientRect();
-    drop(event.clientY >= box.top + box.height / 2);
+    drop(afterMidpoint(event));
+    setPageBoundary(null);
     setDragged(null);
   }
 
@@ -203,14 +210,19 @@ export function InteractiveFormEditor({
           key={page.id}
           id={`form-page-${page.id}`}
           data-page={page.id}
-          className="flex min-w-0 flex-col gap-2 rounded-md border border-divider p-3"
+          className="relative flex min-w-0 flex-col gap-2 rounded-md border border-divider p-3"
           onDragOver={(event) => {
             if (dragged !== null) event.preventDefault();
+            if (dragged?.kind === 'page')
+              setPageBoundary(pageIndex + (afterMidpoint(event) ? 1 : 0));
           }}
           onDrop={(event) => {
             if (dragged?.kind === 'page') {
               dropOn(event, (after) => {
-                movePageTo(dragged.id, pageIndex + (after ? 1 : 0), page.title);
+                // The marker names a boundary before removal. Arrow buttons already name the final index.
+                const boundary = pageIndex + (after ? 1 : 0);
+                const from = form.pages.findIndex((candidate) => candidate.id === dragged.id);
+                movePageTo(dragged.id, from < boundary ? boundary - 1 : boundary);
               });
             } else if (dragged !== null) {
               // Dropped on the page itself, not on a block: it goes to the end.
@@ -220,11 +232,26 @@ export function InteractiveFormEditor({
             }
           }}
         >
+          {dragged?.kind === 'page' && pageBoundary === pageIndex ? (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 -top-2 h-0.5 bg-accent"
+            />
+          ) : null}
+          {dragged?.kind === 'page' &&
+          pageBoundary === form.pages.length &&
+          pageIndex === form.pages.length - 1 ? (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 -bottom-2 h-0.5 bg-accent"
+            />
+          ) : null}
           <div className="flex flex-wrap items-end gap-2">
             {form.pages.length === 1 ? null : (
               <Grip
                 label={`Drag ${page.title} to reorder`}
                 onDragStart={() => {
+                  setPageBoundary(null);
                   setDragged({ kind: 'page', id: page.id });
                 }}
                 onDragEnd={() => {
@@ -253,7 +280,7 @@ export function InteractiveFormEditor({
                   disabled={pageIndex === 0}
                   aria-label={`Move ${page.title} up`}
                   onClick={() => {
-                    movePageTo(page.id, pageIndex - 1, page.title);
+                    movePageTo(page.id, pageIndex - 1);
                   }}
                 >
                   <Icon icon={ChevronUp} size="sm" />
@@ -263,7 +290,7 @@ export function InteractiveFormEditor({
                   disabled={pageIndex === form.pages.length - 1}
                   aria-label={`Move ${page.title} down`}
                   onClick={() => {
-                    movePageTo(page.id, pageIndex + 1, page.title);
+                    movePageTo(page.id, pageIndex + 1);
                   }}
                 >
                   <Icon icon={ChevronDown} size="sm" />
@@ -540,7 +567,9 @@ export function InteractiveFormEditor({
           />
         )}
       </Field>
-      {showPublishing ? <PublishingControls itemId={itemId} viewId={viewId} /> : null}
+      {showPublishing ? (
+        <PublishingControls key={String(itemId) + '/' + viewId} itemId={itemId} viewId={viewId} />
+      ) : null}
     </section>
   );
 }

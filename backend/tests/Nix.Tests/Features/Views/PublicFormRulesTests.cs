@@ -26,6 +26,25 @@ public sealed class PublicFormRulesTests
         Assert.Equal(["show"], visible.Select(block => block.Id));
     }
 
+    [Theory]
+    [InlineData("[\"Lab\"]", "only,member")]
+    [InlineData("[\"Lab\",\"Other\"]", "different,member")]
+    [InlineData("[\"Other\"]", "different")]
+    [InlineData("[\"Lab equipment\"]", "different")]
+    [InlineData("[]", "different")]
+    public void Branches_distinguish_a_sole_choice_from_membership(string selection, string expected)
+    {
+        var form = Form([
+            Field("choice", required: false),
+            Field("only", required: true, [new FormCondition("choice", "equals", "Lab")]),
+            Field("different", required: true, [new FormCondition("choice", "not_equals", "Lab")]),
+            Field("member", required: true, [new FormCondition("choice", "contains", "Lab")]),
+        ]);
+        var answers = new Dictionary<string, JsonNode?>(StringComparer.Ordinal) { ["choice"] = JsonNode.Parse(selection) };
+        var visible = PublicFormEndpoints.VisibleFields(form, answers);
+        Assert.Equal(expected, string.Join(',', visible.Skip(1).Select(block => block.Id)));
+    }
+
     [Fact]
     public void A_non_boolean_checkbox_condition_is_safely_treated_as_not_matching()
     {

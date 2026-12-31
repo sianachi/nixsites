@@ -177,6 +177,89 @@ describe('public form responses', () => {
     expect(await screen.findByRole('heading', { name: 'Response received' })).toBeInTheDocument();
   });
 
+  it('reports tab-only answers until an actual storage retry succeeds', async () => {
+    const submit = vi.fn();
+    const user = userEvent.setup();
+    renderForm(submit);
+    await screen.findByRole('textbox', { name: 'How was today?' });
+    const failure = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('Blocked');
+    });
+    try {
+      await fillAnswer();
+      expect(await screen.findByText(/only in this tab/)).toBeVisible();
+      expect(screen.queryByText(/Draft saved/)).toBeNull();
+    } finally {
+      failure.mockRestore();
+    }
+    await user.click(screen.getByRole('button', { name: 'Retry saving draft' }));
+    expect(await screen.findByText(/Draft saved on this device/)).toBeVisible();
+    expect(localStorage.getItem('nix.public-form.public-token')).toContain('A good day');
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it('withdraws the saved notice while a newer answer is still in the field', async () => {
+    const user = userEvent.setup();
+    renderForm(vi.fn());
+    await fillAnswer();
+    expect(await screen.findByText(/Draft saved on this device/)).toBeVisible();
+    const answer = screen.getByRole('textbox', { name: 'How was today?' });
+    await user.type(answer, ' so far');
+    expect(answer).toHaveValue('A good day so far');
+    expect(screen.queryByText(/Draft saved/)).toBeNull();
+    expect(screen.getByText(/Leave the field/)).toBeVisible();
+    await user.tab();
+    expect(await screen.findByText(/Draft saved on this device/)).toBeVisible();
+    expect(localStorage.getItem('nix.public-form.public-token')).toContain('A good day so far');
+  });
+
+  it('keeps Yes, No and unanswered distinct in review, submission and receipt', async () => {
+    const submit = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
+    const user = userEvent.setup();
+    const first = FORM.form.pages[0];
+    if (!first?.blocks[0]) throw new Error('Missing the sample question.');
+    const question = first.blocks[0];
+    const fields = ['yes', 'no', 'empty'];
+    const second = {
+      ...first,
+      id: 'second',
+      title: 'Choices',
+      blocks: fields.map((id) => ({
+        ...question,
+        id,
+        text: 'Choose ' + id,
+        required: false,
+      })),
+    };
+    renderForm(submit, {
+      ...FORM,
+      form: { ...FORM.form, pages: [first, second] },
+      fields: [
+        ...FORM.fields,
+        ...fields.map((blockId) => ({ blockId, type: 'checkbox', options: [] })),
+      ],
+    });
+    await fillAnswer();
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Choose yes' }));
+    const no = screen.getByRole('checkbox', { name: 'Choose no' });
+    await user.click(no);
+    await user.click(no);
+    await user.click(screen.getByRole('button', { name: 'Review answers' }));
+    const check = () => {
+      for (const label of ['Yes', 'No', 'Unanswered'])
+        expect(screen.getByText(label)).toBeVisible();
+    };
+    check();
+    await user.click(screen.getByRole('button', { name: 'Send response' }));
+    await screen.findByRole('heading', { name: 'Response received' });
+    check();
+    const sent = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST')?.[1];
+    if (typeof sent?.body !== 'string') throw new Error('Missing the submitted response.');
+    const response = JSON.parse(sent.body) as { answers: Record<string, unknown> };
+    expect(response.answers).toEqual({ answer: 'A good day', yes: true, no: false });
+  });
+
   it('keeps a draft of typed answers on this device and restores only known fields', async () => {
     const submit = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
     const { unmount } = renderForm(submit);

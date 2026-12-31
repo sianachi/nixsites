@@ -1,4 +1,4 @@
-import { Button, Field, Input, Text, useUndo } from '@nix/ui';
+import { Button, Field, Input, Text, UndoRefusal, useUndo } from '@nix/ui';
 import { useRef, useState, type ReactNode } from 'react';
 import { useOutletContext } from 'react-router';
 import type { ShellContext } from '../shell/shell-context';
@@ -34,7 +34,7 @@ export function DayCapture(): ReactNode {
         const removed = await shell.tree.remove(id);
         if (removed.refusal !== null) {
           setError(removed.refusal);
-          return;
+          throw new UndoRefusal(removed.refusal);
         }
         setCaptured((current) => (current?.id === id ? null : current));
       });

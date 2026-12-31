@@ -236,6 +236,7 @@ function SuggestionRow({
   readonly editor: CommentsEditorHandle | null;
   readonly onReturnToNote: ((jump: () => void) => void) | undefined;
 }): ReactNode {
+  const [conflict, setConflict] = useState(false);
   return (
     <div className="flex flex-col gap-2 rounded-card bg-background p-3 wrap-anywhere">
       <Text variant="caption" tone="muted">
@@ -244,6 +245,11 @@ function SuggestionRow({
           ? ''
           : `, ${formatRelativeTime(new Date(suggestion.createdAt))}`}
       </Text>
+      {conflict ? (
+        <Text role="alert" variant="note">
+          The blocks changed. Review the current layout before rejecting.
+        </Text>
+      ) : null}
       <Text variant="bodySmall">{suggestion.excerpt || 'No text'}</Text>
       {editor === null ? null : (
         <div className="flex flex-wrap gap-1">
@@ -273,7 +279,7 @@ function SuggestionRow({
               <Button
                 variant="ghost"
                 onClick={() => {
-                  editor.reject(suggestion.id);
+                  setConflict(!editor.reject(suggestion.id));
                 }}
               >
                 Reject

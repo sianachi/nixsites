@@ -18,11 +18,12 @@ export interface NotificationsInboxState {
   readonly hasMore: boolean;
   readonly loadingMore: boolean;
   readonly loadMore: () => void;
-  readonly markRead: (id: string) => void;
+  readonly markRead: (id: string) => Promise<boolean>;
   /** Hides a notification until `until`; it comes back unread. Resolves false (and restores the row) when refused. */
   readonly snooze: (id: string, until: Date) => Promise<boolean>;
   /** Brings a read or snoozed notification back as unread: the undo of `markRead` and `snooze`. */
   readonly bringBack: (id: string) => Promise<void>;
+  readonly markingAll: boolean;
   readonly markAllRead: () => void;
   readonly reload: () => void;
   /** Registers a listener called with newly-arrived notifications (never ones merely re-read as
@@ -38,6 +39,7 @@ export function useNotificationsInbox(): NotificationsInboxState {
   const [items, setItems] = useState<readonly NotificationDto[]>([]);
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [markingAll, setMarkingAll] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -152,34 +154,31 @@ export function useNotificationsInbox(): NotificationsInboxState {
     };
   }, [client, load, mergeArrivals]);
 
-  function markRead(id: string): void {
-    const wasUnread = items.some((entry) => entry.id === id && entry.readAt === null);
-    if (wasUnread) {
+  async function markRead(id: string): Promise<boolean> {
+    const controller = lifetime.current;
+    if (!controller || controller.signal.aborted) return false;
+    const revision = revisionRef.current;
+    try {
+      const response = await client.execute(notifications.markRead(id), {
+        signal: controller.signal,
+      });
+      if (isAborted(controller.signal)) return false;
+      if (revisionRef.current !== revision) {
+        await load(controller.signal);
+        return true;
+      }
+      const readAt = new Date().toISOString();
       setItems((current) =>
         current.map((entry) =>
-          entry.id === id && entry.readAt === null
-            ? { ...entry, readAt: new Date().toISOString() }
-            : entry,
+          entry.id === id && entry.readAt === null ? { ...entry, readAt } : entry,
         ),
       );
-      setUnread((current) => Math.max(0, current - 1));
+      setUnread(response.unread);
+      unreadRef.current = response.unread;
+      return true;
+    } catch {
+      return false;
     }
-    const controller = lifetime.current;
-    client
-      .execute(notifications.markRead(id), controller ? { signal: controller.signal } : undefined)
-      .then((response) => {
-        setUnread(response.unread);
-      })
-      .catch((cause: unknown) => {
-        if (isCanceledError(cause)) return;
-        // Restore this row until the next inbox update.
-        if (wasUnread) {
-          setItems((current) =>
-            current.map((entry) => (entry.id === id ? { ...entry, readAt: null } : entry)),
-          );
-          setUnread((current) => current + 1);
-        }
-      });
   }
 
   async function snooze(id: string, until: Date): Promise<boolean> {
@@ -203,37 +202,49 @@ export function useNotificationsInbox(): NotificationsInboxState {
   }
 
   async function bringBack(id: string): Promise<void> {
-    const wasRead = items.some((entry) => entry.id === id && entry.readAt !== null);
-    if (wasRead) {
-      setItems((current) =>
-        current.map((entry) => (entry.id === id ? { ...entry, readAt: null } : entry)),
-      );
-      setUnread((current) => current + 1);
-    }
-    try {
-      await client.execute(notifications.snooze(id, null));
-    } catch (cause) {
-      if (isCanceledError(cause)) return;
-    }
-    // Whatever happened, the server's list is the truth.
-    if (lifetime.current && !lifetime.current.signal.aborted) await load(lifetime.current.signal);
+    // A refused restore must reach the undo history. Keep the current list intact until Core confirms it.
+    const controller = lifetime.current;
+    await client.execute(
+      notifications.snooze(id, null),
+      controller ? { signal: controller.signal } : undefined,
+    );
+    if (controller && !controller.signal.aborted) await load(controller.signal);
   }
 
   function markAllRead(): void {
-    setItems((current) =>
-      current.map((entry) =>
-        entry.readAt === null ? { ...entry, readAt: new Date().toISOString() } : entry,
-      ),
-    );
-    setUnread(0);
     const controller = lifetime.current;
+    if (!controller || controller.signal.aborted || markingAll) return;
+    const revision = revisionRef.current;
+    const requested = new Set(
+      items.filter((entry) => entry.readAt === null).map((entry) => entry.id),
+    );
+    setMarkingAll(true);
+    setError(null);
+    // Keep the unread state until acknowledgement. A late refusal must never
+    // roll back an arrival or a separate read on another device.
     client
-      .execute(notifications.markAllRead(), controller ? { signal: controller.signal } : undefined)
-      .then((response) => {
+      .execute(notifications.markAllRead(), { signal: controller.signal })
+      .then(async (response) => {
+        if (controller.signal.aborted) return;
+        if (revisionRef.current !== revision || response.unread > 0) {
+          await load(controller.signal);
+          return;
+        }
+        const readAt = new Date().toISOString();
+        setItems((current) =>
+          current.map((entry) =>
+            requested.has(entry.id) && entry.readAt === null ? { ...entry, readAt } : entry,
+          ),
+        );
         setUnread(response.unread);
+        unreadRef.current = response.unread;
       })
       .catch((cause: unknown) => {
-        if (!isCanceledError(cause)) return;
+        if (!controller.signal.aborted && !isCanceledError(cause))
+          setError('Could not mark all notifications read. Try Mark all read again.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setMarkingAll(false);
       });
   }
 
@@ -281,6 +292,7 @@ export function useNotificationsInbox(): NotificationsInboxState {
     snooze,
     bringBack,
     markAllRead,
+    markingAll,
     reload: () => {
       if (lifetime.current && !lifetime.current.signal.aborted) void load(lifetime.current.signal);
     },

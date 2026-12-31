@@ -15,6 +15,7 @@ import { withTenantScope } from '../db/tenant-scope.ts';
 import { canvasStrategy, sheetStrategy } from '../documents/body-kinds.ts';
 import { applyUpdate, openDocument } from '../documents/service.ts';
 import type { CoreItem } from '../core/client.ts';
+import { prepareExport } from './prepare.ts';
 import { ContentPositionUnavailableError, streamBundles } from './assemble.ts';
 
 /**
@@ -118,6 +119,68 @@ describe.skipIf(!DB_TESTS_ENABLED)('the body an export carries', () => {
       throw new Error('No bundle was produced.');
     });
   }
+
+  it('excludes both source records from a single item even when the parent has a saved view', async () => {
+    const tenant = TENANTS.alpha;
+    const root = { ...itemOf(tenant, 'note'), hasChildren: true };
+    const children = ['Jam', 'Tea'].map((title, index) => ({
+      ...root,
+      id: '11111111-1111-4111-8111-11111111111' + String(index),
+      title,
+      properties: { memo: 'private-' + title },
+      parentId: root.id,
+      hasChildren: false,
+    }));
+    const view = {
+      id: 'v1',
+      name: 'Board',
+      kind: 'board',
+      columns: [],
+      groupBy: 'status',
+      groupOrder: [],
+      dateProperty: null,
+      sortBy: null,
+      sortDescending: false,
+      mode: null,
+      coverProperty: null,
+      endDateProperty: null,
+      cardSize: null,
+    };
+    for (const scope of ['item', 'subtree'] as const) {
+      let listings = 0;
+      const prepared = await prepareExport({
+        core: {
+          getItem: () => Promise.resolve(root),
+          listChildren: () => {
+            listings++;
+            return Promise.resolve({ items: children, nextCursor: null });
+          },
+          getSchema: () => Promise.resolve(null),
+          getViews: (_token, id) =>
+            Promise.resolve(id === root.id ? { views: [view], default: 'v1' } : null),
+          listComments: () => Promise.resolve(null),
+        },
+        pool,
+        tenant: scopeOf(tenant),
+        itemId: root.id,
+        token: 'token',
+        scope,
+        includeDeleted: false,
+        exportedAt: new Date(),
+      });
+      if (!prepared) throw new Error('Expected export');
+      const bundles = [];
+      for await (const bundle of prepared.bundles) bundles.push(bundle);
+      const payload = JSON.stringify([prepared.manifest, bundles]);
+      expect(payload).toContain('Board');
+      for (const child of children) {
+        expect(payload.includes(child.title)).toBe(scope === 'subtree');
+        expect(payload.includes(child.properties.memo)).toBe(scope === 'subtree');
+      }
+      expect(bundles[0]?.viewRows).toHaveLength(scope === 'subtree' ? 2 : 0);
+      if (scope === 'item') expect(listings).toBe(0);
+    }
+  });
 
   it('carries a canvas scene, which the lossless format claims and once did not do', async () => {
     const body = await exportedBody(TENANTS.alpha, 'canvas', (state) => {

@@ -40,6 +40,24 @@ describe('renderChartSvg', () => {
     expect(axis).toEqual(['Growing', 'Resting', 'Available', 'A very long…']);
   });
 
+  it('keeps an absent sum out of the plot and distinct from zero in the table', () => {
+    const chart = aChart({
+      chartKind: 'line',
+      measure: 'sum',
+      measureProperty: 'balance',
+      buckets: [-7, null, 0, 9].map((total, index) => ({
+        value: String(index),
+        children: 1,
+        total,
+        cells: [],
+      })),
+    });
+    const drawn = renderChartSvg(chart, options);
+    expect(drawn.table.rows.map((row) => row.values)).toEqual([['-7'], ['-'], ['0'], ['9']]);
+    expect(drawn.svg.match(/<circle /g)).toHaveLength(3);
+    expect(drawn.svg.match(/cy="100"/g)).toHaveLength(1);
+  });
+
   it('escapes labels from the data', () => {
     const drawn = renderChartSvg(
       aChart({ buckets: [{ value: '<script>', children: 1, total: null, cells: [] }] }),

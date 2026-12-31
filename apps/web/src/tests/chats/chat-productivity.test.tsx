@@ -55,6 +55,7 @@ function setup({
   unread = 0,
   notify = false,
   refuse = false,
+  refuseUndo = false,
 }: {
   readonly rows?: readonly ChatFollowUp[];
   readonly url?: string;
@@ -62,6 +63,7 @@ function setup({
   readonly unread?: number;
   readonly notify?: boolean;
   readonly refuse?: boolean;
+  readonly refuseUndo?: boolean;
 } = {}) {
   stubCoreApi({
     items: [item({ id: 'aaaaaaaa-0000-4000-8000-00000000c120', title: 'Mobile project' })],
@@ -98,6 +100,10 @@ function setup({
     const base = `/api/v1/workspaces/${STUB_WORKSPACE_ID}`;
     if (path === '/api/v1/me/chat-follow-ups') {
       if (method === 'PUT') {
+        if (refuseUndo && changes.length === 1) {
+          refuseUndo = false;
+          return Response.json({ code: 'conflict', detail: 'Refused' }, { status: 409 });
+        }
         changes.push(await body());
         return new Response(null, { status: 204 });
       }
@@ -328,6 +334,23 @@ describe('work from private messages', () => {
     expect(writeBody).not.toHaveBeenCalled();
   });
 
+  it('retries only the reviewed details on the existing task', async () => {
+    writeBody.mockResolvedValueOnce({ ok: false, error: 'Offline' });
+    const { user, menu, creates } = setup();
+    await menu('Create task');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Create task' }));
+    await user.selectOptions(dialog.getByLabelText('Save in'), STUB_WORKSPACE_ID);
+    await user.type(dialog.getByLabelText('Details'), 'Keep these details');
+    await user.click(dialog.getByRole('button', { name: 'Create task' }));
+    await user.click(await dialog.findByRole('button', { name: 'Retry details' }));
+    await waitFor(() => {
+      expect(writeBody).toHaveBeenCalledTimes(2);
+    });
+    expect(writeBody.mock.calls[1]?.[0]).toEqual(writeBody.mock.calls[0]?.[0]);
+    expect(writeBody.mock.calls[1]?.[0]).toMatchObject({ onlyIfEmpty: true });
+    expect(creates).toHaveLength(1);
+  });
+
   it('offers the new note once after a partial save and keeps the text available for recovery', async () => {
     writeBody.mockResolvedValueOnce({ ok: false, error: 'Offline' });
     const { user, menu, creates } = setup();
@@ -355,6 +378,21 @@ describe('work from private messages', () => {
       ]);
     });
     expect(creates).toEqual([]);
+  });
+
+  it('keeps the bookmark reversal available after a refusal', async () => {
+    const { user, menu, changes } = setup({ refuseUndo: true });
+    await menu('Bookmark message');
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText(/Check your saved messages/)).toBeVisible();
+    expect(changes).toEqual([{ target, action: 'bookmark' }]);
+    await user.click(screen.getByRole('button', { name: 'Retry Undo' }));
+    await waitFor(() => {
+      expect(changes).toEqual([
+        { target, action: 'bookmark' },
+        { target, action: 'unbookmark' },
+      ]);
+    });
   });
 
   it('copies a link without any message text and makes no changes to the conversation', async () => {

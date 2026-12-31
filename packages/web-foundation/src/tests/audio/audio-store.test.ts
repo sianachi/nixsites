@@ -27,6 +27,12 @@ function element(): FakeAudio {
 }
 
 describe('audio playback across navigation', () => {
+  it('switches audio sources when the same item opens a different version', () => {
+    store.play({ ...track, versionId: 'approved' });
+    store.play({ ...track, versionId: 'draft', url: 'https://files.example.test/draft' });
+    expect(element().src).toBe('https://files.example.test/draft');
+  });
+
   it('uses one media element and keeps playing when the viewer unmounts', () => {
     const unregister = store.registerAudioViewer(track.itemId);
     store.play(track);

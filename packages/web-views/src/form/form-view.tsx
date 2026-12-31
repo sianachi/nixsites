@@ -2,6 +2,7 @@ import { ZenPresentationContext } from '@nix/web-foundation/layout/zen-presentat
 import { items as coreItems } from '@nix/api-client';
 import { Button, Checkbox, Field, Input, Text, useUndo } from '@nix/ui';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 
 import { PropertyInput, isKnownPropertyType } from '@nix/web-collections/properties/property-input';
 import { PropertyValueDisplay } from '@nix/web-collections/properties/property-value-display';
@@ -395,22 +396,29 @@ function EntryForm({
     }
   }
 
-  // A platform reflex for data entry: the note box takes Enter for a new line, so it cannot submit.
-  // A listener rather than a JSX handler: the form element itself is not interactive. Re-attached
-  // each render so it always calls the current submit.
+  // Typed properties commit on blur. Finish that render before submitting so the form's
+  // submit handler sees the same answers as a click, even for a multiline input.
   useEffect(() => {
     const form = formRef.current;
+    if (!form) return;
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-        event.preventDefault();
-        void submit();
+      if (event.isComposing || event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat || sending) return;
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && fieldsRef.current?.contains(active)) {
+        flushSync(() => {
+          active.blur();
+        });
       }
+      form.requestSubmit();
     };
-    form?.addEventListener('keydown', onKeyDown);
+    form.addEventListener('keydown', onKeyDown);
     return () => {
-      form?.removeEventListener('keydown', onKeyDown);
+      form.removeEventListener('keydown', onKeyDown);
     };
-  });
+  }, [sending]);
 
   return (
     <div className={FORM_LAYOUT}>

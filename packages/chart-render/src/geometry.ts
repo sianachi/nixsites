@@ -7,8 +7,7 @@ import type { SeriesHatch } from './model.js';
  * about a column's height or a slice's angle. Columns and lines draw in a {@link CHART_WIDTH} by
  * {@link CHART_HEIGHT} box; a pie draws in a unit circle centred on the origin.
  *
- * Negative totals are drawn from zero up as nothing: a sum can be negative, a column or a slice
- * cannot. The table beside every chart still carries the figure, signed.
+ * Signed series use a centred zero axis. Pie shares use positive contributions.
  */
 
 export const CHART_WIDTH = 600;
@@ -54,8 +53,8 @@ export function hatchPath(hatch: SeriesHatch): string | null {
 }
 
 /** The three scale ticks, top to bottom, as figures. */
-export function scaleTicks(maximum: number, whole: boolean): number[] {
-  return [maximum, maximum / 2, 0].map((value) =>
+export function scaleTicks(maximum: number, whole: boolean, signed = false): number[] {
+  return (signed ? [maximum, 0, -maximum] : [maximum, maximum / 2, 0]).map((value) =>
     whole ? Math.round(value) : Number(value.toFixed(2)),
   );
 }
@@ -76,6 +75,7 @@ export interface ColumnRect {
 
 export interface ColumnGeometry {
   readonly maximum: number;
+  readonly signed: boolean;
   /** Whether columns are wide enough to carry a ground-coloured separator. */
   readonly separated: boolean;
   readonly rects: readonly ColumnRect[];
@@ -83,46 +83,58 @@ export interface ColumnGeometry {
 
 /** Vertical columns, one band per bucket; stacked or side by side when split. */
 export function columnGeometry(input: {
-  readonly series: readonly { readonly values: readonly number[] }[];
+  readonly series: readonly { readonly values: readonly (number | null)[] }[];
   readonly count: number;
   readonly whole: boolean;
   readonly stacked: boolean;
 }): ColumnGeometry {
   const { series, count, whole, stacked } = input;
   let largest = 0;
+  let signed = false;
   for (let index = 0; index < count; index += 1) {
-    const values = series.map((entry) => positive(entry.values[index]));
-    largest = Math.max(
-      largest,
-      stacked ? values.reduce((a, b) => a + b, 0) : Math.max(0, ...values),
-    );
+    let top = 0;
+    let bottom = 0;
+    for (const entry of series) {
+      const value = entry.values[index] ?? 0;
+      if (value < 0) {
+        signed = true;
+        bottom = stacked ? bottom - value : Math.max(bottom, -value);
+      } else top = stacked ? top + value : Math.max(top, value);
+    }
+    largest = Math.max(largest, top, bottom);
   }
   const maximum = niceMaximum(largest, whole);
   const band = CHART_WIDTH / Math.max(1, count);
   const inner = band * 0.8;
   const sub = stacked ? inner : inner / Math.max(1, series.length);
-  const height = (value: number) => (value / maximum) * CHART_HEIGHT;
+  const zero = signed ? CHART_HEIGHT / 2 : CHART_HEIGHT;
+  const height = (value: number) => (Math.abs(value) / maximum) * zero;
 
   const rects: ColumnRect[] = [];
   for (let index = 0; index < count; index += 1) {
     const left = index * band + (band - inner) / 2;
-    let base = CHART_HEIGHT;
+    let top = zero;
+    let bottom = zero;
     series.forEach((entry, position) => {
-      const tall = height(positive(entry.values[index]));
+      const value = entry.values[index];
+      if (value == null) return;
+      const tall = height(value);
       const x = stacked ? left : left + position * sub;
-      const y = stacked ? base - tall : CHART_HEIGHT - tall;
+      const y = value < 0 ? bottom : top - tall;
       if (stacked) {
-        base -= tall;
+        if (value < 0) bottom += tall;
+        else top -= tall;
       }
       rects.push({ bucket: index, series: position, x, y, width: sub, height: tall });
     });
   }
 
-  return { maximum, separated: sub >= SEPARATOR_MINIMUM, rects };
+  return { maximum, signed, separated: sub >= SEPARATOR_MINIMUM, rects };
 }
 
 export interface LineGeometry {
   readonly maximum: number;
+  readonly signed: boolean;
   /** Whether areas are stacked on one another. */
   readonly stacking: boolean;
   /** One path per series. */
@@ -142,7 +154,7 @@ export interface LineGeometry {
 
 /** One line per series along an ordered axis; areas stack when asked to. */
 export function lineGeometry(input: {
-  readonly series: readonly { readonly values: readonly number[] }[];
+  readonly series: readonly { readonly values: readonly (number | null)[] }[];
   readonly count: number;
   readonly whole: boolean;
   readonly area: boolean;
@@ -152,31 +164,38 @@ export function lineGeometry(input: {
   const { series, count, whole, area, stacked, averages } = input;
   const stacking = area && stacked && series.length > 1;
 
-  // For stacked areas each series sits on the ones before it; otherwise every line starts at zero.
+  // A gap has no point and leaves earlier contributions in that bucket intact.
+  const above: number[] = [];
+  const below: number[] = [];
   const bases: number[][] = [];
-  const tops: number[][] = [];
-  series.forEach((entry, position) => {
-    const below = stacking && position > 0 ? (tops[position - 1] ?? []) : [];
-    const base = Array.from({ length: count }, (_, index) => below[index] ?? 0);
+  const tops = series.map(({ values }) => {
+    const base: number[] = [];
     bases.push(base);
-    tops.push(
-      base.map(
-        (floor, index) =>
-          floor + (stacking ? positive(entry.values[index]) : (entry.values[index] ?? 0)),
-      ),
-    );
+    return Array.from({ length: count }, (_, index) => {
+      const value = values[index];
+      const side = (value ?? 0) < 0 ? below : above;
+      const floor = stacking ? (side[index] ?? 0) : 0;
+      base.push(floor);
+      if (value == null) return null;
+      const top = floor + value;
+      if (stacking) side[index] = top;
+      return top;
+    });
   });
 
   let largest = 0;
-  for (const row of tops) {
-    for (const value of row) largest = Math.max(largest, value);
-  }
-  for (const row of averages ?? []) {
-    for (const value of row) largest = Math.max(largest, value ?? 0);
+  let signed = false;
+  for (const row of [...tops, ...(averages ?? [])]) {
+    for (const value of row) {
+      if (value == null) continue;
+      largest = Math.max(largest, Math.abs(value));
+      if (value < 0) signed = true;
+    }
   }
   const maximum = niceMaximum(largest, whole);
+  const zero = signed ? CHART_HEIGHT / 2 : CHART_HEIGHT;
   const x = (index: number) => (count < 2 ? CHART_WIDTH / 2 : (index / (count - 1)) * CHART_WIDTH);
-  const y = (value: number) => CHART_HEIGHT - (Math.max(0, value) / maximum) * CHART_HEIGHT;
+  const y = (value: number) => zero - (value / maximum) * zero;
   const line = (values: readonly (number | null)[]) => {
     let path = '';
     let connected = false;
@@ -193,8 +212,10 @@ export function lineGeometry(input: {
 
   const areas = area
     ? series.map((_, position) => {
+        // A fill across a gap would invent observations. Leave only the line in that case.
+        if (tops[position]?.includes(null)) return '';
         const upper = (tops[position] ?? []).map(
-          (value, index) => `${String(x(index))},${String(y(value))}`,
+          (value, index) => `${String(x(index))},${String(y(value ?? 0))}`,
         );
         const lower = (bases[position] ?? [])
           .map((value, index) => `${String(x(index))},${String(y(value))}`)
@@ -206,17 +227,24 @@ export function lineGeometry(input: {
   const points =
     count <= 60
       ? series.flatMap((_, position) =>
-          (tops[position] ?? []).map((value, index) => ({
-            series: position,
-            bucket: index,
-            cx: x(index),
-            cy: y(value),
-          })),
+          (tops[position] ?? []).flatMap((value, index) =>
+            value === null
+              ? []
+              : [
+                  {
+                    series: position,
+                    bucket: index,
+                    cx: x(index),
+                    cy: y(value),
+                  },
+                ],
+          ),
         )
       : [];
 
   return {
     maximum,
+    signed,
     stacking,
     lines: series.map((_, position) => line(tops[position] ?? [])),
     areas,

@@ -146,7 +146,11 @@ describe('habit tracker enrichments', () => {
     mount();
     await click('Mark Read done for yesterday');
     expect(saveCheckIn).toHaveBeenCalledWith('habit-1', '2026-03-17', true, null);
+    undoCheckIn.mockResolvedValueOnce('Check-in refused');
     await click(/Undo/);
+    expect(screen.getByRole('status')).toHaveTextContent('Check-in refused');
+    await click('Retry Undo');
+    expect(undoCheckIn).toHaveBeenCalledTimes(2);
     expect(undoCheckIn).toHaveBeenCalledWith('habit-1', '2026-03-17');
   });
 

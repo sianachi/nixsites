@@ -162,10 +162,16 @@ export function registerAutomationTools(server: McpServer, { session }: McpToolD
     'test_automation',
     {
       description:
-        'Dry-run an automation rule: whether it would run now and previews of its actions. Writes nothing, but needs the admin access scope (choose it when you create the access credential in Settings).',
-      inputSchema: { ruleId: identifier, itemId: identifier.optional() },
+        'Preview an automation without running actions. Disabled rules skip conditions by default. Set simulateDisabled to check a sample and report wouldRunIfEnabled while leaving the rule disabled. Requires admin scope.',
+      inputSchema: {
+        ruleId: identifier,
+        itemId: identifier.optional(),
+        simulateDisabled: z.boolean().optional(),
+      },
     },
-    ({ ruleId, itemId }) =>
-      toolResult(async () => executeTestAutomation(await session(), ruleId, itemId)),
+    ({ ruleId, itemId, simulateDisabled }) =>
+      toolResult(async () =>
+        executeTestAutomation(await session(), ruleId, itemId, simulateDisabled),
+      ),
   );
 }

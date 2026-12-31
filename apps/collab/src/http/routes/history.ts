@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import { lockDocByItem } from '../../db/documents.ts';
 import {
   deleteNamedVersion,
   listNamedVersions,
@@ -108,6 +109,7 @@ export function registerHistoryRoutes(app: FastifyInstance, deps: RouteDependenc
 
         return reply.send({
           seq,
+          documentId: doc.doc_id,
           document: materialized.json,
           plaintext: materialized.plaintext,
           headSeq: doc.head_seq,
@@ -135,17 +137,34 @@ export function registerHistoryRoutes(app: FastifyInstance, deps: RouteDependenc
         return problem(reply, 400, 'history_seq_invalid', "'seq' must be a non-negative integer.");
       }
 
-      const restored = await withTenantScope(deps.pool, context.scope, async (sql) => {
-        const doc = await openDocument(
-          sql,
-          context.scope.tenantId,
-          context.itemId,
-          context.workspaceId,
-          newDocId,
+      // Existing API clients may restore without a preview. A preview must identify
+      // both the document and the exact head that the reviewer compared against.
+      const body = request.body as
+        { expectedDocumentId?: unknown; expectedHeadSeq?: unknown } | undefined;
+      const guarded = body?.expectedDocumentId !== undefined || body?.expectedHeadSeq !== undefined;
+      const expected = parseSeqBody(body?.expectedHeadSeq);
+      if (
+        guarded &&
+        (typeof body.expectedDocumentId !== 'string' ||
+          !body.expectedDocumentId ||
+          expected === null)
+      ) {
+        return problem(
+          reply,
+          400,
+          'history_seq_invalid',
+          'Supply the document ID and head sequence from the comparison.',
         );
-
-        if (doc === null) {
-          return null;
+      }
+      const restored = await withTenantScope(deps.pool, context.scope, async (sql) => {
+        // Serialize the check and append with both live edits and other restores.
+        const doc = await lockDocByItem(sql, context.scope.tenantId, context.itemId);
+        if (doc?.workspace_id !== context.workspaceId) return null;
+        if (
+          guarded &&
+          (doc.doc_id !== body.expectedDocumentId || doc.head_seq !== String(expected))
+        ) {
+          return 'changed' as const;
         }
 
         return await restoreDocument(sql, {
@@ -160,6 +179,14 @@ export function registerHistoryRoutes(app: FastifyInstance, deps: RouteDependenc
         });
       });
 
+      if (restored === 'changed') {
+        return problem(
+          reply,
+          409,
+          'history_changed',
+          'The note changed since the comparison. Review the latest edits before restoring.',
+        );
+      }
       if (restored === null) {
         return problem(reply, 404, 'document_not_found', 'No document body is visible.');
       }

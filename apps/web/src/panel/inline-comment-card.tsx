@@ -8,7 +8,7 @@ import {
   useAnchoredPanel,
 } from '@nix/ui';
 import { X } from 'lucide-react';
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import {
   closeCard,
@@ -316,6 +316,7 @@ function SuggestionList({
   const { suggestions } = useItemComments(itemId);
   const { principal } = useCurrentPrincipal();
   const subject = useSessionStore((state) => state.profile?.subject);
+  const [conflict, setConflict] = useState<string | null>(null);
   const entries = suggestions.filter((entry) => ids.includes(entry.id));
 
   // Every suggestion decided (or gone): nothing left to show.
@@ -327,7 +328,10 @@ function SuggestionList({
   /** Applies one decision; the rest of an overlap stay open. */
   function decide(entry: SuggestionEntry, accept: boolean): void {
     if (accept) editor.accept(entry.id);
-    else editor.reject(entry.id);
+    else if (!editor.reject(entry.id)) {
+      setConflict(entry.id);
+      return;
+    }
     const rest = ids.filter((id) => id !== entry.id);
     patchComments(itemId, {
       card: rest.length === 0 ? null : { kind: 'suggestions', ids: rest },
@@ -360,6 +364,11 @@ function SuggestionList({
             </Text>
             {index === 0 ? <CardIconButton label="Close" icon={X} onClick={onClose} /> : null}
           </div>
+          {conflict === entry.id ? (
+            <Text role="alert" variant="note">
+              The blocks changed. Review the current layout before rejecting.
+            </Text>
+          ) : null}
           <Text variant="bodySmall">{describeSuggestion(entry)}</Text>
           {editor.editable ? (
             <div className="flex gap-1">

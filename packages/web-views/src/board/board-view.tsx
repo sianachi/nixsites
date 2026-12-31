@@ -24,7 +24,8 @@ import { staleMembers, type StaleMember } from '@nix/web-foundation/lib/suggest/
 import { readDismissals, rememberDismissal } from '@nix/web-foundation/lib/suggestion-dismissals';
 import { suggestSourceOf } from '../suggest/suggest-source';
 import { useViewSuggestionPreference } from '@nix/web-foundation/lib/suggestion-preferences';
-import type { ContainerData } from '@nix/web-collections/core/use-container';
+import type { ContainerData, PlanOutcome } from '@nix/web-collections/core/use-container';
+import { checkUndo, undoSavedRows } from '../core/property-undo';
 import { drawable, undrawable, useViewChrome } from '../core/view-chrome';
 import { useViewState } from '@nix/web-collections/core/view-state';
 import { SimpleViewContext } from '../core/simple-view';
@@ -283,11 +284,16 @@ export function BoardView(props: BoardViewProps): ReactNode {
 
     setMoveError(null);
     let failure: string | null = null;
+    let outcome: PlanOutcome = { saved: changed.length, refused: [] };
     const only = changed[0];
     if (changed.length === 1 && only !== undefined) {
       failure = await container.setProperties(only.item.id, { [key]: value });
+      if (failure !== null) {
+        setMoveError(failure);
+        return;
+      }
     } else if (changed.length > 1) {
-      const outcome = await container.setPropertiesMany(
+      outcome = await container.setPropertiesMany(
         changed.map((w) => ({
           itemId: w.item.id,
           label: w.item.title || 'Untitled',
@@ -295,29 +301,41 @@ export function BoardView(props: BoardViewProps): ReactNode {
         })),
       );
       const refused = outcome.refused[0];
-      failure = refused === undefined ? null : `${refused.label}: ${refused.reason}`;
+      if (refused)
+        failure = `${String(outcome.saved)} moved · ${String(changed.length - outcome.saved)} stayed. ${refused.label}: ${refused.reason}`;
     }
+    const placed: typeof was = [];
     let anchor = afterId ?? null;
     for (const w of ordered && failure === null ? was : []) {
       failure = await container.placeAfter(w.item.id, anchor);
       if (failure !== null) break;
+      placed.push(w);
       anchor = w.item.id;
     }
     setMoveError(failure);
-    if (failure !== null) return;
+    if (outcome.saved === 0 && placed.length === 0) return;
 
-    const what = was.length === 1 ? titleOf(was[0]?.item) : `${String(was.length)} cards`;
+    const reverse = changed.map((w) => ({
+      itemId: w.item.id,
+      label: w.item.title || 'Untitled',
+      properties: { [key]: w.value },
+    }));
+    const restoreColumns = undoSavedRows(reverse, outcome, (writes) =>
+      latest.current.setPropertiesMany(writes),
+    );
+    const refusedIds = new Set(outcome.refused.map((row) => row.itemId));
+    const affected = new Set(placed.map((w) => w.item));
+    for (const { item } of changed) if (!refusedIds.has(item.id)) affected.add(item);
+    const what = affected.size === 1 ? titleOf([...affected][0]) : `${String(affected.size)} cards`;
     const column = columns.find((c) => c.value === value)?.label ?? UNSET_LABEL;
-    undo.push(changed.length > 0 ? `Moved ${what} to ${column}` : `Reordered ${what}`, async () => {
-      const current = latest.current;
-      await current.setPropertiesMany(
-        changed.map((w) => ({
-          itemId: w.item.id,
-          label: w.item.title || 'Untitled',
-          properties: { [key]: w.value },
-        })),
-      );
-      for (const w of ordered ? was : []) await current.placeAfter(w.item.id, w.after);
+    let next = 0;
+    undo.push(outcome.saved > 0 ? `Moved ${what} to ${column}` : `Reordered ${what}`, async () => {
+      await restoreColumns();
+      // If restoring the order stops halfway, retry from the first refused position.
+      for (const w of placed.slice(next)) {
+        checkUndo(await latest.current.placeAfter(w.item.id, w.after));
+        next += 1;
+      }
     });
   }
 
@@ -369,7 +387,7 @@ export function BoardView(props: BoardViewProps): ReactNode {
     undo.push(
       `${reopening ? 'Reopened' : 'Completed'} ${what}${doneValue === null && !reopening ? ' (no Done column to move it to)' : ''}`,
       async () => {
-        await latest.current.setProperties(item.id, was);
+        checkUndo(await latest.current.setProperties(item.id, was));
       },
     );
   }
@@ -386,7 +404,7 @@ export function BoardView(props: BoardViewProps): ReactNode {
     if (refusal === null && row !== undefined) {
       const label = schemaProps.find((p) => p.key === propertyKey)?.label ?? propertyKey;
       undo.push(`Changed ${label.toLowerCase()} of ${titleOf(row)}`, async () => {
-        await latest.current.setProperties(itemId, { [propertyKey]: before });
+        checkUndo(await latest.current.setProperties(itemId, { [propertyKey]: before }));
       });
     }
     return refusal;
@@ -412,7 +430,7 @@ export function BoardView(props: BoardViewProps): ReactNode {
         <div role="alert" className="flex items-start gap-2 rounded-md border border-divider p-3">
           <Icon icon={CircleAlert} size="sm" className="text-accent-text" />
           <Text variant="bodySmall" as="span" tone="accent">
-            {moveError} Anything refused has returned to where it was.
+            {moveError}
           </Text>
         </div>
       )}

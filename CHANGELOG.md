@@ -72,6 +72,43 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- MCP tool search labels read-only matches and distinguishes reading a habit’s status from changing it.
+- Testing a disabled automation now tells you when conditions were skipped. Use `nixctl automations test <ruleId> --simulate-disabled` or `simulateDisabled` with MCP or the API to preview a sample without enabling the rule or running any actions.
+- Settings → API explains how to read, append to or replace a note body, with separate JSON examples and a warning about clearing existing content.
+- On phones and desktops, the timeline late count opens the earliest overdue item’s group and focuses its entry, including rows beyond the visible window. Late labels use higher contrast on tinted bars.
+- In a list, @name previews Owner text as unassigned. With an Assignee or member Owner field, choose a workspace member or keep the words in the title, including on the very first row. A refused save keeps the choice and returns focus to the title.
+- The @ picker distinguishes people from items with the same name. Choosing an item creates a navigable item reference. Choosing a person keeps a member mention.
+- Matrix moves report how many cards moved and how many stayed. Only failed cards remain selected for retry. Undo covers each successful batch.
+- My Day skips hidden events before choosing the next meeting and looking up its join link.
+- Submit a refused property edit again without retyping. After a successful save, leaving the field sends no duplicate request.
+- Retry a checklist paste from the first line that failed. Each remaining line stays separate and editable. Adding a habit leaves the next name in place while the previous save finishes.
+- Graphs tell you when a pin layout is only visible here and let you retry a temporary save failure.
+- Rename opens for rows inside collapsed folders. If the save fails, the attempted title and explanation stay in the dialog for correction. Focus returns to the row on close. Renaming in the page header also preserves refused titles and offers Undo only after saving.
+- Undo waits for the change to finish and offers Retry Undo on failure. Late replies to edits and moves no longer hide a newer row received during the request. After a partial restore or move, retry repeats only the remaining items. This includes restoring checklist lines, returning items to their original positions in Trash and reversing only the board cards that moved. Refused calendar changes, note moves, title suggestions, habit check-ins, discussion follows, message bookmarks and view settings can also be retried.
+- Moving a timed meeting to another day keeps both ends and its duration. Resizing shows the new end time and Undo restores the previous end.
+- Line, column and area charts plot negative values below zero. Stacked charts keep gains and losses separate. Missing observations leave gaps in companion charts and saved series. Tables and CSV exports distinguish missing sums from measured zeros. Pies explain when signed data can only be read in the table.
+- Spreadsheet filters keep the original checkbox or tag values and say when any selected tag matches. Mixed selections show how many cells went into the sum and identify the contributing cells.
+- Spreadsheet division keeps exact whole counts consistent across decimal units, so rounding up 2.1 divided by 0.3 gives seven cartons.
+- Dragging a form page follows the insertion line in either direction. Dropping a page back in place leaves the order and Undo history alone.
+- Public forms show when answers live only in the current tab and let you retry saving the draft. Review and receipts distinguish Yes, No and unanswered. For multi-select branches, Equals matches one choice alone and Contains matches it among other choices.
+- Site approvals pair the requester with the site on phones, desktops and the decision dialog. Workspace invitations show the person’s email, selected role and workspace together before sending.
+- Manage a saved interactive form’s live link in view settings or the designer. Revoke stops new reads and submissions immediately. Saving edits leaves the current link in place.
+- Exporting This item excludes child rows from saved views. Preview direct children before exporting the subtree. The dialog explains how readable formats list canvas elements and Archive keeps the drawing editable.
+- Site address suggestions and validation count hyphens toward the same 40-character storage limit.
+- The file page shows the name and checksum of the version you are viewing. Select a version in File info to preview, stream or download that same version.
+- Clearing a call summary leaves the new note blank. Undo checks the saved memory and its wording before removing it, then checks the result before reporting success.
+- The unread filter waits for older pages. Mark read and Mark all read keep unread indicators until the server confirms the change and report failures. Retrying a notification restore leaves an already restored task alone.
+- Unmuting an item leaves unsaved reminder settings in the form until you press Save.
+- Retry unsaved chat-to-task or note details on the item already created. New edits block the retry so you can review them.
+- Daily capture holds the draft if day settings fail and asks you to check the intended date after retrying.
+- Markdown selections align with the text on touch screens. Tab indents selected lines without deleting text. Undo and Redo handle each indentation separately, even when the browser groups it with earlier typing. Vim substitutions requesting confirmation stop before any replacements.
+- Editing a CSV or TSV keeps blank records and trailing empty fields, including rows of different widths. If the default version changes, unsaved edits stay on the version you opened while it remains available.
+- MCP canvas edits and Undo check for newer changes to the affected shapes before saving.
+- Open a named note version even after more edits were grouped into the same history row. Restore identifies the chosen revision and pauses if the compared note has changed.
+- The All rollup shows Yes only when at least one child exists and every child answered Yes. A single No decides the result. Otherwise, unanswered children show as pending. Sources beyond the eight-field limit show Unavailable. In API responses, check `computed.$coverage` for incomplete counts or a null marker for skipped fields.
+- After a partial list, spreadsheet or gallery edit, Undo restores only rows that saved. A refused edit leaves any newer value received during the request on screen. If some of those rows cannot be restored, Retry Undo repeats only the remaining work.
+- Quick Forms save the focused answer when you use Ctrl+Enter or Command+Enter.
+- Rejecting a suggested layout keeps later edits in the note and in exports. When the blocks no longer fit the former layout, the suggestion stays open for review.
 - Trash shows full names, what each item is and when it was deleted, in one column on every screen. Bulk buttons appear once something is selected, and the page no longer says items are removed after a retention period, because nothing removes them automatically
 - The Undo message now shows over Trash, Settings, Attachments and Workspaces instead of behind them
 - The Check again button on the companion call screen is readable in light mode.

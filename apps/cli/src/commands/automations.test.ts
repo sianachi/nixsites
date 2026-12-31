@@ -421,6 +421,46 @@ describe('nixctl automations against Core', () => {
     await done();
   });
 
+  it('distinguishes an unevaluated rule from an explicit simulation without ever calling run', async () => {
+    const { env, done } = await withProfile();
+    const queries: (string | null)[] = [];
+    server.use(
+      http.post(`${API}/api/v1/automations/:ruleId/test`, ({ request }) => {
+        const flag = new URL(request.url).searchParams.get('simulateDisabled');
+        queries.push(flag);
+        return HttpResponse.json({
+          wouldRun: false,
+          reason: 'rule_disabled',
+          actions: [],
+          conditionsEvaluated: flag === 'true',
+          wouldRunIfEnabled: flag === 'true' ? true : null,
+        });
+      }),
+    );
+    const skipped = await captureText(
+      (out) => testAutomation('default', RULE, { item: ITEM }, out, { env }),
+      true,
+    );
+    expect(skipped).toContain('Conditions were not evaluated');
+    expect(skipped).toContain('--simulate-disabled');
+    const options = { item: ITEM, simulateDisabled: true };
+    const preview = await captureText(
+      (out) => testAutomation('default', RULE, options, out, { env }),
+      true,
+    );
+    expect(preview).toContain(
+      'If enabled, this rule would run. It remains disabled. No actions ran.',
+    );
+    const json = await captureText((out) => testAutomation('default', RULE, options, out, { env }));
+    expect(JSON.parse(json)).toMatchObject({
+      wouldRun: false,
+      conditionsEvaluated: true,
+      wouldRunIfEnabled: true,
+    });
+    expect(queries).toEqual([null, 'true', 'true']);
+    await done();
+  });
+
   it('runs and dry-runs with the optional item, and pages runs with a table on a terminal', async () => {
     const { env, done } = await withProfile();
     const bodies: unknown[] = [];

@@ -28,6 +28,7 @@ import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { useOptionalItemCommands } from '@nix/web-collections/items/item-commands-context';
 import { ItemLandmarkDialog, ItemLandmarkIcon } from './item-landmark-dialog';
 import { MobileItemMove } from './mobile-item-move';
+import { undoTreeChange } from './undo-tree-change';
 import { useUndoableMove } from './use-undoable-move';
 
 export function MobileWorkspaceBrowser({
@@ -188,9 +189,9 @@ export function MobileWorkspaceBrowser({
                             return;
                           }
                           onOpen(id);
-                          undo.push(`Added a note inside "${name}"`, async () => {
-                            await tree.remove(id);
-                          });
+                          undo.push(`Added a note inside "${name}"`, () =>
+                            undoTreeChange(tree.remove(id)),
+                          );
                         });
                       },
                     },

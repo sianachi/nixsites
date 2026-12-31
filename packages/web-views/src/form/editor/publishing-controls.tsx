@@ -22,6 +22,7 @@ export function PublishingControls({
   const [working, setWorking] = useState(false);
   const [revoking, setRevoking] = useState(false);
   const [outcome, setOutcome] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const pendingChange = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -33,6 +34,7 @@ export function PublishingControls({
         forceRefresh: true,
       })
       .then((result) => {
+        if (controller.signal.aborted) return;
         setPublished(result.published);
         setUrl(result.url);
         setStatus('ready');
@@ -46,11 +48,10 @@ export function PublishingControls({
       controller.abort();
       pendingChange.current?.abort();
     };
-  }, [client, itemId, viewId]);
+  }, [client, itemId, viewId, attempt]);
 
   async function change(method: 'PUT' | 'DELETE'): Promise<void> {
-    if (itemId === null || status !== 'ready') return;
-    pendingChange.current?.abort();
+    if (itemId === null || status !== 'ready' || pendingChange.current) return;
     const controller = new AbortController();
     pendingChange.current = controller;
     setWorking(true);
@@ -59,6 +60,7 @@ export function PublishingControls({
       const result = await client.execute(changePublicFormStatus(itemId, viewId, method), {
         signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       setPublished(result.published);
       setUrl(result.url);
       setOutcome(
@@ -95,7 +97,8 @@ export function PublishingControls({
           Publish
         </Text>
         <Text variant="note" tone="muted">
-          Save form changes first. Republishing rotates the old link.
+          These actions affect the saved form immediately. Save edits first. Use Revoke link to turn
+          off access. Publishing a new link replaces the old one.
         </Text>
         <Text variant="note" tone="muted">
           Status:{' '}
@@ -110,6 +113,18 @@ export function PublishingControls({
                   : 'Not published'}
         </Text>
       </div>
+      {status === 'error' ? (
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setStatus('loading');
+            setOutcome(null);
+            setAttempt((count) => count + 1);
+          }}
+        >
+          Retry link status
+        </Button>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         <Button
           disabled={working || itemId === null || status !== 'ready'}

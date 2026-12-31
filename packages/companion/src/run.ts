@@ -207,7 +207,7 @@ async function remember(
   fact: string,
   options: { signal: AbortSignal },
   source?: RunOptions['memorySource'],
-): Promise<{ remembered: string; alreadyKnown?: true }> {
+): Promise<{ remembered: string; memoryId: string } | { remembered: string; alreadyKnown: true }> {
   const text = fact.trim().replace(/\s+/g, ' ');
   if (text.length > 280)
     throw new WorkspaceToolRefusal('A memory is one short sentence of at most 280 characters.');
@@ -227,10 +227,11 @@ async function remember(
       throw new WorkspaceToolRefusal(
         `Memory is full (${String(MAX_MEMORIES)} facts). Ask the owner to remove some in Settings > AI > Memory.`,
       );
+    const memoryId = crypto.randomUUID();
     const memories = [
       ...known,
       {
-        id: crypto.randomUUID(),
+        id: memoryId,
         text,
         createdAt: new Date().toISOString(),
         ...(source
@@ -246,7 +247,7 @@ async function remember(
     ];
     try {
       await client.execute(pets.saveSettings(revision, { ...settings, memories }), options);
-      return { remembered: text };
+      return { remembered: text, memoryId };
     } catch (error) {
       if (attempt > 0 || !(error instanceof NixApiError) || error.status !== 409) throw error;
     }

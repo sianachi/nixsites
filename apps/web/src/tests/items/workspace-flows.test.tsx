@@ -257,10 +257,9 @@ describe('deleting an item', () => {
     await screen.findByRole('status');
     await user.click(screen.getByRole('button', { name: 'Undo' }));
 
-    // The undo bar says "Undid: ..." the instant Undo is pressed, before the restore could
-    // possibly have failed - so a fresh notice, in the item's own name, is what says the attempt
-    // did not work.
     expect(await screen.findByText('"Engineering" could not be restored.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry Undo' })).toBeVisible();
+    expect(screen.getByRole('status')).not.toHaveTextContent('Undid');
     expect(screen.queryByRole('button', { name: 'Engineering' })).not.toBeInTheDocument();
   });
 

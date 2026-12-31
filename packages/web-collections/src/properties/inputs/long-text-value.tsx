@@ -20,7 +20,7 @@ export function LongTextValue(props: PropertyInputProps): ReactNode {
   const { item, property, onCommit, disabled = false, density = 'panel' } = props;
 
   const stored = readPropertyText(item, property.key);
-  const { draft, setDraft, sent, send } = useDraft(stored, onCommit);
+  const { draft, setDraft, sent, send } = useDraft(stored, onCommit, props.error);
   const [editing, setEditing] = useState(false);
   const collapsed = density !== 'panel' && !editing;
 

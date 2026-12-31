@@ -52,6 +52,12 @@ describe('the chart model', () => {
     expect(trailingAverage([2, 4, 6], 2)).toEqual([null, 3, 5]);
   });
 
+  it('preserves gaps in running totals and requires every observation in an average', () => {
+    const values = [4, null, 0, -2, 2];
+    expect(cumulative(values)).toEqual([4, null, 4, 2, 4]);
+    expect(trailingAverage(values, 2)).toEqual([null, null, null, -1, 0]);
+  });
+
   it('plots an unsplit chart as one series styled by the caller', () => {
     const series = plottedSeries(aChart(), labels, {}, seriesPattern);
     expect(series).toHaveLength(1);

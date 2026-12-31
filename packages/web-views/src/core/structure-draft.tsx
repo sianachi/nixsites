@@ -9,7 +9,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { isNixApiError, structure, type NixClient } from '@nix/api-client';
-import { Button, Text, useUndo } from '@nix/ui';
+import { Button, Text, UndoRefusal, useUndo } from '@nix/ui';
 import { useOptionalApiClient } from '@nix/web-platform/api/api-client-provider';
 import type { ContainerData } from '@nix/web-collections/core/use-container';
 import type { PropertyDefinition } from '@nix/web-collections/core/container-model';
@@ -42,6 +42,9 @@ function start(c: ContainerData, client: NixClient | null): Session {
   if (saved) return saved;
   const base = settingsOf(c);
   return { base, draft: base, version: c.views?.version ?? null };
+}
+function firstIssue(impact: StructureImpact): string | undefined {
+  return impact.issues[0] ?? impact.items.find((row) => row.issues.length > 0)?.issues[0];
 }
 function message(reason: unknown): string {
   return isNixApiError(reason)
@@ -79,13 +82,7 @@ function useDraftState(container: ContainerData, enabled: boolean, shared: boole
   const result = checked?.request === request ? checked : null;
   const impact = result?.impact ?? null;
   const checking = shouldCheck && !result;
-  const error =
-    failure ??
-    problem ??
-    result?.failure ??
-    impact?.issues[0] ??
-    impact?.items.find((i) => i.issues.length)?.issues[0] ??
-    null;
+  const error = failure ?? problem ?? result?.failure ?? (impact && firstIssue(impact)) ?? null;
   useEffect(() => {
     if (!shared || !client || !itemId) return;
     const drafts = sessions.get(client) ?? new Map<string, Session>();
@@ -164,7 +161,7 @@ function useDraftState(container: ContainerData, enabled: boolean, shared: boole
           expectedPreview: impact.version,
         }),
       );
-      const refusal = applied.issues[0] ?? applied.items.find((i) => i.issues.length)?.issues[0];
+      const refusal = firstIssue(applied);
       if (refusal) {
         setFailure(refusal);
         return refusal;
@@ -180,19 +177,15 @@ function useDraftState(container: ContainerData, enabled: boolean, shared: boole
       const token = applied.undoToken;
       if (token)
         undo.push('Updated fields and views', async () => {
-          try {
-            const response = await client.execute(
-              structure.changeStructure(itemId, { undoToken: token }),
-            );
-            if (response.issues.length) {
-              undo.notify(response.issues[0] ?? 'Could not undo.');
-              return;
-            }
-            rememberRemoved(client, itemId, removedFields);
-            await container.reload();
-          } catch (reason) {
-            undo.notify(message(reason));
-          }
+          const response = await client
+            .execute(structure.changeStructure(itemId, { undoToken: token }))
+            .catch((reason: unknown) => {
+              throw new UndoRefusal(message(reason));
+            });
+          const issue = firstIssue(response);
+          if (issue) throw new UndoRefusal(issue);
+          rememberRemoved(client, itemId, removedFields);
+          await container.reload();
         });
       else undo.notify('Updated fields and views');
       await container.reload();

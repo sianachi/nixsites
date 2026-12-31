@@ -1,9 +1,10 @@
-import { within } from '@testing-library/dom';
+import { waitFor, within } from '@testing-library/dom';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 
 import type { View } from '@nix/web-collections/core/container-model';
+import { shiftDateText, today } from '@nix/web-collections/core/day-math';
 import { storyContainer, storyItem } from '@nix/web-collections/core/story-container';
 import { ContainerView } from '../core/container-view';
 import { VIEW_GUTTER } from '@nix/web-collections/core/view-gutter';
@@ -22,9 +23,14 @@ function assertCheckboxReveals(checkbox: HTMLElement): void {
   }
 }
 
-function Example({ kind }: { readonly kind: 'calendar' | 'timeline' }): ReactNode {
-  const now = new Date();
-  const date = `${String(now.getFullYear()).padStart(4, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+function Example({
+  kind,
+  overdue = false,
+}: {
+  readonly kind: 'calendar' | 'timeline';
+  readonly overdue?: boolean;
+}): ReactNode {
+  const date = today().text;
   const view: View = {
     id: kind,
     name: 'Plans',
@@ -44,15 +50,31 @@ function Example({ kind }: { readonly kind: 'calendar' | 'timeline' }): ReactNod
   };
   const container = storyContainer(
     [
-      storyItem('today', 'A long plan title that remains reachable on a small phone', 1, {
-        starts: date,
-        ends: date,
-      }),
+      overdue
+        ? storyItem('overdue', 'Publish schedule', 1, {
+            starts: shiftDateText(date, -48),
+            ends: shiftDateText(date, -42),
+          })
+        : storyItem('today', 'A long plan title that remains reachable on a small phone', 1, {
+            starts: date,
+            ends: date,
+          }),
       storyItem('later', 'An idea to schedule', 2),
     ],
     [
       { key: 'starts', label: 'Starts', type: 'date', options: [], required: false },
       { key: 'ends', label: 'Ends', type: 'date', options: [], required: false },
+      ...(overdue
+        ? [
+            {
+              key: 'done',
+              label: 'Done',
+              type: 'completion' as const,
+              options: [],
+              required: false,
+            },
+          ]
+        : []),
     ],
   );
   const props = { container, view, onOpen: () => undefined };
@@ -67,6 +89,20 @@ function Example({ kind }: { readonly kind: 'calendar' | 'timeline' }): ReactNod
 
 export const Calendar = { render: (): ReactNode => <Example kind="calendar" /> };
 export const Timeline = { render: (): ReactNode => <Example kind="timeline" /> };
+export const TimelineOverdue = {
+  render: (): ReactNode => <Example kind="timeline" overdue />,
+  play: async ({ canvasElement }: { readonly canvasElement: HTMLElement }): Promise<void> => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: /1 late/ }));
+    await waitFor(() => {
+      const target = canvas.getByRole('button', { name: /^Publish schedule(?:,|$)/ });
+      if (target.ownerDocument.activeElement !== target) {
+        throw new Error('The overdue count should focus the entry in its original month.');
+      }
+    });
+  },
+};
+export const DarkTimelineOverdue = { ...TimelineOverdue, globals: { ground: 'dark' } };
 /** Exercises the shared selection tray so axe sees calendar selection controls. */
 export const CalendarSelection = {
   render: (): ReactNode => {

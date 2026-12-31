@@ -15,6 +15,7 @@ import {
   ShownItems,
   useOptionalItemSelection,
 } from '@nix/web-collections/core/item-selection-context';
+import { checkUndo, rememberSavedRows } from '../core/property-undo';
 import { CreateItemControl } from '../core/create-item-control';
 import type { ViewRendererProps } from '../core/view-kinds';
 import { drawable, useViewChrome } from '../core/view-chrome';
@@ -127,7 +128,7 @@ export function GalleryView(props: ViewRendererProps): ReactNode {
     setProblem(refusal);
     if (refusal === null)
       undo.push(describe, async () => {
-        await write(prior);
+        checkUndo(await write(prior));
       });
   }
 
@@ -146,7 +147,7 @@ export function GalleryView(props: ViewRendererProps): ReactNode {
     const refusal = await container.setProperties(itemId, { [key]: value });
     if (refusal === null && item !== undefined) {
       undo.push(describe(item.title || 'Untitled'), async () => {
-        await container.setProperties(itemId, { [key]: before });
+        checkUndo(await latest.current.setProperties(itemId, { [key]: before }));
       });
     }
     return refusal;
@@ -263,29 +264,29 @@ export function GalleryView(props: ViewRendererProps): ReactNode {
     applyStatus.current = async (value) => {
       if (statusProperty === null || selection === null) return;
       const key = statusProperty.key;
-      const targets = container.children.filter((child) => selection.selected.has(child.id));
-      const before = new Map(targets.map((child) => [child.id, child.properties[key] ?? null]));
-      const write = (valueFor: (id: string) => unknown) =>
-        container.setPropertiesMany(
-          targets.map((child) => ({
-            itemId: child.id,
-            label: child.title || 'Untitled',
-            properties: { [key]: valueFor(child.id) },
-          })),
-        );
-      const outcome = await write(() => value);
+      const reverse = container.children
+        .filter((child) => selection.selected.has(child.id) && child.properties[key] !== value)
+        .map((child) => ({
+          itemId: child.id,
+          label: child.title || 'Untitled',
+          properties: { [key]: child.properties[key] ?? null },
+        }));
+      const outcome = await container.setPropertiesMany(
+        reverse.map((row) => ({ ...row, properties: { [key]: value } })),
+      );
       setProblem(
         outcome.refused.length === 0
           ? null
           : `${String(outcome.refused.length)} could not be changed: ${outcome.refused[0]?.reason ?? ''}`,
       );
-      if (outcome.saved > 0)
-        undo.push(
-          `Set ${statusProperty.label} to ${value} on ${String(outcome.saved)} ${outcome.saved === 1 ? 'card' : 'cards'}`,
-          async () => {
-            await write((id) => before.get(id));
-          },
-        );
+      rememberSavedRows(
+        undo,
+        (saved) =>
+          `Set ${statusProperty.label} to ${value} on ${String(saved)} ${saved === 1 ? 'card' : 'cards'}`,
+        reverse,
+        outcome,
+        (rows) => latest.current.setPropertiesMany(rows),
+      );
     };
   });
   useEffect(() => {

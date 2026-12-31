@@ -1,3 +1,4 @@
+import { checkUndo } from '../core/property-undo';
 import { Button, Icon, Text, cn, useUndo, type MenuEntry } from '@nix/ui';
 import { Download, Info, Upload } from 'lucide-react';
 import {
@@ -119,7 +120,7 @@ export function DriveView(props: ViewRendererProps): ReactNode {
     setStatus(refusal);
     if (refusal === null)
       undo.push(describe, async () => {
-        await write(prior);
+        checkUndo(await write(prior));
       });
   }
 

@@ -13,14 +13,19 @@ import { fileKindLabel, formatBytes, formatWhen } from '@nix/web-collections/ite
  */
 export function FileDetails({
   record,
+  file,
+  onSelectVersion,
+  unsaved,
   downloading,
   onDownloadVersion,
 }: {
   readonly record: FileRecord;
   readonly downloading: boolean;
-  readonly onDownloadVersion: (versionId: string) => void;
+  readonly file: FileRecord['current'];
+  readonly onSelectVersion: (versionId: string) => void;
+  readonly unsaved: boolean;
+  readonly onDownloadVersion: (version: FileRecord['current']) => void;
 }): ReactNode {
-  const file = record.current;
   const dimensions =
     file.pixelWidth !== null && file.pixelHeight !== null
       ? `${String(file.pixelWidth)} × ${String(file.pixelHeight)} px`
@@ -53,6 +58,11 @@ export function FileDetails({
         <Text id="file-versions-heading" variant="h6" as="h3" tone="muted">
           Versions
         </Text>
+        {unsaved ? (
+          <Text variant="note" role="status">
+            Save your changes before switching versions.
+          </Text>
+        ) : null}
         <ul className="flex flex-col gap-2">
           {[...record.versions]
             .sort((a, b) => b.version - a.version)
@@ -66,18 +76,32 @@ export function FileDetails({
                     <Text as="span" variant="bodySmall">
                       Version {String(version.version)}
                     </Text>
+                    {version.id === file.id ? <Tag>Viewing</Tag> : null}
+                    {version.state ? <Tag>{version.state.replace('_', ' ')}</Tag> : null}
                     {version.current ? <Tag tone="accent">Current</Tag> : null}
                   </span>
                   <Text as="span" variant="caption" tone="muted">
                     {formatWhen(version.createdAt)} · {formatBytes(version.byteLength)}
                   </Text>
                 </div>
+                {version.id !== file.id && version.state !== 'revoked' ? (
+                  <Button
+                    variant="ghost"
+                    aria-label={'View version ' + String(version.version)}
+                    disabled={unsaved}
+                    onClick={() => {
+                      onSelectVersion(version.id);
+                    }}
+                  >
+                    View
+                  </Button>
+                ) : null}
                 <Button
                   variant="ghost"
-                  disabled={downloading}
+                  disabled={downloading || version.state === 'revoked'}
                   aria-label={`Download version ${String(version.version)}`}
                   onClick={() => {
-                    onDownloadVersion(version.id);
+                    onDownloadVersion(version);
                   }}
                 >
                   Download

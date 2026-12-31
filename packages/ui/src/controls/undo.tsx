@@ -33,6 +33,9 @@ export interface UndoApi {
   readonly notify: (text: string, action?: StatusAction) => void;
 }
 
+// Only explicit, user-facing refusals are safe to put on the status line.
+export class UndoRefusal extends Error {}
+
 interface Entry {
   readonly id: number;
   readonly label: string;
@@ -41,12 +44,14 @@ interface Entry {
 
 interface UndoState {
   readonly api: UndoApi;
+  readonly busy: boolean;
   /** What the status line says: the newest action or notice, or "Undid ..." right after an undo. */
   readonly message: {
     readonly id: number;
     readonly text: string;
     /** From the undo history, so the line offers Undo while there is history. */
     readonly undoable?: true;
+    readonly state?: 'pending' | 'failed';
     readonly action?: StatusAction;
   } | null;
 }
@@ -55,6 +60,7 @@ const MAX_DEPTH = 20;
 /** A notice this soon after an undo entry is taken to report the same action. */
 const SAME_ACTION_MS = 1000;
 const idle: UndoState = {
+  busy: false,
   api: {
     push: () => undefined,
     undoLatest: () => Promise.resolve(),
@@ -79,6 +85,8 @@ export function UndoProvider({ children }: { readonly children: ReactNode }): Re
   const entriesRef = useRef<readonly Entry[]>([]);
   const [depth, setDepth] = useState(0);
   const [message, setMessage] = useState<UndoState['message']>(null);
+  const pendingRef = useRef(false);
+  const [busy, setBusy] = useState(false);
   const counter = useRef(0);
   const lastPushAt = useRef(0);
 
@@ -102,14 +110,33 @@ export function UndoProvider({ children }: { readonly children: ReactNode }): Re
 
   const undoLatest = useCallback(async () => {
     const [latest] = entriesRef.current;
-    if (latest === undefined) {
-      return;
+    if (latest === undefined || pendingRef.current) return;
+    pendingRef.current = true;
+    setBusy(true);
+    const id = ++counter.current;
+    setMessage({ id, text: `Undoing: ${latest.label}`, undoable: true, state: 'pending' });
+    try {
+      const result = latest.undo();
+      if (result !== undefined) await result;
+      // The user may have taken another action while the request was in flight.
+      entriesRef.current = entriesRef.current.filter((entry) => entry.id !== latest.id);
+      setDepth(entriesRef.current.length);
+      if (counter.current === id) {
+        setMessage({ id: ++counter.current, text: `Undid: ${latest.label}`, undoable: true });
+      }
+    } catch (reason) {
+      if (entriesRef.current[0]?.id === latest.id) {
+        setMessage({
+          id: ++counter.current,
+          text: reason instanceof UndoRefusal ? reason.message : `Could not undo: ${latest.label}`,
+          undoable: true,
+          state: 'failed',
+        });
+      }
+    } finally {
+      pendingRef.current = false;
+      setBusy(false);
     }
-    // Pop first so a repeat press (or a throwing undo) cannot run the same entry twice.
-    entriesRef.current = entriesRef.current.slice(1);
-    setDepth(entriesRef.current.length);
-    setMessage({ id: ++counter.current, text: `Undid: ${latest.label}`, undoable: true });
-    await latest.undo();
   }, []);
 
   useEffect(() => {
@@ -134,8 +161,8 @@ export function UndoProvider({ children }: { readonly children: ReactNode }): Re
   }, [undoLatest]);
 
   const value = useMemo<UndoState>(
-    () => ({ api: { push, undoLatest, depth, notify }, message }),
-    [push, undoLatest, depth, notify, message],
+    () => ({ api: { push, undoLatest, depth, notify }, message, busy }),
+    [push, undoLatest, depth, notify, message, busy],
   );
   return <UndoContext.Provider value={value}>{children}</UndoContext.Provider>;
 }
@@ -167,12 +194,14 @@ export function StatusMessage({
   id,
   text,
   action,
+  persistent = false,
   onExpire,
 }: {
   /** A new id restarts the timer without remounting, so a focused button keeps focus. */
   readonly id: number | string;
   readonly text: string;
   readonly action?: StatusAction | undefined;
+  readonly persistent?: boolean;
   readonly onExpire: () => void;
 }): ReactNode {
   const lineRef = useRef<HTMLDivElement>(null);
@@ -183,6 +212,7 @@ export function StatusMessage({
   });
 
   useEffect(() => {
+    if (persistent) return;
     let timer: ReturnType<typeof setTimeout>;
     function expire(): void {
       // Asked at expiry rather than tracked: focus left by a mouse click or a touch must not hold it.
@@ -196,7 +226,7 @@ export function StatusMessage({
     return () => {
       clearTimeout(timer);
     };
-  }, [id]);
+  }, [id, persistent]);
 
   return (
     <div
@@ -255,7 +285,7 @@ export function StatusLine({
   /** Move the live region into a modal without replaying notices when it closes. */
   readonly portalTarget?: HTMLElement | null;
 }): ReactNode {
-  const { api, message } = useContext(UndoContext);
+  const { api, message, busy } = useContext(UndoContext);
   const [expiredId, setExpiredId] = useState<number | undefined>(undefined);
   let action: StatusAction | undefined;
   if (message?.action !== undefined) {
@@ -270,8 +300,13 @@ export function StatusLine({
   } else if (message?.undoable === true) {
     // Stays (unavailable) once history is empty, so a focused Undo never vanishes under the reader.
     action = {
-      label: api.depth > 1 ? `Undo (${String(api.depth)})` : 'Undo',
-      ...(api.depth === 0 ? { unavailable: true } : {}),
+      label:
+        message.state === 'failed'
+          ? 'Retry Undo'
+          : api.depth > 1
+            ? `Undo (${String(api.depth)})`
+            : 'Undo',
+      ...(busy || api.depth === 0 ? { unavailable: true } : {}),
       onAction: () => {
         void api.undoLatest();
       },
@@ -285,6 +320,7 @@ export function StatusLine({
         <StatusMessage
           id={message.id}
           text={message.text}
+          persistent={message.state !== undefined}
           action={action}
           onExpire={() => {
             setExpiredId(message.id);

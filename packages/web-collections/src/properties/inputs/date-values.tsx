@@ -6,7 +6,7 @@ import { readDateValue, readPropertyText } from '../../core/container-model';
 
 import { type PropertyInputProps } from './types';
 import { ClearButton, controlName, GroupShell, ValueShell } from './shell';
-import { COMPLETE_DATE } from './drafts';
+import { COMPLETE_DATE, useSentValue } from './drafts';
 import { ReadOnlyValue } from './computed-value';
 
 /**
@@ -39,7 +39,7 @@ export function DateTimeValue(props: PropertyInputProps): ReactNode {
   const [draftDate, setDraftDate] = useState(localDate);
   const [draftTime, setDraftTime] = useState(localTime);
   const [seen, setSeen] = useState(`${localDate}|${localTime}`);
-  const [sent, setSent] = useState(`${localDate}|${localTime}`);
+  const [sent, setSent] = useSentValue(`${localDate}|${localTime}`, error);
   const [incomplete, setIncomplete] = useState(false);
 
   const seenKey = `${localDate}|${localTime}`;
@@ -195,7 +195,7 @@ export function DateValue(props: PropertyInputProps): ReactNode {
 
   const [draft, setDraft] = useState(stored);
   const [seen, setSeen] = useState(stored);
-  const [sent, setSent] = useState(stored);
+  const [sent, setSent] = useSentValue(stored, error);
   const [incomplete, setIncomplete] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 

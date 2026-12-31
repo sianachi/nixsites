@@ -69,14 +69,20 @@ export function MediaViewer({ fileName, source }: FileViewerProps): ReactElement
  * Audio plays through the shared store, not through an element in this tree, so it keeps playing
  * when the person leaves the page and the shell's mini player can take over.
  */
-export function AudioViewer({ fileName, itemId, onDownload }: FileViewerProps): ReactElement {
+export function AudioViewer({
+  fileName,
+  itemId,
+  onDownload,
+  version,
+}: FileViewerProps): ReactElement {
   const client = useApiClient();
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-4 p-2 sm:gap-6 sm:p-8">
       <AudioPlayer
         itemId={itemId}
         title={fileName}
-        resolveUrl={() => authorisedAudioUrl(client, itemId)}
+        versionId={version?.id}
+        resolveUrl={() => authorisedAudioUrl(client, itemId, undefined, version)}
         onDownload={onDownload}
       />
     </div>

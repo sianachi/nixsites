@@ -251,7 +251,7 @@ public static class Projection
                     blocks.Add(RenderTree.Paragraph("Static form. All pages and conditional fields are shown."));
                     blocks.Add(PropertyList(JsonObject.Create(form)));
                 }
-                else
+                else if (bundle.ViewRows is { Count: > 0 })
                 {
                     blocks.Add(RenderTree.Paragraph("Readable source records are included below."));
                 }

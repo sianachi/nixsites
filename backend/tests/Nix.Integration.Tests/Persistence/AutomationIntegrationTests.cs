@@ -324,6 +324,71 @@ public sealed class AutomationIntegrationTests(NixPostgresFixture fixture) : IAs
     }
 
     [Fact]
+    public async Task Disabled_rule_only_checks_conditions_on_request_and_never_runs_actions_in_preview()
+    {
+        var match = await CreateItemAsync(Alpha, "Ready", new JsonObject { ["status"] = "ready" });
+        var miss = await CreateItemAsync(Alpha, "Draft", new JsonObject { ["status"] = "draft" });
+        Guid ruleId;
+        var work = await fixture.Application.BeginUnitOfWorkAsync(Alpha, Cancellation);
+        await using (work.ConfigureAwait(false))
+        {
+            var input = Input("Paused", """{"type":"property_changed","key":"status"}""",
+                """[{"type":"notify","title":"Hello {item.title}"},{"type":"set_property","target":"triggering_item","key":"seen","value":1}]""",
+                conditions: """[{"key":"status","op":"equals","value":"ready"}]""", enabled: false);
+            var created = await work.Resolve<NixDispatcher>().SendAsync<CreateAutomation, AutomationRuleResponse>(
+                new(Alpha.WorkspaceId!.Value, input), Cancellation);
+            Assert.True(created.IsSuccess, created.IsSuccess ? "" : created.Error.Message);
+            ruleId = created.Value.Id;
+            await work.CommitAsync(Cancellation);
+        }
+
+        async Task<AutomationTestResponse> PreviewAsync(Guid sample, bool simulate = false)
+        {
+            var read = await fixture.Application.BeginUnitOfWorkAsync(Alpha, Cancellation);
+            await using (read.ConfigureAwait(false))
+            {
+                var result = await read.Resolve<NixDispatcher>().SendAsync<TestAutomation, AutomationTestResponse>(
+                    new(ruleId, sample, simulate), Cancellation);
+                Assert.True(result.IsSuccess);
+                await read.CommitAsync(Cancellation);
+                return result.Value;
+            }
+        }
+
+        var skipped = await PreviewAsync(match);
+        Assert.False(skipped.WouldRun);
+        Assert.Equal("rule_disabled", skipped.Reason);
+        Assert.False(skipped.ConditionsEvaluated);
+        Assert.Null(skipped.WouldRunIfEnabled);
+        Assert.Empty(skipped.Actions);
+
+        var yes = await PreviewAsync(match, true);
+        Assert.False(yes.WouldRun);
+        Assert.True(yes.ConditionsEvaluated);
+        Assert.True(yes.WouldRunIfEnabled);
+        Assert.Equal("Hello Ready", yes.Actions[0].Title);
+        Assert.Equal(match, yes.Actions[1].ItemId);
+
+        var no = await PreviewAsync(miss, true);
+        Assert.False(no.WouldRun);
+        Assert.True(no.ConditionsEvaluated);
+        Assert.False(no.WouldRunIfEnabled);
+        Assert.Equal("conditions_unmet", no.Reason);
+        Assert.Null(await PropertyAsync(match, "seen"));
+        Assert.Null(await PropertyAsync(miss, "seen"));
+
+        await LockAsync(match);
+        var locked = await PreviewAsync(match, true);
+        Assert.Equal("item_gone", locked.Reason);
+        Assert.False(locked.ConditionsEvaluated);
+        Assert.Null(locked.WouldRunIfEnabled);
+        Assert.Empty(locked.Actions);
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM automation_rule WHERE id = '{ruleId}' AND NOT enabled AND revision = 1"));
+        Assert.Empty(await RunsAsync(ruleId));
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM notification WHERE kind = 'automation'"));
+    }
+
+    [Fact]
     public async Task Run_now_is_owner_only_and_test_writes_nothing()
     {
         await SeedColleagueAsync("editor");
@@ -353,6 +418,8 @@ public sealed class AutomationIntegrationTests(NixPostgresFixture fixture) : IAs
         }
 
         Assert.True(preview.WouldRun);
+        Assert.True(preview.ConditionsEvaluated);
+        Assert.Null(preview.WouldRunIfEnabled);
         Assert.Equal("Hello Target", preview.Actions[0].Title);
         Assert.Equal(itemId, preview.Actions[1].ItemId);
         Assert.Empty(await RunsAsync(ruleId));

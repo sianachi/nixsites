@@ -49,7 +49,7 @@ public enum RollupAggregate
     Any = 5,
 
     /// <summary>
-    /// Whether every child's value is true. True of no children at all, as an empty conjunction is.
+    /// True only when at least one child exists and all children have answered true.
     /// </summary>
     All = 6,
 }

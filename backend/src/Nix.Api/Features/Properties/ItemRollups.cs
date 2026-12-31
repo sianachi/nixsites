@@ -57,8 +57,7 @@ public sealed class ItemRollupsHandler(
     /// <c>MaximumPageSize</c> and the chart has <c>MaximumBuckets</c>, and a schema may declare as
     /// many rollups as somebody likes. The children of a page are replayed once per key, so a
     /// schema with fifty rollups would multiply an unrated read fifty-fold. Rollups past the bound
-    /// simply have no entry, which the client already draws as an absent value rather than as a
-    /// zero - see <c>ChildAggregate.Empty</c> for why the two are kept apart.
+    /// have no value, and a null entry under the reserved $coverage key marks them unavailable.
     /// </remarks>
     public const int MaximumFoldKeys = 8;
 
@@ -126,6 +125,9 @@ public sealed class ItemRollupsHandler(
         foreach (var item in query.Items)
         {
             var bag = new JsonObject();
+            // The reserved $ prefix cannot collide with a user field. Keep the rollup
+            // values scalar so callers never mistake a coverage object for true.
+            JsonObject? coverage = null;
             foreach (var rollup in rollups)
             {
                 if (rollup.Aggregate is not { } aggregate)
@@ -133,11 +135,32 @@ public sealed class ItemRollupsHandler(
                     continue;
                 }
 
+                if (rollup.Source is { } sourceKey && !keys.Contains(sourceKey, StringComparer.Ordinal))
+                {
+                    (coverage ??= [])[rollup.Key] = null;
+                    continue;
+                }
+
                 var sourceless = rollup.Source is null;
                 var key = new ChildAggregateKey(item, rollup.Source ?? keys[0]);
                 var fold = folds.TryGetValue(key, out var found) ? found : ChildAggregate.Empty;
 
-                bag[rollup.Key] = fold.Reduce(aggregate, sourceless);
+                var result = fold.Reduce(aggregate, sourceless);
+                bag[rollup.Key] = result;
+                if (aggregate == RollupAggregate.All && result is null)
+                {
+                    (coverage ??= [])[rollup.Key] = new JsonObject
+                    {
+                        ["yes"] = fold.Truths,
+                        ["total"] = fold.Children,
+                        ["pending"] = fold.Children - fold.Booleans,
+                    };
+                }
+            }
+
+            if (coverage is not null)
+            {
+                bag["$coverage"] = coverage;
             }
 
             results[item] = bag;

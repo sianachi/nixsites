@@ -1,3 +1,4 @@
+import { checkUndo } from '../core/property-undo';
 import { Button, Icon, Text, useUndo } from '@nix/ui';
 import { CalendarClock } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -179,7 +180,9 @@ export function RescheduleFields({
       // Like a nudge or a drag, a typed date can be taken back; only a write that went through can.
       if (refusal === null) {
         undo.push(`Changed ${label.toLowerCase()} of ${titleOf(item)}`, async () => {
-          report(await aside.setProperties(item.id, { [key]: previous }));
+          const failure = await aside.setProperties(item.id, { [key]: previous });
+          report(failure);
+          checkUndo(failure);
         });
       }
     });

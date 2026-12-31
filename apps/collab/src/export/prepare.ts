@@ -89,6 +89,7 @@ export async function prepareExport(request: PrepareRequest): Promise<PreparedEx
     request.token,
     tree.items,
     request.includeComments === true,
+    request.scope,
   );
 
   // For the manifest's account of what is missing. The bundle stream checks again in its own scope

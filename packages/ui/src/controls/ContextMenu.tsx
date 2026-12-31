@@ -122,7 +122,14 @@ export function ContextMenu(props: ContextMenuProps): ReactNode {
         anchor,
         items: entries,
         host: element.closest<HTMLElement>('dialog[open]') ?? document.body,
-        returnFocus: active instanceof HTMLElement ? active : null,
+        returnFocus:
+          active instanceof HTMLElement && element.contains(active)
+            ? active
+            : element.tabIndex >= 0
+              ? element
+              : (element.querySelector<HTMLElement>(
+                  'button:not(:disabled), a[href], [tabindex="0"]',
+                ) ?? (active instanceof HTMLElement ? active : null)),
       });
       return true;
     };
@@ -314,6 +321,10 @@ export function ContextMenu(props: ContextMenuProps): ReactNode {
                 setOpen(null);
                 if (!restore) return;
                 const target = open.returnFocus;
+                // A newly opened dialog needs the row as its invoker before its effect runs.
+                if (target?.isConnected && document.activeElement?.closest('[role="menu"]')) {
+                  target.focus({ preventScroll: true });
+                }
                 // A choice may remove its target or open an editor that has already taken focus.
                 requestAnimationFrame(() => {
                   if (target?.isConnected === true && document.activeElement === document.body)

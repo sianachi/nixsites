@@ -100,7 +100,7 @@ async function connect() {
 }
 
 const candidates = z.object({
-  tools: z.array(z.object({ tool: z.string() })),
+  tools: z.array(z.object({ tool: z.string(), readOnlyHint: z.boolean() })),
   operations: z.array(z.object({ operationId: z.string() })),
 });
 
@@ -118,6 +118,32 @@ describe('find_nix_action retrieval', () => {
       for (const label of Object.values(destinationLabels)) {
         const first = (await find(client, 'Open ' + label, 1)).tools[0]?.tool;
         if (first !== 'workspace_link') misses.push(label + ' -> ' + String(first));
+      }
+      expect(misses).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('matches both the object and the requested action on notes and habits', async () => {
+    const client = await connect();
+    try {
+      const queries = [
+        ['edit a note', 'edit_note'],
+        ['read a note', 'read_note'],
+        ['read habit status', 'read_habit'],
+        ['show my habit status', 'read_habit'],
+        ['get the status of my habit', 'read_habit'],
+        ['change habit status', 'set_habit_status'],
+        ['pause a habit', 'set_habit_status'],
+        ['check in a habit', 'check_in_habit'],
+      ] as const;
+      const misses = [];
+      for (const [query, expected] of queries) {
+        const first = (await find(client, query, 1)).tools[0];
+        if (first?.tool !== expected || first.readOnlyHint !== expected.startsWith('read_')) {
+          misses.push({ query, expected, first });
+        }
       }
       expect(misses).toEqual([]);
     } finally {

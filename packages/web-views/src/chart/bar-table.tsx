@@ -2,7 +2,13 @@ import type { ItemChart } from '@nix/api-client';
 import { ScrollRegion, Text, cn, focusRing } from '@nix/ui';
 import type { ReactNode } from 'react';
 
-import { bucketKey, formatMeasure, measureOf, type PlottedSeries } from './chart-model';
+import {
+  bucketKey,
+  formatMeasure,
+  measureOf,
+  observationOf,
+  type PlottedSeries,
+} from './chart-model';
 import type { ChartPicking } from './chart-selection';
 import { ChartLegend } from './svg-charts';
 
@@ -83,7 +89,7 @@ export function BarTable({
 
           <tbody>
             {chart.buckets.map((bucket, index) => {
-              const measured = measureOf(bucket, totals);
+              const measured = observationOf(bucket, totals);
               const label = rows[index]?.label ?? '';
               return (
                 <tr key={bucketKey(bucket)} className="border-b border-divider">
@@ -104,7 +110,7 @@ export function BarTable({
                         ) : (
                           <span
                             className="h-full rounded-sm bg-accent/18"
-                            style={{ width: share(measured, largest) }} // design-token-exempt: a bar's length is the datum - this bucket's share of the largest - not a dimension anybody chose, and no step on any scale could express it. The same case as a pane's share.
+                            style={{ width: share(measured ?? 0, largest) }} // design-token-exempt: a bar's length is the datum - this bucket's share of the largest - not a dimension anybody chose, and no step on any scale could express it. The same case as a pane's share.
                           />
                         )}
                       </span>
@@ -118,7 +124,7 @@ export function BarTable({
                     ? series.map((entry) => (
                         <td key={entry.key} className="whitespace-nowrap p-1 text-right">
                           <Text as="span" variant="bodySmall">
-                            {formatMeasure(entry.values[index] ?? 0)}
+                            {formatMeasure(entry.values[index] ?? null)}
                           </Text>
                         </td>
                       ))
@@ -133,7 +139,7 @@ export function BarTable({
                   {shares === undefined ? null : (
                     <td className="whitespace-nowrap p-1 text-right">
                       <Text as="span" variant="bodySmall">
-                        {formatMeasure(shares[index] ?? 0)}
+                        {formatMeasure(measured === null ? null : (shares[index] ?? 0))}
                       </Text>
                     </td>
                   )}

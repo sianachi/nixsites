@@ -1,4 +1,4 @@
-import { useUndo } from '@nix/ui';
+import { UndoRefusal, useUndo } from '@nix/ui';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { onItemChildrenChanged } from '@nix/web-foundation/lib/item-children-changed';
@@ -334,7 +334,7 @@ export function useOutlineTree(
           await source.move(row.item.id, parentId, row.parentId, originalAfter);
         } catch (reason) {
           setNote({ itemId: row.item.id, text: describeOutlineRefusal(reason) });
-          return;
+          throw new UndoRefusal(describeOutlineRefusal(reason));
         }
         pendingFocus.current = row.item.id;
         flashEdit(row.item.id, 'move');
@@ -489,7 +489,7 @@ export function useOutlineTree(
         await source.trash(created.id, at.parentId);
       } catch (reason) {
         setNote({ itemId: created.id, text: describeOutlineRefusal(reason) });
-        return;
+        throw new UndoRefusal(describeOutlineRefusal(reason));
       }
       await refreshRef.current(at.parentId).catch(() => undefined);
     });
@@ -530,7 +530,7 @@ export function useOutlineTree(
         await source.rename(row.item.id, row.parentId, row.item.title);
       } catch (reason) {
         setNote({ itemId: row.item.id, text: describeOutlineRefusal(reason) });
-        return;
+        throw new UndoRefusal(describeOutlineRefusal(reason));
       }
       flashEdit(row.item.id, 'rename');
       await refreshRef.current(row.parentId).catch(() => undefined);
@@ -629,7 +629,7 @@ export function useOutlineTree(
         await source.setProperties(row.item.id, row.parentId, { [tickKey]: !checked });
       } catch (reason) {
         setNote({ itemId: row.item.id, text: describeOutlineRefusal(reason) });
-        return;
+        throw new UndoRefusal(describeOutlineRefusal(reason));
       }
       flashEdit(row.item.id, 'tick');
       await refreshRef.current(row.parentId).catch(() => undefined);

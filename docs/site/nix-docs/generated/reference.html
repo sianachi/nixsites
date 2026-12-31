@@ -183,15 +183,15 @@
 
 <p>Responses: <code>200</code>.</p>
 </article>
-<article id="testautomation" data-search="post /api/v1/automations/{ruleid}/test testautomation   automations">
+<article id="testautomation" data-search="post /api/v1/automations/{ruleid}/test testautomation  preview a rule without running actions. disabled rules skip conditions unless simulatedisabled is true. a simulation leaves the rule disabled and reports wouldrunifenabled separately. automations">
 <h3><span class="verb">POST</span> <code>/api/v1/automations/{ruleId}/test</code></h3>
 <p></p>
 <p class="id">Operation id: <code>TestAutomation</code></p>
 <p><strong>Can.</strong> Write what the summary names.</p>
 <p><strong>Cannot.</strong> Replace a note, canvas, or spreadsheet body. Moving an item, sharing it, and editing its body are separate operations, and no REST route edits a note body yet.</p>
 <p><strong>Token.</strong> Requires a personal access token with the admin scope, or an interactive session. Admin covers sharing, membership, automations, sites, and moving an item.</p>
-
-<ul><li><code>ruleId</code> in path (required, string (uuid))</li></ul>
+<p>Preview a rule without running actions. Disabled rules skip conditions unless simulateDisabled is true. A simulation leaves the rule disabled and reports wouldRunIfEnabled separately.</p>
+<ul><li><code>ruleId</code> in path (required, string (uuid))</li><li><code>simulateDisabled</code> in query (optional, boolean)</li></ul>
 <p>Request body: <code>AutomationItemRequest</code>.</p>
 <p>Responses: <code>200</code>.</p>
 </article>

@@ -112,11 +112,13 @@ export const run = (
 export const dryRun = (
   ruleId: string,
   itemId?: string | null,
+  simulateDisabled = false,
 ): CommandEndpoint<AutomationTestResponse> =>
   defineCommand({
     operation: 'automations.dryRun',
     method: 'POST',
     path: `${rulePath(ruleId)}/test`,
     schema: automationTestResponseSchema,
+    query: simulateDisabled ? { simulateDisabled: true } : undefined,
     body: { itemId: itemId ?? null } satisfies components['schemas']['AutomationItemRequest'],
   });

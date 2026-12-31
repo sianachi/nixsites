@@ -65,12 +65,13 @@ export function parseDelimited(
       field += char;
     }
   }
-  if (field.length > 0 || row.length > 0) {
+  // A newline has already emitted its row. A quoted empty last field has
+  // no text but still belongs to a real record.
+  if (field.length > 0 || row.length > 0 || source.endsWith('"')) {
     row.push(field);
     rows.push(row);
   }
-  // A trailing newline produces one empty row, which nobody wants to see.
-  return rows.filter((cells, index) => index < rows.length - 1 || cells.some((c) => c.length > 0));
+  return rows;
 }
 
 /** RFC 4180 output: a field is quoted when it holds the delimiter, a quote or a line break. */

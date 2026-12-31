@@ -589,18 +589,22 @@ public static class PublicFormEndpoints
         conditions.IsDefaultOrEmpty || conditions.All(condition =>
         {
             var answer = answers.GetValueOrDefault(condition.FieldBlockId);
-            var actual = answer?.ToString() ?? string.Empty;
+            var actual = TryGetBoolean(answer, out var flag) ? (flag ? "true" : "false") : answer?.ToString() ?? string.Empty;
             var expected = condition.Value ?? string.Empty;
+            // Equals means the sole selection. Contains tests membership, even for several selections.
+            var equal = answer is JsonArray choices
+                ? choices.Count == 1 && string.Equals(choices[0]?.ToString(), expected, StringComparison.Ordinal)
+                : string.Equals(actual, expected, StringComparison.Ordinal);
             return condition.Operator switch
             {
                 "checked" => TryGetBoolean(answer, out var checkedValue) && checkedValue,
                 "not_checked" => answer is null
                     || (TryGetBoolean(answer, out var uncheckedValue) && !uncheckedValue),
-                "not_equals" => !string.Equals(actual, expected, StringComparison.Ordinal),
+                "not_equals" => !equal,
                 "contains" when answer is JsonArray array =>
                     array.Any(value => string.Equals(value?.ToString(), expected, StringComparison.Ordinal)),
                 "contains" => actual.Contains(expected, StringComparison.Ordinal),
-                _ => string.Equals(actual, expected, StringComparison.Ordinal),
+                _ => equal,
             };
         });
 

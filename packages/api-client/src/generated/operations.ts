@@ -5092,10 +5092,10 @@ export const OPERATION_ENTRIES: readonly OperationEntry[] = [
     path: '/api/v1/automations/{ruleId}/test',
     area: 'Automations',
     summary: '',
-    detail: '',
+    detail: 'Preview a rule without running actions.',
     pathParams: ['ruleId'],
     uuidParams: ['ruleId'],
-    queryParams: [],
+    queryParams: [{ name: 'simulateDisabled', required: false, type: 'boolean' }],
     body: {
       type: 'object',
       required: ['itemId'],

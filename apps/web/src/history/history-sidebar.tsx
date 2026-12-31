@@ -38,6 +38,7 @@ export interface HistoryNamedVersion {
 
 /** The document reconstructed at one `seq`. */
 export interface HistoryStateAtSeq {
+  readonly documentId?: string | undefined;
   readonly document: unknown;
   readonly plaintext: string;
 }
@@ -53,7 +54,8 @@ export interface HistorySidebarProps {
   /** The live document, as ProseMirror JSON - what a restored or diffed revision is measured against. */
   readonly currentDocument: unknown;
   readonly stateAt: (seq: number) => Promise<HistoryStateAtSeq | null>;
-  readonly onRestore: (seq: number) => void;
+  readonly currentDocumentId: string | null;
+  readonly onRestore: (seq: number, head: number, documentId: string) => Promise<void>;
   readonly onName: (seq: number, name: string) => void;
   readonly onRemoveName: (seq: number) => void;
   readonly onClose: () => void;
@@ -249,6 +251,7 @@ export function HistorySidebar(props: HistorySidebarProps): ReactElement {
     loading,
     refusal,
     currentDocument,
+    currentDocumentId,
     stateAt,
     onRestore,
     onName,
@@ -261,7 +264,12 @@ export function HistorySidebar(props: HistorySidebarProps): ReactElement {
   const [stateLoading, setStateLoading] = useState(false);
   const [namingSeq, setNamingSeq] = useState<number | null>(null);
   const [namingHead, setNamingHead] = useState(false);
-  const [confirmingRestoreSeq, setConfirmingRestoreSeq] = useState<number | null>(null);
+  const [confirming, setConfirming] = useState<{
+    seq: number;
+    head: number;
+    documentId: string;
+  } | null>(null);
+  const [restoring, setRestoring] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -290,8 +298,23 @@ export function HistorySidebar(props: HistorySidebarProps): ReactElement {
   }, [selectedSeq, stateAt]);
 
   const nameBySeq = new Map(namedVersions.map((version) => [version.seq, version.name]));
-  const groups = groupByDay(revisions);
-  const selectedRevision = revisions.find((revision) => revision.seq === selectedSeq) ?? null;
+  // A named checkpoint can sit inside a later grouped edit or precede the
+  // retained log. It remains addressable by its own sequence in either case.
+  const loaded = new Set(revisions.map((row) => row.seq));
+  const checkpoints = namedVersions
+    .filter((version) => !loaded.has(version.seq))
+    .map((version) => ({
+      seq: version.seq,
+      fromSeq: version.seq,
+      name: version.name,
+      actorId: version.createdBy,
+      startedAt: version.createdAt,
+      endedAt: version.createdAt,
+      updateCount: 0,
+    }));
+  const visible = [...revisions, ...checkpoints].sort((a, b) => b.seq - a.seq);
+  const groups = groupByDay(visible);
+  const selectedRevision = visible.find((revision) => revision.seq === selectedSeq) ?? null;
   const headName = headSeq === null ? null : (nameBySeq.get(headSeq) ?? null);
 
   useEffect(() => {
@@ -371,7 +394,7 @@ export function HistorySidebar(props: HistorySidebarProps): ReactElement {
               Loading history…
             </Text>
           ) : null}
-          {!loading && revisions.length === 0 && refusal === null ? (
+          {!loading && visible.length === 0 && refusal === null ? (
             <Text variant="note" tone="muted">
               No history yet.
             </Text>
@@ -391,6 +414,7 @@ export function HistorySidebar(props: HistorySidebarProps): ReactElement {
                         type="button"
                         aria-current={selected || undefined}
                         onClick={() => {
+                          if (revision.seq !== selectedSeq) setSelectedState(null);
                           setSelectedSeq(revision.seq);
                           setNamingSeq(null);
                         }}
@@ -402,8 +426,10 @@ export function HistorySidebar(props: HistorySidebarProps): ReactElement {
                       >
                         <Text variant="bodySmall">{shortActorId(revision.actorId)}</Text>
                         <Text variant="note" tone="muted">
-                          {timeRangeLabel(revision)} · {revision.updateCount}{' '}
-                          {revision.updateCount === 1 ? 'update' : 'updates'}
+                          {timeRangeLabel(revision)} ·{' '}
+                          {revision.updateCount === 0
+                            ? `Named revision ${String(revision.seq)}`
+                            : `${String(revision.updateCount)} ${revision.updateCount === 1 ? 'update' : 'updates'}`}
                         </Text>
                         {name !== null ? <Tag tone="accent">{name}</Tag> : null}
                       </button>
@@ -433,8 +459,21 @@ export function HistorySidebar(props: HistorySidebarProps): ReactElement {
               </Button>
               <Button
                 variant="primary"
+                disabled={
+                  loading ||
+                  stateLoading ||
+                  !selectedState ||
+                  !currentDocument ||
+                  !currentDocumentId ||
+                  selectedState.documentId !== currentDocumentId
+                }
                 onClick={() => {
-                  setConfirmingRestoreSeq(selectedRevision.seq);
+                  if (headSeq !== null && currentDocumentId)
+                    setConfirming({
+                      seq: selectedRevision.seq,
+                      head: headSeq,
+                      documentId: currentDocumentId,
+                    });
                 }}
               >
                 Restore
@@ -464,6 +503,12 @@ export function HistorySidebar(props: HistorySidebarProps): ReactElement {
               </Text>
             ) : (
               <>
+                {currentDocument != null &&
+                (!currentDocumentId || selectedState.documentId !== currentDocumentId) ? (
+                  <Text role="alert" variant="note">
+                    This comparison could not be verified. Reopen history to check the current note.
+                  </Text>
+                ) : null}
                 <RevisionDocument document={selectedState.document} />
                 <BlockDiffList
                   entries={diffBlocks(
@@ -478,37 +523,59 @@ export function HistorySidebar(props: HistorySidebarProps): ReactElement {
       </div>
 
       <Dialog
-        open={confirmingRestoreSeq !== null}
+        open={confirming !== null}
         title="Restore this version?"
         onClose={() => {
-          setConfirmingRestoreSeq(null);
+          if (!restoring) setConfirming(null);
         }}
         actions={
           <>
             <Button
               variant="secondary"
+              disabled={restoring}
               onClick={() => {
-                setConfirmingRestoreSeq(null);
+                setConfirming(null);
               }}
             >
               Cancel
             </Button>
             <Button
               variant="primary"
+              disabled={
+                restoring ||
+                confirming?.head !== headSeq ||
+                confirming.documentId !== currentDocumentId
+              }
               onClick={() => {
-                if (confirmingRestoreSeq !== null) onRestore(confirmingRestoreSeq);
-                setConfirmingRestoreSeq(null);
+                if (!confirming || restoring) return;
+                setRestoring(true);
+                void onRestore(confirming.seq, confirming.head, confirming.documentId).finally(
+                  () => {
+                    setRestoring(false);
+                    setConfirming(null);
+                  },
+                );
               }}
             >
-              Restore
+              {restoring ? 'Restoring…' : 'Restore'}
             </Button>
           </>
         }
       >
-        <Text variant="body">
-          This replaces the current document with this version. Nothing in history is deleted -
-          restoring adds a new revision on top.
-        </Text>
+        {confirming ? (
+          <Text variant="body">
+            Restore revision {confirming.seq}
+            {selectedRevision?.name ? ` (${selectedRevision.name})` : ''} over revision{' '}
+            {confirming.head}? This adds a new revision and keeps the existing history.
+          </Text>
+        ) : null}
+        {confirming &&
+        !restoring &&
+        (confirming.head !== headSeq || confirming.documentId !== currentDocumentId) ? (
+          <Text role="alert" variant="note">
+            The note changed. Cancel and review the new comparison.
+          </Text>
+        ) : null}
       </Dialog>
     </aside>
   );

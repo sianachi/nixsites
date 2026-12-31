@@ -32,6 +32,7 @@ export {
   StatusMessage,
   UNDO_VISIBLE_MS,
   UndoProvider,
+  UndoRefusal,
   useUndo,
   type StatusAction,
   type UndoApi,

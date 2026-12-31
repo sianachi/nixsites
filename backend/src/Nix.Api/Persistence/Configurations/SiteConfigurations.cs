@@ -33,7 +33,7 @@ internal sealed class SiteConfiguration : IEntityTypeConfiguration<Site>
         builder.Property(row => row.Id).HasColumnName("id");
         builder.Property(row => row.WorkspaceId).HasColumnName("workspace_id");
         builder.Property(row => row.RootItemId).HasColumnName("root_item_id");
-        builder.Property(row => row.Slug).HasColumnName("slug").HasMaxLength(40).IsRequired();
+        builder.Property(row => row.Slug).HasColumnName("slug").HasMaxLength(SiteRules.MaximumSlugLength).IsRequired();
         builder.Property(row => row.Layout).HasColumnName("layout").HasMaxLength(8).IsRequired();
         builder.Property(row => row.Settings).HasColumnName("settings").HasColumnType("jsonb").IsRequired();
         builder.Property(row => row.RepublishMode).HasColumnName("republish_mode").HasMaxLength(16).IsRequired();

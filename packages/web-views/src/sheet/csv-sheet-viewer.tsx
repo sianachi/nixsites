@@ -1,7 +1,7 @@
 import { guardUnsavedWork } from '@nix/web-foundation/lib/pending-work';
 import { SHEET_LIMITS, cellKey, growExtents, parseCellKey, sheetCellsMap } from '@nix/sheet';
 import { Button, Text } from '@nix/ui';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react';
 import * as Y from 'yjs';
 
 import { CsvViewer, parseDelimited, serializeDelimited } from '@nix/web-editor/plugins/csv-viewer';
@@ -19,6 +19,7 @@ export interface CsvSheetViewerProps {
   readonly source: string;
   /** No Save control, and the grid refuses every edit. */
   readonly readOnly?: boolean;
+  readonly onDirtyChange?: (dirty: boolean) => void;
   /** Writes the text as a new version of the file. Resolves false when the save failed. */
   readonly onSave: (text: string) => Promise<boolean>;
 }
@@ -43,10 +44,10 @@ function buildDoc(rows: Rows): Y.Doc {
     const cells = sheetCellsMap(doc);
     let maxCol = 0;
     rows.forEach((row, r) => {
+      maxCol = Math.max(maxCol, row.length - 1);
       row.forEach((raw, c) => {
         if (raw.length === 0) return;
         cells.set(cellKey({ row: r, col: c }), { raw });
-        maxCol = Math.max(maxCol, c);
       });
     });
     growExtents(doc, { row: Math.max(rows.length - 1, 0), col: maxCol });
@@ -55,24 +56,25 @@ function buildDoc(rows: Rows): Y.Doc {
 }
 
 /** The grid's raw cell texts back as rows, so formulas and values round-trip as typed. */
-function cellsToText(cells: ReadonlyMap<string, string>, delimiter: ',' | '\t'): string {
-  let rows = 0;
-  let cols = 0;
-  const refs: { row: number; col: number; raw: string }[] = [];
+function cellsToText(
+  cells: ReadonlyMap<string, string>,
+  delimiter: ',' | '\t',
+  original: Rows,
+): string {
+  // Sparse cell maps have no entries for blank records or empty trailing
+  // columns. Preserve each row's width, including intentionally ragged rows.
+  const grid = original.map((row) => Array<string>(row.length).fill(''));
   for (const [key, raw] of cells) {
     const ref = parseCellKey(key);
     if (ref === null) continue;
-    rows = Math.max(rows, ref.row + 1);
-    cols = Math.max(cols, ref.col + 1);
-    refs.push({ ...ref, raw });
+    while (grid.length <= ref.row) grid.push(['']);
+    const row = grid[ref.row];
+    if (row) {
+      while (row.length <= ref.col) row.push('');
+      row[ref.col] = raw;
+    }
   }
-  // shortcut: dense rows x cols, fine for files within the limits; a far-corner edit costs more.
-  const grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ''));
-  for (const { row, col, raw } of refs) {
-    const line = grid[row];
-    if (line !== undefined) line[col] = raw;
-  }
-  return rows === 0 ? '' : serializeDelimited(grid, delimiter);
+  return grid.length === 0 ? '' : serializeDelimited(grid, delimiter);
 }
 
 export function CsvSheetViewer(props: CsvSheetViewerProps): ReactNode {
@@ -82,6 +84,7 @@ export function CsvSheetViewer(props: CsvSheetViewerProps): ReactNode {
   return (
     <CsvSheet
       readOnly={props.readOnly ?? false}
+      onDirtyChange={props.onDirtyChange}
       onSave={props.onSave}
       rows={rows}
       delimiter={delimiter}
@@ -91,18 +94,23 @@ export function CsvSheetViewer(props: CsvSheetViewerProps): ReactNode {
 
 function CsvSheet({
   readOnly,
+  onDirtyChange,
   onSave,
   rows,
   delimiter,
 }: {
   readonly readOnly: boolean;
   readonly onSave: (text: string) => Promise<boolean>;
+  readonly onDirtyChange: CsvSheetViewerProps['onDirtyChange'];
   readonly rows: Rows;
   readonly delimiter: ',' | '\t';
 }): ReactNode {
   const [doc] = useState(() => buildDoc(rows));
   const sheet = useSheet(doc);
-  const text = useMemo(() => cellsToText(sheet.cells, delimiter), [sheet.cells, delimiter]);
+  const text = useMemo(
+    () => cellsToText(sheet.cells, delimiter, rows),
+    [sheet.cells, delimiter, rows],
+  );
   // The baseline is the grid's own serialisation, so normalising the file's quoting is not an edit.
   const [baseline, setBaseline] = useState(text);
   const [saving, setSaving] = useState(false);
@@ -114,6 +122,14 @@ function CsvSheet({
     };
   }, [doc]);
 
+  const notifyDirty = useEffectEvent((value: boolean) => onDirtyChange?.(value));
+  useEffect(() => {
+    if (!dirty) return;
+    notifyDirty(true);
+    return () => {
+      notifyDirty(false);
+    };
+  }, [dirty]);
   useEffect(() => (dirty ? guardUnsavedWork() : undefined), [dirty]);
 
   async function save(): Promise<void> {

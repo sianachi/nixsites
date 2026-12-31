@@ -263,6 +263,24 @@ describe('workspace management', () => {
     expect(dialog.getByRole('button', { name: 'Send invitation' })).toBeDisabled();
   });
 
+  it('reviews the selected address, Viewer role and workspace together before sending', async () => {
+    const user = userEvent.setup();
+    stubCoreApi({ workspaces: [STUB_WORKSPACE, SHARED], members });
+    renderAt(<App />, '/settings');
+    const invitation = within(await showInvite(user));
+    await user.click(
+      await invitation.findByRole('button', { name: /New Person.*new.person@example.com/ }),
+    );
+    await user.selectOptions(invitation.getByRole('combobox', { name: 'Role' }), 'viewer');
+    const review = invitation.getByText(/will join/);
+    expect(review).toHaveTextContent('new.person@example.com');
+    expect(review).toHaveTextContent(STUB_WORKSPACE.name);
+    expect(review).toHaveTextContent('as Viewer');
+    expect(
+      fetchCalls().some((call) => call.method === 'POST' && call.url.includes('/invitations')),
+    ).toBe(false);
+  });
+
   it('does not offer owner for a personal-workspace invitation', async () => {
     stubCoreApi();
     renderAt(<App />, '/settings');

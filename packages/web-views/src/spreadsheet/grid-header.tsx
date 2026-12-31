@@ -11,7 +11,7 @@ import {
 } from '@nix/web-collections/core/column-widths';
 import { type SortDirection } from '@nix/web-collections/core/view-state';
 import { GUTTER_WIDTH } from './grid-geometry';
-import { type SpreadsheetColumn } from './grid-model';
+import { filterLabel, type SpreadsheetColumn } from './grid-model';
 
 interface GridHeaderProps {
   readonly columns: readonly SpreadsheetColumn[];
@@ -29,10 +29,10 @@ interface GridHeaderProps {
   readonly pinShift: number;
 
   /** The active row's value in each column, what "Filter to" in the column menu would keep. */
-  readonly valueOf: (column: SpreadsheetColumn) => string;
+  readonly valuesOf: (column: SpreadsheetColumn) => readonly string[];
   readonly onSelectAll: () => void;
   readonly onSelectColumn: (col: number) => void;
-  readonly onFilterTo: (column: SpreadsheetColumn, value: string) => void;
+  readonly onFilterTo: (column: SpreadsheetColumn, values: readonly string[]) => void;
   readonly onHide: (column: SpreadsheetColumn) => void;
 }
 
@@ -49,7 +49,7 @@ export function GridHeader(props: GridHeaderProps): ReactNode {
     onSort,
     viewId,
     rowHeight,
-    valueOf,
+    valuesOf,
     onSelectAll,
     onSelectColumn,
     onFilterTo,
@@ -105,7 +105,8 @@ export function GridHeader(props: GridHeaderProps): ReactNode {
               : {}),
           };
           const width = widths[col] ?? 0;
-          const filterValue = valueOf(column);
+          const filterValues = valuesOf(column);
+          const filterValue = filterLabel(column.type, filterValues);
           const shortValue = filterValue.length > 18 ? `${filterValue.slice(0, 18)}…` : filterValue;
           // design-token-exempt: the handle sits on the column's right edge, grid geometry
           // design-token-exempt: the menu button sits on the column's right edge, grid geometry
@@ -173,10 +174,14 @@ export function GridHeader(props: GridHeaderProps): ReactNode {
                   },
                   {
                     label:
-                      filterValue === '' ? 'Filter to the active row' : `Filter to “${shortValue}”`,
+                      filterValue === ''
+                        ? 'Filter to the active row'
+                        : filterValues.length > 1
+                          ? 'Filter to any of ' + String(filterValues.length) + ' tags'
+                          : `Filter to “${shortValue}”`,
                     disabled: filterValue === '' || column.key === TITLE_COLUMN_KEY,
                     onSelect: () => {
-                      onFilterTo(column, filterValue);
+                      onFilterTo(column, filterValues);
                     },
                   },
                   {

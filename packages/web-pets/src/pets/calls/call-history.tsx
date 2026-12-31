@@ -69,7 +69,16 @@ export async function rememberAfterSave(
   return async () => {
     const latest = await client.query(pets.settings(), { forceRefresh: true });
     const memories = (latest.settings.memories ?? []).filter((m) => added.get(m.id) !== m.text);
-    await client.execute(pets.saveSettings(latest.revision, { ...latest.settings, memories }));
+    if ((latest.settings.memories?.length ?? 0) - memories.length !== added.size)
+      throw new Error('Call memories changed. Review them in Settings > AI > Memory.');
+    const response = await client.execute(
+      pets.saveSettings(latest.revision, { ...latest.settings, memories }),
+    );
+    if (
+      !response.settings.memories ||
+      response.settings.memories.some((memory) => added.has(memory.id))
+    )
+      throw new Error('Could not confirm removal. Review Settings > AI > Memory.');
   };
 }
 
@@ -199,7 +208,7 @@ export function AfterCall({
       ) : note ? (
         <SaveInsightNote
           idempotencyKey={call.id}
-          text={extract || full}
+          text={extract}
           initialTitle="Companion call"
           initialWorkspaceId={workspaceId}
           onSaved={() => {

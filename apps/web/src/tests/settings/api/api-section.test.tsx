@@ -25,6 +25,25 @@ describe('Settings > API', () => {
     stubCoreApi();
   });
 
+  it('separates reading, appending and overwriting the entire note', async () => {
+    renderAt(<App />, '/settings?tab=api');
+    const section = await screen.findByRole('region', { name: 'API' });
+    const path = '/api/v1/items/{itemId}/body';
+    expect(within(section).getByText(`GET ${path}`).parentElement).toHaveTextContent(
+      'reads the Markdown',
+    );
+    expect(within(section).getByText(`POST ${path}`).parentElement).toHaveTextContent(
+      'appends new blocks',
+    );
+    expect(within(section).getByText(`PUT ${path}`).parentElement).toHaveTextContent(
+      'overwrites every existing line',
+    );
+    expect(section).toHaveTextContent('empty Markdown string clears the note');
+    expect(section).not.toHaveTextContent('no route');
+    expect(within(section).getByRole('button', { name: 'Copy append JSON' })).toBeVisible();
+    expect(within(section).getByRole('button', { name: 'Copy replacement JSON' })).toBeVisible();
+  });
+
   it('shows the token exchange and a User-Agent', async () => {
     renderAt(<App />, '/settings?tab=api');
     const section = await screen.findByRole('region', { name: 'API' });

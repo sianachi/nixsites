@@ -18,6 +18,14 @@ describe('checkCustomProgram', () => {
     expect(check(starter)).toEqual([]);
   });
 
+  it('accepts a chart with a missing observation between reported days', () => {
+    expect(
+      check(
+        'root = Chart("line", "Balance", ["Mon","Tue","Wed","Thu"], [{label:"Net",values:[-7,null,0,9]}])',
+      ),
+    ).toEqual([]);
+  });
+
   it('names the statement of a component the library does not have', () => {
     const [problem] = check('root = Stack([x])\nx = Gauge(3)');
     expect(problem?.message).toContain('Gauge');

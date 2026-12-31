@@ -1,3 +1,4 @@
+import { checkUndo } from '../core/property-undo';
 import { useCompactCollection } from '@nix/web-foundation/layout/zen-presentation';
 import { Button, ContextMenu, cn, focusRing, Icon, Input, Text, useFlash, useUndo } from '@nix/ui';
 import { Check, CheckCircle2, Circle, CircleAlert, Clock3, Pencil } from 'lucide-react';
@@ -128,7 +129,9 @@ export function HabitRow({
               ? 'Resumed'
               : 'Restored';
       undo.push(`${verb} ${title || 'Untitled habit'}`, async () => {
-        setMessage(await onStatus(itemId, previous));
+        const failure = await onStatus(itemId, previous);
+        setMessage(failure);
+        checkUndo(failure);
       });
     });
   };
@@ -315,8 +318,10 @@ export function HabitRow({
           );
           if (refusal === null) {
             undo.push(said, async () => {
+              const failure = await write(before ?? null);
+              setMessage(failure);
+              checkUndo(failure);
               setOptimistic((current) => ({ ...current, [day]: before?.completed ?? false }));
-              setMessage(await write(before ?? null));
             });
           } else {
             // The write was refused: the tap never happened as far as Core is concerned, so the

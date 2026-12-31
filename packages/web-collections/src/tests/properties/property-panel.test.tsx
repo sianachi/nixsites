@@ -191,6 +191,34 @@ describe('the property panel', () => {
     expect(await screen.findByText('Owner is required.')).toBeVisible();
   });
 
+  it.each(['text', 'long_text', 'number', 'url'] as const)(
+    'retries a refused %s field without retyping or duplicating a successful save',
+    async (type) => {
+      const user = userEvent.setup();
+      const onChange = vi.fn().mockResolvedValueOnce('Save refused.').mockResolvedValue(null);
+      renderAt(
+        <PropertyPanel
+          item={itemWith({})}
+          properties={[propertyOf({ key: 'entry', label: 'Entry', type })]}
+          onChange={onChange}
+        />,
+      );
+      const field = screen.getByLabelText('Entry');
+      const text = type === 'number' ? '42' : type === 'url' ? 'https://example.org' : 'Ada';
+      await user.type(field, text);
+      await user.tab();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Save refused.');
+      const entry = type === 'number' ? 42 : text;
+      expect(field).toHaveValue(entry);
+      await user.click(field);
+      await user.tab();
+      expect(await screen.findByText('Saved')).toBeVisible();
+      await user.click(field);
+      await user.tab();
+      expect(onChange.mock.calls).toEqual([[{ entry }], [{ entry }]]);
+    },
+  );
+
   it('marks a required property required', () => {
     renderAt(
       <PropertyPanel

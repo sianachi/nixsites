@@ -12,11 +12,19 @@ export async function authorisedAudioUrl(
   client: NixClient,
   itemId: string,
   signal?: AbortSignal,
+  version?: { readonly id: string; readonly sha256: string; readonly fileName: string },
 ): Promise<string> {
-  const capability = await client.query(fileResources.downloadFile(itemId, undefined, true), {
+  const capability = await client.query(fileResources.downloadFile(itemId, version?.id, true), {
     signal,
     forceRefresh: true,
   });
+  if (
+    version &&
+    ((capability.versionId != null && capability.versionId !== version.id) ||
+      capability.sha256 !== version.sha256 ||
+      capability.fileName !== version.fileName)
+  )
+    throw new Error('The audio does not match this version.');
   const url = new URL(capability.url);
   const local =
     ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ||

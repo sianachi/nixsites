@@ -30,6 +30,7 @@ import {
 import { ValueShell, type ControlProps } from './shell';
 import type { PropertyInputProps } from './types';
 import { useFileImagePreview } from './use-file-image-preview';
+import { useSentValue } from './drafts';
 import { useImageDrop } from './use-image-drop';
 import { useImageUpload } from './use-image-upload';
 
@@ -81,7 +82,7 @@ export function ImageValue(props: PropertyInputProps): ReactNode {
     density === 'cell' ? `${property.label} for ${item.title || 'Untitled'}` : property.label;
 
   const [draft, setDraft] = useState(stored);
-  const [sent, setSent] = useState(stored);
+  const [sent, setSent] = useSentValue(stored, error);
   const [seen, setSeen] = useState(stored);
   const [editing, setEditing] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);

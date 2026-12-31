@@ -14,6 +14,7 @@
  * one - and still reported as this note's refusal rather than ending the run.
  */
 
+import { z } from 'zod';
 import { nixSchema } from '@nix/editor-schema';
 import { updateYFragment } from 'y-prosemirror';
 import * as Y from 'yjs';
@@ -35,6 +36,8 @@ export interface BodyWriteRequest {
   /** A validated ProseMirror document in JSON form, from the plan. */
   readonly doc: unknown;
   readonly token: string;
+  /** Required on a retry, including an idempotent create replay. */
+  readonly onlyIfEmpty?: boolean;
   readonly signal?: AbortSignal;
   readonly baseUrl?: string;
   readonly fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
@@ -45,6 +48,27 @@ export async function writeImportedBody(request: BodyWriteRequest): Promise<Body
   const { itemId, doc, token, signal, baseUrl = '/collab', fetchImpl = globalThis.fetch } = request;
 
   try {
+    const url = `${baseUrl}/documents/${itemId}/updates`;
+    const deadline = AbortSignal.timeout(WRITE_TIMEOUT_MS);
+    const requestSignal = signal === undefined ? deadline : AbortSignal.any([signal, deadline]);
+    let guard;
+    if (request.onlyIfEmpty) {
+      const head = await fetchImpl(url + '?after=0&fromCheckpoint=true', {
+        headers: { authorization: `Bearer ${token}` },
+        signal: requestSignal,
+      });
+      if (!head.ok) return { ok: false, error: await refusal(head) };
+      const result = z
+        .object({ docId: z.string().min(1), headSeq: z.string() })
+        .safeParse(await head.json());
+      if (!result.success || result.data.headSeq !== '0') {
+        return {
+          ok: false,
+          error: 'This item may already contain edits. Open it to compare before adding text.',
+        };
+      }
+      guard = { expectedDocId: result.data.docId, expectedHeadSeq: '0' };
+    }
     const ydoc = new Y.Doc();
     let update: Uint8Array;
     try {
@@ -60,15 +84,15 @@ export async function writeImportedBody(request: BodyWriteRequest): Promise<Body
       ydoc.destroy();
     }
 
-    const deadline = AbortSignal.timeout(WRITE_TIMEOUT_MS);
-    const response = await fetchImpl(`${baseUrl}/documents/${itemId}/updates`, {
+    const response = await fetchImpl(url, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify({
+        ...guard,
         update: toBase64(update),
         clientId: `web-import-${crypto.randomUUID()}`,
       }),
-      signal: signal === undefined ? deadline : AbortSignal.any([signal, deadline]),
+      signal: requestSignal,
     });
 
     if (!response.ok) {

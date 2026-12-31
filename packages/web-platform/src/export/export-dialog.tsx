@@ -1,4 +1,4 @@
-import { exports as exportResources, isNixApiError, type Export } from '@nix/api-client';
+import { exports as exportResources, items, isNixApiError, type Export } from '@nix/api-client';
 import { Button, Checkbox, Dialog, Field, Segmented, Select, Text } from '@nix/ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -56,11 +56,87 @@ interface ActiveExport {
 export interface ExportDialogProps {
   readonly open: boolean;
   readonly itemId: string;
+  readonly workspaceId?: string | null;
+  readonly itemType?: string | undefined;
   readonly hasChildren: boolean;
   readonly onClose: () => void;
 }
 
-export function ExportDialog({ open, itemId, hasChildren, onClose }: ExportDialogProps): ReactNode {
+function ExportChildren({
+  itemId,
+  workspaceId,
+}: {
+  readonly itemId: string;
+  readonly workspaceId: string;
+}): ReactNode {
+  const client = useApiClient();
+  const [preview, setPreview] = useState<{ titles: string[]; more: boolean } | null | 'failed'>(
+    null,
+  );
+  useEffect(() => {
+    const controller = new AbortController();
+    void (async () => {
+      const titles: string[] = [];
+      try {
+        let more = false;
+        for await (const row of client.paginate(
+          items.listItems(workspaceId, { parentId: itemId, pageSize: 50 }),
+          { signal: controller.signal, forceRefresh: true },
+        )) {
+          if (titles.length === 200) {
+            more = true;
+            break;
+          }
+          titles.push(row.title || 'Untitled');
+        }
+        if (!controller.signal.aborted) setPreview({ titles, more });
+      } catch {
+        if (!controller.signal.aborted) setPreview('failed');
+      }
+    })();
+    return () => {
+      controller.abort();
+    };
+  }, [client, itemId, workspaceId]);
+  if (preview === null)
+    return (
+      <Text role="status" variant="note">
+        Checking child items…
+      </Text>
+    );
+  if (preview === 'failed')
+    return (
+      <Text role="alert" variant="note">
+        Could not preview the children. Choose This item to exclude them.
+      </Text>
+    );
+  if (!preview.titles.length) return <Text variant="note">No visible child items right now.</Text>;
+  return (
+    <details>
+      <summary className="cursor-pointer py-2">
+        Preview direct children ({preview.titles.length}
+        {preview.more ? '+' : ''})
+      </summary>
+      <ul className="max-h-40 list-disc overflow-y-auto pl-5 text-sm break-words">
+        {preview.titles.map((title, index) => (
+          <li key={index}>{title}</li>
+        ))}
+      </ul>
+      {preview.more ? (
+        <Text variant="note">Showing the first 200. Export limits may omit items.</Text>
+      ) : null}
+    </details>
+  );
+}
+
+export function ExportDialog({
+  open,
+  itemId,
+  hasChildren,
+  workspaceId,
+  itemType,
+  onClose,
+}: ExportDialogProps): ReactNode {
   const client = useApiClient();
   // The dialog opens the way the last export left it: someone who exports PDFs is not asked again.
   const [remembered] = useState(readExportChoices);
@@ -349,6 +425,25 @@ export function ExportDialog({ open, itemId, hasChildren, onClose }: ExportDialo
                   setProgress({ phase: 'idle' });
                 }}
               />
+            ) : null}
+            {hasChildren ? (
+              <div className="flex flex-col gap-1">
+                <Text variant="note" aria-live="polite">
+                  {scope === 'item'
+                    ? 'Only this item. Saved views keep their settings. Child titles, properties and source rows are excluded.'
+                    : 'Includes accessible children and their contents. Saved views can include child titles and properties even when their filters hide them.'}
+                </Text>
+                {scope === 'subtree' && workspaceId ? (
+                  <ExportChildren key={itemId} itemId={itemId} workspaceId={workspaceId} />
+                ) : null}
+              </div>
+            ) : null}
+            {itemType === 'canvas' || (scope === 'subtree' && hasChildren) ? (
+              <Text variant="note">
+                {selectedFormat.format === 'nix'
+                  ? 'Archive keeps editable canvas drawings. Import the .nix file in Nix to edit them.'
+                  : 'Canvases export as a text list of shapes and connections. Choose Archive (.nix) to keep the editable drawing.'}
+              </Text>
             ) : null}
             <Checkbox
               label="Include comments"

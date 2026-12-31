@@ -21,6 +21,11 @@ public sealed class SiteRulesTests
     }
 
     [Theory]
+    [InlineData("ab\n", false)]
+    [InlineData("a1234567890123456789012345678901234567890", false)]
+    [InlineData("a12345678901234567890123456789012345678-0", false)]
+    [InlineData("a1234567890123456789012345678901234567-0", true)]
+    [InlineData("a12345678901234567890123456789012345678901234567890123456789012", false)]
     [InlineData("nix", true)]
     [InlineData("nix-docs", true)]
     [InlineData("a1", true)]

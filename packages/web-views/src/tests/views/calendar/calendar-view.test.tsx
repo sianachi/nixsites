@@ -4,10 +4,11 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { UndoProvider } from '@nix/ui';
+import { StatusLine, UndoProvider } from '@nix/ui';
 import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
 import { aView } from '@nix/web-collections/testing/view-fixture';
+import { ROW_HEIGHT } from '../../../calendar/hours/geometry';
 import { CalendarView } from '../../../calendar/calendar-view';
 import { ContainerView } from '../../../core/container-view';
 import type { EffectiveSchema, Item, View } from '@nix/web-collections/core/container-model';
@@ -732,6 +733,69 @@ describe('an end-date property on a week-grain view', () => {
 
     return { setProperties: data.setProperties };
   }
+
+  it('moves both ends of a one-hour meeting on a month drop, and reopens them on the new date', async () => {
+    const person = user();
+    const view = { ...SPAN_VIEW, mode: 'month' };
+    const starts = '2026-03-12T10:00:00-10:00[Pacific/Honolulu]';
+    const ends = '2026-03-12T11:00:00-10:00[Pacific/Honolulu]';
+    const original = { ...STANDUP, properties: { title: 'Standup', starts, ends } };
+    const setProperties = vi.fn(() => Promise.resolve(null));
+    const renderMeeting = (meeting: Item) => (
+      <CalendarView
+        container={aContainer({
+          schema: SPAN_SCHEMA,
+          views: views([view]),
+          children: [meeting],
+          setProperties,
+        })}
+        view={view}
+        onOpen={vi.fn()}
+      />
+    );
+    const first = renderAt(renderMeeting(original), '/');
+    const dataTransfer = { effectAllowed: '', setData: vi.fn(), getData: vi.fn() };
+    fireEvent.dragStart(screen.getByRole('button', { name: /^(?!Reschedule).*Standup/ }), {
+      dataTransfer,
+    });
+    fireEvent.drop(screen.getByRole('cell', { name: 'Friday 13 March 2026' }), { dataTransfer });
+    const moved = { starts: starts.replace('-12T', '-13T'), ends: ends.replace('-12T', '-13T') };
+    expect(setProperties).toHaveBeenCalledWith(original.id, moved);
+    first.unmount();
+    renderAt(renderMeeting({ ...original, properties: { ...original.properties, ...moved } }), '/');
+    await person.click(screen.getByRole('button', { name: /Reschedule Standup/ }));
+    expect(screen.getByLabelText('New end date and time')).toHaveValue('2026-03-13T11:00');
+  });
+
+  it('reports the new end after resizing, and undoes only the end', async () => {
+    const person = user();
+    const setProperties = vi.fn(() => Promise.resolve(null));
+    const data = aContainer({
+      schema: SPAN_SCHEMA,
+      views: views([SPAN_VIEW]),
+      setProperties,
+      children: [STANDUP],
+    });
+    renderAt(
+      <UndoProvider>
+        <CalendarView container={data} view={SPAN_VIEW} onOpen={vi.fn()} />
+        <StatusLine />
+      </UndoProvider>,
+      '/',
+    );
+    const handle = screen.getByRole('button', { name: 'Reschedule Standup' }).nextElementSibling;
+    if (!handle) throw new Error('Missing resize handle');
+    const pointer = { pointerId: 8, pointerType: 'mouse', button: 0 };
+    fireEvent.pointerDown(handle, { ...pointer, clientY: 10 * ROW_HEIGHT });
+    fireEvent.pointerMove(window, { ...pointer, clientY: 11.5 * ROW_HEIGHT });
+    fireEvent.pointerUp(window, pointer);
+    expect(setProperties).toHaveBeenCalledWith(STANDUP.id, {
+      ends: '2026-03-12T11:30:00-10:00[Pacific/Honolulu]',
+    });
+    expect(await screen.findByText(/Standup now ends .*11:30/)).toBeVisible();
+    await person.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(setProperties).toHaveBeenLastCalledWith(STANDUP.id, { ends: STANDUP.properties.ends });
+  });
 
   it('changes a timed item length by editing the end time alone, with no drag involved', async () => {
     const person = user();

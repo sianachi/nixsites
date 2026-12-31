@@ -47,7 +47,14 @@ public sealed record AutomationExecutionResult(TriggerOutcome Outcome, Guid? Run
 /// <param name="WouldRun">Whether the actions would run now.</param>
 /// <param name="Reason">Why not, as a reason code.</param>
 /// <param name="Actions">Each action, rendered.</param>
-public sealed record AutomationPreview(bool WouldRun, string? Reason, IReadOnlyList<AutomationPreviewAction> Actions);
+/// <param name="ConditionsEvaluated">Whether the preview reached the rule's conditions.</param>
+/// <param name="WouldRunIfEnabled">For a disabled rule simulated through its conditions, whether its actions would run.</param>
+public sealed record AutomationPreview(
+    bool WouldRun,
+    string? Reason,
+    IReadOnlyList<AutomationPreviewAction> Actions,
+    bool ConditionsEvaluated,
+    bool? WouldRunIfEnabled);
 
 /// <summary>One action, rendered without running it.</summary>
 public sealed record AutomationPreviewAction(int Index, string Type, Guid? ItemId, string? Key, string? Title, string? Body);
@@ -117,7 +124,7 @@ public sealed class AutomationExecutor(
         // The rule row lock, held to the end of the fire's transaction: the hourly and pet-daily counts, the
         // run insert and the failure count of two dispatchers firing one rule happen one after the other.
         _ = await rules.GetForUpdateAsync(execution.RuleId, cancellationToken).ConfigureAwait(false);
-        var evaluation = await EvaluateAsync(execution, preview: false, cancellationToken).ConfigureAwait(false);
+        var evaluation = await EvaluateAsync(execution, EvaluationMode.Execute, cancellationToken).ConfigureAwait(false);
         if (evaluation.Rule is null)
         {
             return new AutomationExecutionResult(TriggerOutcome.Skipped(evaluation.Reason!), null);
@@ -230,14 +237,15 @@ public sealed class AutomationExecutor(
     /// it, it is gone, the owner lost access - renders nothing: the preview must not show text
     /// the run itself would never have used.
     /// </remarks>
-    public async Task<AutomationPreview> PreviewAsync(AutomationExecution execution, CancellationToken cancellationToken)
+    public async Task<AutomationPreview> PreviewAsync(AutomationExecution execution, bool simulateDisabled, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(execution);
-        var evaluation = await EvaluateAsync(execution, preview: true, cancellationToken).ConfigureAwait(false);
+        var mode = simulateDisabled ? EvaluationMode.SimulateDisabled : EvaluationMode.Preview;
+        var evaluation = await EvaluateAsync(execution, mode, cancellationToken).ConfigureAwait(false);
         if (evaluation.Context is not { } context
             || (evaluation.Reason is { } stopped && (UnverifiedItemReasons.Contains(stopped) || FailingReasons.Contains(stopped))))
         {
-            return new AutomationPreview(false, PublicReason(evaluation.Reason), []);
+            return new AutomationPreview(false, PublicReason(evaluation.Reason), [], false, null);
         }
 
         var previews = new List<AutomationPreviewAction>(context.Actions.Length);
@@ -258,7 +266,14 @@ public sealed class AutomationExecutor(
             });
         }
 
-        return new AutomationPreview(evaluation.Reason is null, PublicReason(evaluation.Reason), previews);
+        var paused = !context.Rule.Enabled;
+        var canRun = evaluation.Reason is null;
+        return new AutomationPreview(
+            !paused && canRun,
+            PublicReason(evaluation.Reason) ?? (paused ? "rule_disabled" : null),
+            previews,
+            evaluation.ConditionsEvaluated,
+            paused && evaluation.ConditionsEvaluated ? canRun : null);
     }
 
     /// <summary>
@@ -285,7 +300,7 @@ public sealed class AutomationExecutor(
         return true;
     }
 
-    private async Task<Evaluation> EvaluateAsync(AutomationExecution execution, bool preview, CancellationToken cancellationToken)
+    private async Task<Evaluation> EvaluateAsync(AutomationExecution execution, EvaluationMode mode, CancellationToken cancellationToken)
     {
         // 1. The rule, as its owner sees it.
         var rule = await rules.GetAsync(execution.RuleId, cancellationToken).ConfigureAwait(false);
@@ -294,7 +309,7 @@ public sealed class AutomationExecutor(
             return Evaluation.Stop("rule_gone");
         }
 
-        if (!rule.Enabled)
+        if (!rule.Enabled && mode != EvaluationMode.SimulateDisabled)
         {
             return Evaluation.Skip(rule, null, "rule_disabled");
         }
@@ -316,7 +331,7 @@ public sealed class AutomationExecutor(
         var petRule = actions.Any(action => action is StartPetRunAction);
         var eventPet = petRule && trigger is not ScheduleTrigger;
         // A manual run ("run now") is the owner's own call on an enabled schedule routine; the daily cap still applies.
-        if (petRule && !preview
+        if (petRule && mode == EvaluationMode.Execute
             && !(execution.Origin is AutomationOrigin.Schedule or AutomationOrigin.PetRun || (trigger is ScheduleTrigger && execution.Origin == AutomationOrigin.Manual) || (eventPet && execution.Origin is AutomationOrigin.Date or AutomationOrigin.Property)))
         {
             return Evaluation.Skip(rule, null, "schedule_only");
@@ -480,29 +495,29 @@ public sealed class AutomationExecutor(
         // 5. Conditions.
         if (!context.Conditions.All(condition => condition.IsMet(bag)))
         {
-            return Evaluation.Skip(rule, context, "conditions_unmet");
+            return Evaluation.Checked(rule, context, "conditions_unmet");
         }
 
         // 6. Throttles.
         if (!afterPetRun && state is not null && state.LastFiredAt > now - AutomationGuards.PerItemMinInterval)
         {
-            return Evaluation.Skip(rule, context, "throttled");
+            return Evaluation.Checked(rule, context, "throttled");
         }
 
         var recent = await runs.CountWorkingRunsSinceAsync(rule.TenantId, rule.Id, now.AddHours(-1), cancellationToken).ConfigureAwait(false);
         if (recent >= AutomationGuards.PerRuleHourly)
         {
-            return Evaluation.Skip(rule, context, HourlyCapReason);
+            return Evaluation.Checked(rule, context, HourlyCapReason);
         }
 
         if (petRule && !afterPetRun
             && await runs.CountWorkingRunsSinceAsync(rule.TenantId, rule.Id, now.AddHours(-24), cancellationToken, petStartsOnly: true).ConfigureAwait(false)
                 >= AutomationGuards.PetRunsPerRuleDaily)
         {
-            return Evaluation.Skip(rule, context, PetDailyCapReason);
+            return Evaluation.Checked(rule, context, PetDailyCapReason);
         }
 
-        return new Evaluation(rule, context, null);
+        return Evaluation.Checked(rule, context);
     }
 
     private async Task<ActionsResult> RunActionsAsync(ExecutionContext context, Guid runId, int depth, CancellationToken cancellationToken)
@@ -740,8 +755,17 @@ public sealed class AutomationExecutor(
         DateOnly LocalDate,
         PetRunOutcome? PetOutcome = null);
 
-    private sealed record Evaluation(AutomationRule? Rule, ExecutionContext? Context, string? Reason)
+    private enum EvaluationMode
     {
+        Execute,
+        Preview,
+        SimulateDisabled,
+    }
+
+    private sealed record Evaluation(AutomationRule? Rule, ExecutionContext? Context, string? Reason, bool ConditionsEvaluated = false)
+    {
+        public static Evaluation Checked(AutomationRule rule, ExecutionContext context, string? reason = null) => new(rule, context, reason, true);
+
         public static Evaluation Stop(string reason) => new(null, null, reason);
 
         public static Evaluation Skip(AutomationRule rule, ExecutionContext? context, string reason) => new(rule, context, reason);

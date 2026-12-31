@@ -21,7 +21,7 @@ export function TypedValue(
 
   const suggestionsId = useId();
   const stored = readPropertyText(item, property.key);
-  const { draft, setDraft, sent, send } = useDraft(stored, onCommit);
+  const { draft, setDraft, sent, send } = useDraft(stored, onCommit, props.error);
 
   // A `type=number` box reports '' for text it cannot parse ("3e"), which would read as a
   // deliberate clear and null the stored value. The browser's own badInput flag tells them apart.

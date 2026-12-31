@@ -144,7 +144,7 @@ function setup(
         json({ unread: held.filter((entry) => entry.readAt === null).length }),
       );
     }
-    if (url.pathname === '/api/v1/me/notifications') {
+    if (url.pathname === '/api/v1/me/notifications' && !routes[key]) {
       return Promise.resolve(
         json({
           items: held,
@@ -289,6 +289,68 @@ describe('notification actions', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Later today' }));
     expect(await screen.findByText('Plain notice')).toBeVisible();
     expect(await screen.findByText('Could not snooze that notification.')).toBeVisible();
+  });
+
+  it('waits for older pages before claiming that no unread notifications exist', async () => {
+    const user = userEvent.setup();
+    let first = true;
+    const { client } = setup([], {
+      'GET /api/v1/me/notifications': () => {
+        const earlier = first;
+        first = false;
+        return json({
+          items: [
+            earlier ? note(ids.plain, { readAt: NOW }) : note(ids.due, { title: 'Unread later' }),
+          ],
+          nextCursor: earlier ? 'older' : null,
+          unread: 1,
+          revision: 1,
+        });
+      },
+    });
+    open(client);
+    await user.click(await screen.findByRole('button', { name: 'Unread' }));
+    expect(screen.queryByText(/Nothing unread/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText('Unread later')).toBeVisible();
+  });
+
+  it('keeps a refused notification read out of the Undo history', async () => {
+    const user = userEvent.setup();
+    const { client } = setup([note(ids.plain, { title: 'Plain notice' })], {
+      [`POST /api/v1/me/notifications/${ids.plain}/read`]: () => json({ code: 'busy' }, 409),
+    });
+    open(client);
+    await screen.findByText('Plain notice');
+    await user.click(within(rowOf('Plain notice')).getByRole('button', { name: 'Mark read' }));
+    expect(await screen.findByText('Could not mark this notification as read.')).toBeVisible();
+    expect(within(rowOf('Plain notice')).getByRole('button', { name: 'Mark read' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('retries only the notification when the task was already restored', async () => {
+    const user = userEvent.setup();
+    let attempts = 0;
+    const { client, calls } = setup(
+      [note(ids.due, { kind: 'reminder', title: 'Pay rent', itemId: ITEM, taskDue: true })],
+      {
+        [`GET /api/v1/items/${ITEM}`]: () =>
+          json({ ...wireItem, properties: { completion: false } }),
+        [`PATCH /api/v1/items/${ITEM}/properties`]: () => json(wireItem),
+        [`POST /api/v1/me/notifications/${ids.due}/snooze`]: () =>
+          ++attempts === 1 ? json({ code: 'locked' }, 409) : json({ unread: 1 }),
+      },
+    );
+    open(client);
+    await screen.findByText('Pay rent');
+    await user.click(within(rowOf('Pay rent')).getByRole('button', { name: 'Mark done' }));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    const retry = await screen.findByRole('button', { name: 'Retry Undo' });
+    expect(screen.queryByText(/Undid:/)).toBeNull();
+    await user.click(retry);
+    expect(await screen.findByText(/Undid: Marked Pay rent done/)).toBeVisible();
+    expect(attempts).toBe(2);
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(2);
   });
 
   it('marks read with an Undo that brings it back unread', async () => {

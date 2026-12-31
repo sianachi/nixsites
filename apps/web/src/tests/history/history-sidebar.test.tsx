@@ -54,8 +54,10 @@ function baseProps(overrides: Partial<HistorySidebarProps> = {}): HistorySidebar
     loading: false,
     refusal: null,
     currentDocument: doc('Current text.'),
+    currentDocumentId: 'note-id',
     stateAt: vi.fn((seq: number): Promise<HistoryStateAtSeq | null> =>
       Promise.resolve({
+        documentId: 'note-id',
         document: doc(`Text at ${String(seq)}.`),
         plaintext: `Text at ${String(seq)}.`,
       }),
@@ -71,7 +73,7 @@ function baseProps(overrides: Partial<HistorySidebarProps> = {}): HistorySidebar
 describe('HistorySidebar', () => {
   it('requires confirmation before restoring', async () => {
     const user = userEvent.setup();
-    const onRestore = vi.fn();
+    const onRestore = vi.fn(() => Promise.resolve());
     render(<HistorySidebar {...baseProps({ onRestore })} />);
 
     await user.click(screen.getByRole('button', { name: /aaaaaaaa/ }));
@@ -84,7 +86,27 @@ describe('HistorySidebar', () => {
     expect(onRestore).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole('button', { name: 'Restore' }));
-    expect(onRestore).toHaveBeenCalledWith(20);
+    expect(onRestore).toHaveBeenCalledWith(20, 20, 'note-id');
+  });
+
+  it('opens a named checkpoint inside a later edit and refuses a changed comparison', async () => {
+    const user = userEvent.setup();
+    const props = baseProps({
+      namedVersions: [
+        ...NAMED_VERSIONS,
+        { seq: 11, name: 'Approved draft', createdBy: 'bb', createdAt: '2026-09-20T09:01:00Z' },
+      ],
+    });
+    const { rerender } = render(<HistorySidebar {...props} />);
+    await user.click(screen.getByRole('button', { name: /Approved draft/ }));
+    expect(props.stateAt).toHaveBeenCalledWith(11);
+    await user.click(await screen.findByRole('button', { name: 'Restore' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Restore revision 11 (Approved draft) over revision 20');
+    rerender(<HistorySidebar {...props} headSeq={21} />);
+    expect(within(dialog).getByRole('button', { name: 'Restore' })).toBeDisabled();
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('note changed');
+    expect(props.onRestore).not.toHaveBeenCalled();
   });
 
   it('validates the name length and calls onName with a trimmed value', async () => {

@@ -1,9 +1,10 @@
 import { nixEditingExtensions, rejectAllSuggestions } from '@nix/editor-schema';
 import { Editor } from '@tiptap/core';
 import { DOMParser as ProseDOMParser, Slice } from '@tiptap/pm/model';
-import { TextSelection } from '@tiptap/pm/state';
+import { TextSelection, type Plugin } from '@tiptap/pm/state';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ySyncPluginKey } from 'y-prosemirror';
+import { ySyncPlugin, ySyncPluginKey } from 'y-prosemirror';
+import * as Y from 'yjs';
 
 import {
   Suggesting,
@@ -298,6 +299,61 @@ describe('list restructures', () => {
     target.commands.rejectAllSuggestions();
     expect(show(target)).toBe('One | Two');
     expect(target.state.doc.childCount).toBe(2);
+  });
+
+  it('keeps later words on both peers and in exports when a reviewer rejects a list wrap', () => {
+    function peer() {
+      const doc = new Y.Doc();
+      const view = new Editor({
+        element: document.createElement('div'),
+        extensions: [...nixEditingExtensions, Suggesting],
+      });
+      view.registerPlugin(ySyncPlugin(doc.getXmlFragment('default')) as Plugin);
+      return { doc, view };
+    }
+    const a = peer();
+    const b = peer();
+    try {
+      a.view.commands.setContent('<p>Budget</p>');
+      Y.applyUpdate(b.doc, Y.encodeStateAsUpdate(a.doc));
+      setSuggesting(a.view, { enabled: true, authorId: 'a' });
+      a.view.commands.setTextSelection(1);
+      a.view.commands.toggleBulletList();
+      const entry = only(a.view);
+      Y.applyUpdate(b.doc, Y.encodeStateAsUpdate(a.doc));
+      expect(only(b.view).id).toBe(entry.id);
+      type(b.view, 9, ' approved by B');
+      Y.applyUpdate(a.doc, Y.encodeStateAsUpdate(b.doc));
+
+      const exported = a.view.schema.nodeFromJSON(rejectAllSuggestions(a.view.getJSON()));
+      expect(a.view.commands.rejectSuggestion(entry.id)).toBe(true);
+      Y.applyUpdate(b.doc, Y.encodeStateAsUpdate(a.doc));
+      Y.applyUpdate(a.doc, Y.encodeStateAsUpdate(b.doc));
+      expect(a.view.getHTML()).toBe('<p>Budget approved by B</p>');
+      expect(b.view.getJSON()).toEqual(a.view.getJSON());
+      expect(exported.eq(a.view.state.doc)).toBe(true);
+    } finally {
+      for (const { view, doc } of [a, b]) {
+        view.destroy();
+        doc.destroy();
+      }
+    }
+  });
+
+  it('leaves a restructure pending when a new block makes the old shape unsafe', () => {
+    const target = makeEditor('<p>Budget</p>');
+    target.commands.toggleBulletList();
+    const entry = only(target);
+    setSuggesting(target, { enabled: false, authorId: 'other' });
+    target.commands.setTextSelection(9);
+    target.commands.splitListItem('listItem');
+    target.commands.insertContent('New item');
+    const changed = target.getJSON();
+    expect(target.commands.rejectSuggestion(entry.id)).toBe(false);
+    expect(target.getJSON()).toEqual(changed);
+    expect(target.schema.nodeFromJSON(rejectAllSuggestions(changed)).textContent).toBe(
+      'BudgetNew item',
+    );
   });
 
   it('tracks sinking a list item, and reject restores it', () => {

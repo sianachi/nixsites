@@ -151,6 +151,8 @@ const topics = new Map([
     'set_item_properties',
     'edit update change item row owner status adjust move reschedule calendar event date deadline due meeting appointment reminder remind cancel',
   ],
+  ['read_habit', 'show get inspect status progress streak'],
+  ['set_habit_status', 'change update pause resume archive restore'],
   ['set_recurrence', 'repeat recurring task schedule'],
   ['create_entries', 'items rows notes import multiple batch continue resume remaining'],
   ['create_automation', 'schedule weekly notification routine recurring background task briefing'],
@@ -296,6 +298,7 @@ export function registerActionTools(server: McpServer, { session }: McpToolDeps)
         const all = await findable(extra);
         const tool = ({ name, description, inputSchema }: Tool) => ({
           tool: name,
+          readOnlyHint: toolHints(name).readOnlyHint,
           description,
           inputSchema,
         });
@@ -333,7 +336,11 @@ export function registerActionTools(server: McpServer, { session }: McpToolDeps)
           tools: tools.map((entry, index) =>
             index === 0
               ? tool(entry)
-              : { tool: entry.name, description: firstSentence(entry.description ?? '') },
+              : {
+                  tool: entry.name,
+                  readOnlyHint: toolHints(entry.name).readOnlyHint,
+                  description: firstSentence(entry.description ?? ''),
+                },
           ),
           operations: operations.map((entry, index) =>
             index === 0 && tools.length === 0

@@ -7,6 +7,8 @@ import {
   Input,
   Select,
   Text,
+  Textarea,
+  UndoRefusal,
   cn,
   focusRing,
   useFlash,
@@ -35,6 +37,7 @@ import type { ContainerData } from '@nix/web-collections/core/use-container';
 import { useCompactCollection } from '@nix/web-foundation/layout/zen-presentation';
 import { useItemContextActions } from '@nix/web-collections/core/use-item-context-actions';
 import { drawable, undrawable, useViewChrome } from '../core/view-chrome';
+import { checkUndo } from '../core/property-undo';
 import type { ViewConfigurationEditorProps } from '../core/view-kinds';
 import { useViewState } from '@nix/web-collections/core/view-state';
 import { useHideDone } from './checklist-prefs';
@@ -131,11 +134,6 @@ export function ChecklistView(props: ChecklistViewProps): ReactNode {
   // Lines fading out of "Remove completed items" and titles just added (for the enter motion).
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(() => new Set());
   const [entering, setEntering] = useState<ReadonlySet<string>>(() => new Set());
-  // The newest children, for an undo that runs later and must see what exists by then.
-  const latest = useRef<readonly Item[]>(container.children);
-  useEffect(() => {
-    latest.current = container.children;
-  });
   // Where focus goes once a ticked line has been hidden: the next visible line's box, so ticking
   // through a list with "Hide done" on never drops focus to the page. A ref, because it is an
   // instruction to the render that follows the write, not something to draw.
@@ -215,7 +213,7 @@ export function ChecklistView(props: ChecklistViewProps): ReactNode {
       }
       const name = item.title.length > 0 ? item.title : 'Untitled';
       undo.push(`${checked ? 'Ticked' : 'Unticked'} ${name}`, async () => {
-        await container.setProperties(item.id, { [doneProperty.key]: !checked });
+        checkUndo(await container.setProperties(item.id, { [doneProperty.key]: !checked }));
       });
     });
   }
@@ -233,7 +231,7 @@ export function ChecklistView(props: ChecklistViewProps): ReactNode {
       return;
     }
     undo.push(`Moved ${item.title.length > 0 ? item.title : 'Untitled'}`, async () => {
-      await container.placeAfter(item.id, before);
+      checkUndo(await container.placeAfter(item.id, before));
     });
   }
 
@@ -266,19 +264,24 @@ export function ChecklistView(props: ChecklistViewProps): ReactNode {
         return;
       }
       undo.push(`${day === null ? 'Cleared the date on' : 'Set the date on'} ${name}`, async () => {
-        await container.setProperties(item.id, { [key]: was });
+        checkUndo(await container.setProperties(item.id, { [key]: was }));
       });
     });
   }
 
   /** Adds lines in order; one undo entry removes exactly the lines this call made. */
-  async function addLines(titles: readonly string[]): Promise<string | null> {
-    const before = new Set(latest.current.map((child) => child.id));
-    let refusal: string | null = null;
+  async function addLines(titles: readonly string[]): Promise<LineFailure | null> {
     const made: string[] = [];
+    const ids = new Set<string>();
+    let failure: LineFailure | null = null;
     for (const title of titles) {
-      refusal = await container.create(title);
-      if (refusal !== null) break;
+      const reason = await container.create(title, undefined, (id) => {
+        ids.add(id);
+      });
+      if (reason !== null) {
+        failure = { reason, remaining: titles.slice(made.length) };
+        break;
+      }
       made.push(title);
     }
     if (made.length > 0) {
@@ -287,27 +290,20 @@ export function ChecklistView(props: ChecklistViewProps): ReactNode {
         setEntering((current) => new Set([...current].filter((title) => !made.includes(title))));
       }, 1000);
       const tree = commands?.tree;
-      if (tree !== undefined) {
+      if (tree !== undefined && ids.size > 0) {
         undo.push(
           made.length === 1 ? `Added ${made[0] ?? ''}` : `Added ${String(made.length)} lines`,
           async () => {
-            const taken = new Set<string>();
-            for (const title of made) {
-              const child = latest.current.find(
-                (candidate) =>
-                  !before.has(candidate.id) &&
-                  !taken.has(candidate.id) &&
-                  candidate.title === title,
-              );
-              if (child === undefined) continue;
-              taken.add(child.id);
-              await tree.remove(child.id);
+            for (const id of ids) {
+              const { refusal } = await tree.remove(id);
+              if (refusal !== null) throw new UndoRefusal(refusal);
+              ids.delete(id);
             }
           },
         );
       }
     }
-    return refusal;
+    return failure;
   }
 
   /** Removes every done line; Undo brings back exactly those lines. */
@@ -318,17 +314,20 @@ export function ChecklistView(props: ChecklistViewProps): ReactNode {
     setLeaving(new Set(targets.map((line) => line.id)));
     window.setTimeout(() => {
       void (async () => {
-        const removed: string[] = [];
+        const removed = new Set<string>();
         for (const line of targets) {
           const outcome = await tree.remove(line.id);
-          if (outcome.refusal === null) removed.push(line.id);
+          if (outcome.refusal === null) removed.add(line.id);
         }
         setLeaving(new Set());
-        if (removed.length > 0) {
+        if (removed.size > 0) {
           undo.push(
-            `Cleared ${String(removed.length)} done ${removed.length === 1 ? 'line' : 'lines'}`,
+            `Cleared ${String(removed.size)} done ${removed.size === 1 ? 'line' : 'lines'}`,
             async () => {
-              for (const id of removed) await tree.restore(id);
+              for (const id of removed) {
+                checkUndo((await tree.restore(id)).refusal);
+                removed.delete(id);
+              }
             },
           );
         }
@@ -340,11 +339,13 @@ export function ChecklistView(props: ChecklistViewProps): ReactNode {
     setEditing(null);
     const tree = commands?.tree;
     const name = title.trim();
-    const writes: (() => Promise<unknown>)[] = [];
-    const reverts: (() => Promise<unknown>)[] = [];
+    const writes: { save: () => Promise<string | null>; revert: () => Promise<string | null> }[] =
+      [];
     if (tree !== undefined && name.length > 0 && name !== item.title) {
-      writes.push(() => tree.rename(item.id, name));
-      reverts.push(() => tree.rename(item.id, item.title));
+      writes.push({
+        save: async () => (await tree.rename(item.id, name)).refusal,
+        revert: async () => (await tree.rename(item.id, item.title)).refusal,
+      });
     }
     if (
       secondary !== null &&
@@ -353,16 +354,34 @@ export function ChecklistView(props: ChecklistViewProps): ReactNode {
     ) {
       const key = secondary.key;
       const before = item.properties[key] ?? '';
-      writes.push(() => container.setProperties(item.id, { [key]: detail.trim() }));
-      reverts.push(() => container.setProperties(item.id, { [key]: before }));
+      writes.push({
+        save: () => container.setProperties(item.id, { [key]: detail.trim() }),
+        revert: () => container.setProperties(item.id, { [key]: before }),
+      });
     }
     if (writes.length === 0) return;
-    for (const write of writes) await write();
+    setRefusals((current) => withoutKey(current, item.id));
+    const reverts: (() => Promise<string | null>)[] = [];
+    for (const write of writes) {
+      const reason = await write.save();
+      if (reason !== null) {
+        setRefusals((current) => new Map(current).set(item.id, reason));
+        break;
+      }
+      reverts.push(write.revert);
+    }
+    if (reverts.length === 0) return;
     // A rename goes through the tree, which does not tell this container; read the lines again.
     await container.reload();
     undo.push(`Edited ${item.title.length > 0 ? item.title : 'Untitled'}`, async () => {
-      for (const revert of reverts) await revert();
-      await container.reload();
+      try {
+        for (const revert of [...reverts]) {
+          checkUndo(await revert());
+          reverts.shift();
+        }
+      } finally {
+        await container.reload();
+      }
     });
   }
 
@@ -824,6 +843,11 @@ function EditLine(props: {
   );
 }
 
+interface LineFailure {
+  readonly reason: string;
+  readonly remaining: readonly string[];
+}
+
 /**
  * The field at the foot of the checklist. Always open, and never disabled while a line saves: the
  * name is taken and the field cleared before the write goes out, so focus stays where the next
@@ -832,19 +856,28 @@ function EditLine(props: {
 function AddLine({
   onAdd,
 }: {
-  readonly onAdd: (titles: readonly string[]) => Promise<string | null>;
+  readonly onAdd: (titles: readonly string[]) => Promise<LineFailure | null>;
 }): ReactNode {
   const [title, setTitle] = useState('');
   const [refusal, setRefusal] = useState<string | null>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
   const refusalId = useId();
 
-  function add(titles: readonly string[], restore: string): void {
+  const [unsaved, setUnsaved] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  function add(titles: readonly string[], single = false): void {
+    if (titles.length === 0) return;
     setRefusal(null);
-    void onAdd(titles).then((reason) => {
-      if (reason !== null) {
-        setRefusal(reason);
-        setTitle((current) => (current.length === 0 ? restore : current));
+    setSaving(true);
+    void onAdd(titles).then((failure) => {
+      setSaving(false);
+      if (failure === null) return;
+      setRefusal(failure.reason);
+      if (single && fieldRef.current?.value === '') {
+        setTitle(failure.remaining[0] ?? '');
+      } else {
+        // An input strips line breaks. Keep the refused suffix separate from the next draft.
+        setUnsaved((current) => [...failure.remaining, ...(current ? [current] : [])].join('\n'));
       }
     });
     fieldRef.current?.focus();
@@ -853,10 +886,10 @@ function AddLine({
   function submit(event: { preventDefault: () => void }): void {
     event.preventDefault();
     const named = title.trim();
-    if (named.length === 0) return;
+    if (named.length === 0 || saving || unsaved !== null) return;
 
     setTitle('');
-    add([named], named);
+    add([named], true);
   }
 
   return (
@@ -885,11 +918,13 @@ function AddLine({
               if (!text.trim().includes('\n')) return;
               event.preventDefault();
               const lines = pastedLines(text);
-              if (lines.length > 0) add(lines, lines.join('\n'));
+              if (saving || unsaved !== null) {
+                setUnsaved((current) => [...(current ? [current] : []), ...lines].join('\n'));
+              } else add(lines);
             }}
           />
           {title.trim().length > 0 ? (
-            <Button type="submit" variant="ghost">
+            <Button type="submit" variant="ghost" disabled={saving || unsaved !== null}>
               Add
             </Button>
           ) : null}
@@ -898,6 +933,50 @@ function AddLine({
           <Text id={refusalId} as="p" variant="caption" tone="accent" role="alert">
             {refusal}
           </Text>
+        )}
+        {unsaved === null ? null : (
+          <>
+            <Field label="Unsaved lines">
+              {(control) => (
+                <Textarea
+                  {...control}
+                  value={unsaved}
+                  onChange={(event) => {
+                    setUnsaved(event.currentTarget.value);
+                  }}
+                />
+              )}
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={saving || !unsaved.trim()}
+                onClick={() => {
+                  const remaining = unsaved
+                    .split(/\r?\n/)
+                    .map((line) => line.trim())
+                    .filter(Boolean);
+                  setUnsaved(null);
+                  add(remaining);
+                }}
+              >
+                Retry remaining lines
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={saving}
+                onClick={() => {
+                  setUnsaved(null);
+                  setRefusal(null);
+                  fieldRef.current?.focus();
+                }}
+              >
+                Discard unsaved lines
+              </Button>
+            </div>
+          </>
         )}
       </form>
     </li>

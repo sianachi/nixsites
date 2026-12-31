@@ -513,10 +513,14 @@ public sealed class TestAutomationHandler(AutomationRuleSupport support, Automat
         var key = AutomationDedupeKeys.Manual();
         _ = AutomationDedupeKeys.TryParse(key, out var parsed);
         var preview = await executor.PreviewAsync(
-            new AutomationExecution(rule.Id, AutomationOrigin.Manual, key, command.ItemId, 0, parsed), cancellationToken).ConfigureAwait(false);
+            new AutomationExecution(rule.Id, AutomationOrigin.Manual, key, command.ItemId, 0, parsed),
+            command.SimulateDisabled,
+            cancellationToken).ConfigureAwait(false);
         return Result.Success(new AutomationTestResponse(
             preview.WouldRun,
             preview.Reason,
-            [.. preview.Actions.Select(action => new AutomationActionPreview(action.Index, action.Type, action.ItemId, action.Key, action.Title, action.Body))]));
+            [.. preview.Actions.Select(action => new AutomationActionPreview(action.Index, action.Type, action.ItemId, action.Key, action.Title, action.Body))],
+            preview.ConditionsEvaluated,
+            preview.WouldRunIfEnabled));
     }
 }

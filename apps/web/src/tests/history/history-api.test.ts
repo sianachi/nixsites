@@ -171,15 +171,15 @@ describe('fetchStateAt', () => {
 });
 
 describe('restoreRevision', () => {
-  it('posts an empty body to the restore route and returns the new head', async () => {
+  it('posts the compared document and head to the restore route', async () => {
     const { fetchImpl, calls } = fakeFetch(() => json({ headSeq: 101 }));
 
-    const result = await restoreRevision(config(fetchImpl), 42);
+    const result = await restoreRevision(config(fetchImpl), 42, 100, 'note-id');
 
     expect(result).toEqual({ ok: true, value: { headSeq: 101 } });
     expect(calls[0]?.url).toBe(`/collab/documents/${ITEM}/history/42/restore`);
     expect(calls[0]?.method).toBe('POST');
-    expect(calls[0]?.body).toEqual({});
+    expect(calls[0]?.body).toEqual({ expectedHeadSeq: 100, expectedDocumentId: 'note-id' });
   });
 
   it('surfaces a write refusal, such as a read-only grant', async () => {
@@ -187,7 +187,7 @@ describe('restoreRevision', () => {
       json({ code: 'history.forbidden', detail: 'You cannot write this document.' }, 403),
     );
 
-    const result = await restoreRevision(config(fetchImpl), 42);
+    const result = await restoreRevision(config(fetchImpl), 42, 100, 'note-id');
 
     expect(result).toEqual({
       ok: false,

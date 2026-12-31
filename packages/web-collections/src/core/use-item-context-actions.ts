@@ -75,7 +75,7 @@ export function useItemContextActions(
               label: 'Rename…',
               icon: Pencil,
               onSelect: () => {
-                commands.renameItem(itemId);
+                commands.renameItem(itemId, title);
               },
             },
           ]

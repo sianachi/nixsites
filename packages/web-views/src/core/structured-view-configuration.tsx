@@ -9,6 +9,7 @@ import { OPEN_MODES, OPEN_MODE_LABELS } from '@nix/web-collections/core/open-pol
 import { findViewKind, type ViewConfiguration } from './view-kinds';
 
 export interface StructuredViewConfigurationProps {
+  readonly savedItemId?: string | null | undefined;
   readonly view: View;
   readonly fields: readonly PropertyDefinition[];
   readonly onChange: (view: View) => void;
@@ -31,6 +32,7 @@ export interface StructuredViewConfigurationProps {
  * The creation wizard and view settings edit the same fields.
  */
 export function StructuredViewConfiguration({
+  savedItemId = null,
   view,
   fields,
   onChange,
@@ -191,7 +193,7 @@ export function StructuredViewConfiguration({
       <Suspense fallback={null}>
         {quickField !== undefined && view.kind === 'interactive_form'
           ? null
-          : descriptor?.configurationEditor?.({ view, fields, onChange })}
+          : descriptor?.configurationEditor?.({ view, fields, onChange, savedItemId })}
       </Suspense>
 
       {showColumns ? <ViewColumns view={view} fields={fields} onChange={onChange} /> : null}

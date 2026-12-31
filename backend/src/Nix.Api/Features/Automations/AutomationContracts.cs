@@ -76,7 +76,14 @@ public sealed record AutomationActionPreview(int Index, string Type, Guid? ItemI
 /// <summary>The outcome of a dry run.</summary>
 /// <param name="WouldRun">Whether the rule would run its actions now.</param>
 /// <param name="Reason">Why it would not, as a reason code.</param>
-public sealed record AutomationTestResponse(bool WouldRun, string? Reason, IReadOnlyList<AutomationActionPreview> Actions);
+/// <param name="ConditionsEvaluated">Whether the preview reached the rule's conditions.</param>
+/// <param name="WouldRunIfEnabled">For a disabled rule simulated through its conditions, whether its actions would run.</param>
+public sealed record AutomationTestResponse(
+    bool WouldRun,
+    string? Reason,
+    IReadOnlyList<AutomationActionPreview> Actions,
+    bool ConditionsEvaluated,
+    bool? WouldRunIfEnabled);
 
 /// <summary>Lists the caller's own rules in a workspace.</summary>
 public sealed record ListAutomations(WorkspaceId WorkspaceId) : ICommand<AutomationListResponse>;
@@ -106,4 +113,4 @@ public sealed record ListAutomationRuns(Guid RuleId, string? Cursor) : ICommand<
 public sealed record RunAutomation(Guid RuleId, Guid? ItemId) : ICommand<AutomationRunResponse>;
 
 /// <summary>Dry-runs one of the caller's rules, writing nothing.</summary>
-public sealed record TestAutomation(Guid RuleId, Guid? ItemId) : ICommand<AutomationTestResponse>;
+public sealed record TestAutomation(Guid RuleId, Guid? ItemId, bool SimulateDisabled = false) : ICommand<AutomationTestResponse>;

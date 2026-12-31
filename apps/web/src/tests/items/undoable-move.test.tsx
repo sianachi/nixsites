@@ -41,7 +41,7 @@ function treeOf(move: WorkspaceTree['move']): WorkspaceTree {
 describe('Move to…', () => {
   it('names the move in the undo bar and Undo puts the item back after its old neighbour', async () => {
     const user = userEvent.setup();
-    const move = vi.fn(() => Promise.resolve({ refusal: null }));
+    const move = vi.fn<WorkspaceTree['move']>().mockResolvedValue({ refusal: null });
     render(
       <UndoProvider>
         <MobileItemMove itemId={C.id} tree={treeOf(move)} onClose={vi.fn()} />
@@ -56,7 +56,11 @@ describe('Move to…', () => {
     expect(move).toHaveBeenLastCalledWith(C.id, null, A.id);
     expect(await screen.findByRole('status')).toHaveTextContent('Moved "Charlie"');
 
+    move.mockResolvedValueOnce({ refusal: 'Move refused' });
     await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Move refused');
+    await user.click(screen.getByRole('button', { name: 'Retry Undo' }));
+    expect(move).toHaveBeenCalledTimes(3);
     // Back to where it was: after Bravo, at the top level.
     expect(move).toHaveBeenLastCalledWith(C.id, null, B.id);
   });

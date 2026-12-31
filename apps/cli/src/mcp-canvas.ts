@@ -60,6 +60,7 @@ export function registerCanvasTools(server: McpServer, { session }: McpToolDeps)
         const written = await writeCanvasBody({
           ...request,
           elements: applied.map(({ after }) => after as CanvasElement),
+          expected: new Map(applied.map(({ before, after }) => [after.id, before])),
         });
         if (undo !== undefined) return { changed: written.changed };
         const { elements } = await readCanvasBody(request);

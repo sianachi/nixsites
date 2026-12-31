@@ -152,7 +152,7 @@ describe('useDocumentHistory', () => {
 
     let outcome: Awaited<ReturnType<typeof result.current.restore>> | undefined;
     await act(async () => {
-      outcome = await result.current.restore(2);
+      outcome = await result.current.restore(2, 2, 'note-id');
     });
 
     expect(outcome).toEqual({ ok: true, value: { headSeq: 3 } });

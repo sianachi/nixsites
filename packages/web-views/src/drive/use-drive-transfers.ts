@@ -1,3 +1,4 @@
+import { checkUndo } from '../core/property-undo';
 import { files as fileResources, isNixApiError } from '@nix/api-client';
 import { useUndo } from '@nix/ui';
 import { useCallback, useState } from 'react';
@@ -104,9 +105,16 @@ export function useDriveTransfers(
           ? `“${titleOf(first.id, 'Untitled')}”`
           : `${String(moved.length)} items`;
       const where = titleOf(targetParentId, 'the parent');
+      const remaining = new Set(moved);
       undo.push(`Moved ${what} to ${where}`, async () => {
-        for (const { id, from } of moved) await tree.move(id, from, null);
-        await container.reload();
+        try {
+          for (const entry of remaining) {
+            checkUndo((await tree.move(entry.id, entry.from, null)).refusal);
+            remaining.delete(entry);
+          }
+        } finally {
+          await container.reload();
+        }
       });
     }
     if (refusals.size === 0) {

@@ -297,6 +297,9 @@ export interface StubOptions {
   /** Makes every create fail, with this as the problem detail. */
   readonly createRefusal?: string;
 
+  /** Optional refusal for an attempted title. Successful edits update later reads. */
+  readonly renameRefusal?: (title: string) => string | null;
+
   /** Makes every delete fail, rather than the ordinary always-succeeds stub behavior. */
   readonly removeFails?: boolean;
 
@@ -1711,6 +1714,21 @@ export function stubCoreApi(options: StubOptions = {}): StubWrites {
       // delete or a plain read both address.
       const single = /\/api\/v1\/items\/([0-9a-f-]{36})$/.exec(url);
       if (single !== null) {
+        if (method === 'PATCH') {
+          const at = known.findIndex((entry) => entry.id === single[1]);
+          const target = known[at];
+          if (target === undefined) return json({}, 404);
+          const body = JSON.parse(typeof requestBody === 'string' ? requestBody : '{}') as {
+            title?: string;
+          };
+          if (body.title !== undefined) {
+            const refusal = options.renameRefusal?.(body.title);
+            if (refusal) return json({ detail: refusal }, 409);
+            const renamed = { ...target, title: body.title };
+            known[at] = renamed;
+            return json(renamed);
+          }
+        }
         if (method === 'DELETE' && removeFails) {
           return Promise.resolve(json({ detail: 'The item could not be deleted.' }, 500));
         }

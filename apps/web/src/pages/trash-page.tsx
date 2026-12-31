@@ -7,6 +7,7 @@ import {
   Input,
   Menu,
   Text,
+  UndoRefusal,
   useUndo,
   type MenuEntry,
 } from '@nix/ui';
@@ -210,19 +211,26 @@ export function TrashPage(): ReactElement {
     ];
     setNotice(parts.filter(Boolean).join(' ') || null);
     if (done.length === 0) return;
+    const remaining = new Set(done);
     undo.push(`Restored ${describe(done)}`, async () => {
       const back: (readonly [Item, number])[] = [];
+      let missingBefore = 0;
       for (const [item, index] of positions) {
-        if (!done.includes(item)) continue;
+        if (!remaining.has(item)) continue;
         try {
           await client.execute(coreItems.deleteItem(workspaceId, item.id));
           notifyItemChildrenChanged(workspaceId, item.parentId, { removedItemIds: [item.id] });
-          back.push([item, index]);
+          // A refused row still lives outside Trash, so leave no gap for it.
+          back.push([item, index - missingBefore]);
+          remaining.delete(item);
         } catch {
-          setNotice(`“${nameOf(item)}” could not be put back in Trash.`);
+          missingBefore += 1;
         }
       }
       putBack(back);
+      if (remaining.size > 0) {
+        throw new UndoRefusal(`${describe([...remaining])} could not be put back in Trash.`);
+      }
     });
   };
 
@@ -298,7 +306,9 @@ export function TrashPage(): ReactElement {
   return (
     <Frame>
       {notice ? <Notice>{notice}</Notice> : null}
-      <div className="flex shrink-0 flex-col gap-2 border-b border-divider pb-2">
+      <div
+        className="flex shrink-0 flex-col gap-2 border-b border-divider pb-2" // spacing-role-exempt: Frame supplies the gutters. Select all aligns with the row checkboxes.
+      >
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
             <Input

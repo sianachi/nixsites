@@ -52,6 +52,76 @@ describe('undo history', () => {
     expect(onUndo).toHaveBeenCalledTimes(2);
   });
 
+  it('waits for acknowledgement, ignores repeated commands and retries a rejected inverse', async () => {
+    let refuse!: (error: Error) => void;
+    const first = new Promise<void>((_, reject) => {
+      refuse = reject;
+    });
+    const restore = vi
+      .fn<() => Promise<void>>()
+      .mockReturnValueOnce(first)
+      .mockResolvedValue(undefined);
+    function Restore(): ReactNode {
+      const { push } = useUndo();
+      return (
+        <>
+          <button
+            onClick={() => {
+              push('Deleted A', restore);
+            }}
+          >
+            Remove
+          </button>
+          <StatusLine />
+        </>
+      );
+    }
+    render(
+      <UndoProvider>
+        <Restore />
+      </UndoProvider>,
+    );
+    fireEvent.click(screen.getByText('Remove'));
+    fireEvent.click(screen.getByText('Undo'));
+    expect(screen.getByRole('status')).toHaveTextContent('Undoing');
+    expect(screen.getByText('Undo')).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    expect(restore).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      refuse(new Error('private network detail'));
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('status')).not.toHaveTextContent(/Undid|private network detail/);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry Undo' }));
+    expect(await screen.findByText('Undid: Deleted A')).toBeVisible();
+    expect(restore).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Undo')).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('keeps a newer action when a previous inverse finishes', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const newer = vi.fn();
+    const { result } = renderHook(() => useUndo(), { wrapper: UndoProvider });
+    act(() => {
+      result.current.push('First', () => pending);
+      void result.current.undoLatest();
+      result.current.push('Next', newer);
+    });
+    await act(async () => {
+      finish();
+      await pending;
+    });
+    expect(result.current.depth).toBe(1);
+    await act(async () => {
+      await result.current.undoLatest();
+    });
+    expect(newer).toHaveBeenCalledTimes(1);
+    expect(result.current.depth).toBe(0);
+  });
+
   it('Cmd/Ctrl+Z undoes outside text fields only', async () => {
     const onUndo = vi.fn();
     const user = userEvent.setup();

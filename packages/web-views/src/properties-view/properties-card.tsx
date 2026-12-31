@@ -1,3 +1,4 @@
+import { checkUndo } from '../core/property-undo';
 import { Button, Text, cn, focusRing, useUndo } from '@nix/ui';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -73,7 +74,7 @@ export function PropertiesCard(props: PropertiesCardProps): ReactNode {
     );
     const names = keys.map((key) => properties.find((p) => p.key === key)?.label ?? key).join(', ');
     undo.push(`Changed ${names} on ${item.title === '' ? 'Untitled' : item.title}`, async () => {
-      await setProperties(item.id, before);
+      checkUndo(await setProperties(item.id, before));
     });
     return null;
   };

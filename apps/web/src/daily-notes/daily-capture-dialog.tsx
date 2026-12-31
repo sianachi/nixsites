@@ -87,6 +87,8 @@ function CaptureForm(props: Omit<DailyCaptureDialogProps, 'open'>): ReactNode {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [interruptedAt, setInterruptedAt] = useState<Date | null>(null);
+  const [confirmDate, setConfirmDate] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const controller = useRef<AbortController | null>(null);
 
@@ -106,20 +108,33 @@ function CaptureForm(props: Omit<DailyCaptureDialogProps, 'open'>): ReactNode {
     const abort = new AbortController();
     controller.current = abort;
     try {
-      // "Today" depends on the hour the workspace's day changes. If that cannot be read the day is
-      // taken to change at midnight and the note is still made, as the daily page does.
+      const attemptedAt = interruptedAt ?? new Date();
       const settings = await client
         .query(coreWorkspaces.dailyNoteSettings(workspaceId), { signal: abort.signal })
         .catch((reason: unknown) => {
-          if (isCanceledError(reason)) throw reason;
+          if (abort.signal.aborted || isCanceledError(reason)) throw reason;
           return null;
         });
-      const date = localDailyNoteDate(new Date(), settings?.rolloverHour ?? 0);
+      if (!settings) {
+        setInterruptedAt(attemptedAt);
+        setConfirmDate(null);
+        setBusy(false);
+        setError(
+          'Could not check when your day starts. Your draft is here. Retry to check the date before adding it.',
+        );
+        return;
+      }
+      const date = localDailyNoteDate(attemptedAt, settings.rolloverHour);
+      if (interruptedAt && confirmDate !== date) {
+        setConfirmDate(date);
+        setBusy(false);
+        return;
+      }
       const { itemId, created } = await client.execute(
         coreWorkspaces.openDailyNote(workspaceId, date),
         { signal: abort.signal },
       );
-      const template = created ? (settings?.template.trim() ?? '') : '';
+      const template = created ? settings.template.trim() : '';
       // Loaded on use: the companion carries the collaborative-document code, which nothing else on
       // the first screen needs.
       const { createCompanionBodies } = await import('@nix/companion');
@@ -130,7 +145,7 @@ function CaptureForm(props: Omit<DailyCaptureDialogProps, 'open'>): ReactNode {
       );
       publishNotice({
         key: 'daily-capture',
-        message: 'Added to today’s note',
+        message: interruptedAt ? `Added to ${date}` : 'Added to today’s note',
         action: {
           label: 'Open',
           onAction: () => {
@@ -171,7 +186,13 @@ function CaptureForm(props: Omit<DailyCaptureDialogProps, 'open'>): ReactNode {
               void submit();
             }}
           >
-            {busy ? 'Adding…' : 'Add'}
+            {busy
+              ? 'Adding…'
+              : confirmDate
+                ? `Add to ${confirmDate}`
+                : interruptedAt
+                  ? 'Retry'
+                  : 'Add'}
           </Button>
         </>
       }
@@ -191,6 +212,11 @@ function CaptureForm(props: Omit<DailyCaptureDialogProps, 'open'>): ReactNode {
           }}
           onKeyDown={onKeyDown}
         />
+        {confirmDate ? (
+          <Text variant="note" role="status">
+            Your day settings place this entry on {confirmDate}. Check the date before adding.
+          </Text>
+        ) : null}
         {error === null ? null : (
           <Text variant="note" role="alert">
             {error}

@@ -1,11 +1,15 @@
-import { ScrollRegion, Button, Icon, Text, cn, focusRing, useUndo } from '@nix/ui';
+import { checkUndo } from '../core/property-undo';
+import { ScrollRegion, Button, Icon, Text, cn, focusRing, UndoRefusal, useUndo } from '@nix/ui';
 import { ArrowRightLeft, CircleAlert } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 
 import { useNarrowViewport } from '@nix/web-foundation/layout/viewport';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
 import type { Item, View } from '@nix/web-collections/core/container-model';
-import { ShownItems } from '@nix/web-collections/core/item-selection-context';
+import {
+  ShownItems,
+  useOptionalItemSelection,
+} from '@nix/web-collections/core/item-selection-context';
 import { CreateItemControl } from '../core/create-item-control';
 import type { ContainerData } from '@nix/web-collections/core/use-container';
 import { groupItems, type AxisGroup } from '@nix/web-collections/core/view-axis';
@@ -54,7 +58,18 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
   const narrow = useNarrowViewport();
   const [showEmpty, setShowEmpty] = useState(() => readShowEmpty(view.id));
   const [dragged, setDragged] = useState<string | null>(null);
-  const [moveError, setMoveError] = useState<string | null>(null);
+  const selection = useOptionalItemSelection();
+  const latestSelection = useRef(selection);
+  useEffect(() => {
+    latestSelection.current = selection;
+  });
+  const [moveError, setMoveError] = useState<{
+    readonly reason: string;
+    readonly moved: number;
+    readonly failed: ReadonlySet<string>;
+    readonly to: CellAddress;
+    readonly bulk: boolean;
+  } | null>(null);
   const [dropCell, setDropCell] = useState<string | null>(null);
   // After a move the card is drawn in its new cell as a new element, so focus is put back on its
   // title once that render lands - the way the outline keeps focus on a moved row.
@@ -129,7 +144,7 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
       columnAll.findIndex((g) => g.group === address.column),
     );
 
-  function moveMany(list: readonly Item[], to: CellAddress): void {
+  function moveMany(list: readonly Item[], to: CellAddress, bulk = false): void {
     const writeRow = rows.valueFor;
     const writeColumn = columns.valueFor;
     if (writeRow === undefined || writeColumn === undefined) return;
@@ -149,8 +164,24 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
         }),
       })),
     ).then((results) => {
-      setMoveError(results.find((result) => result.failure !== null)?.failure ?? null);
       const landedCards = results.filter((result) => result.failure === null);
+      const failed = results.filter((result) => result.failure !== null);
+      const reason = failed[0]?.failure;
+      if (reason != null) {
+        setMoveError({
+          reason,
+          moved: landedCards.length,
+          failed: new Set(failed.map(({ item }) => item.id)),
+          to,
+          bulk,
+        });
+      }
+      if (bulk) {
+        const current = latestSelection.current;
+        for (const { item } of landedCards) {
+          if (current?.selected.has(item.id)) current.toggle(item.id, current.shown);
+        }
+      }
       const first = landedCards[0];
       if (first === undefined) return;
       const ids = landedCards.map((result) => result.item.id);
@@ -159,18 +190,22 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
         landedCards.length === 1
           ? first.item.title || 'Untitled'
           : `${String(landedCards.length)} cards`;
-      // One entry for the whole move, so one Undo puts every card back.
+      const remaining = new Set(landedCards);
       undo.push(`Moved ${what} to ${labelOf(to)}`, async () => {
         pendingFocus.current = first.item.id;
-        setLanded(new Set(ids));
-        await Promise.all(
-          landedCards.map((result) =>
-            latest.current.setProperties(result.item.id, {
+        setLanded(new Set([...remaining].map(({ item }) => item.id)));
+        const failures = await Promise.all(
+          [...remaining].map(async (result) => {
+            const refusal = await latest.current.setProperties(result.item.id, {
               [rows.key]: writeRow(result.from.row),
               [columns.key]: writeColumn(result.from.column),
-            }),
-          ),
+            });
+            if (refusal === null) remaining.delete(result);
+            return refusal;
+          }),
         );
+        const error = failures.find((failure) => failure !== null);
+        if (error != null) throw new UndoRefusal(error);
       });
     });
   }
@@ -196,7 +231,7 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
         return;
       }
       undo.push('Swapped rows and columns', async () => {
-        await write(before.groupBy, before.rowBy ?? null);
+        checkUndo(await write(before.groupBy, before.rowBy ?? null));
       });
     });
   }
@@ -295,9 +330,23 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
       {moveError === null ? null : (
         <div role="alert" className="flex items-start gap-2 rounded-md border border-divider p-3">
           <Icon icon={CircleAlert} size="sm" className="text-accent-text" />
-          <Text variant="bodySmall" as="span" tone="accent">
-            {moveError} The card is back in the cell it was in; nothing was changed.
-          </Text>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Text variant="bodySmall" as="span" tone="accent">
+              {moveError.moved} moved · {moveError.failed.size} stayed. {moveError.reason}
+            </Text>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                moveMany(
+                  chrome.items.filter((item) => moveError.failed.has(item.id)),
+                  moveError.to,
+                  moveError.bulk,
+                );
+              }}
+            >
+              Retry failed moves
+            </Button>
+          </div>
         </div>
       )}
 
@@ -307,6 +356,7 @@ export function MatrixView(props: MatrixViewProps): ReactNode {
           moveMany(
             chrome.items.filter((item) => ids.has(item.id)),
             to,
+            true,
           );
         }}
       />

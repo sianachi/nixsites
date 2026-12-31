@@ -17,6 +17,13 @@ import { ErrorPanel } from '@nix/web-foundation/components/states/status-panels'
 import { useCoarsePointer } from '@nix/web-foundation/layout/viewport';
 import type { Administration, AssignableRole, CurrentWorkspace } from './shared';
 
+const roleNames: Record<AssignableRole, string> = {
+  owner: 'Owner',
+  editor: 'Editor',
+  commenter: 'Commenter',
+  viewer: 'Viewer',
+};
+
 const roleHelp: Record<AssignableRole, string> = {
   owner: 'Can manage workspace settings and access, and edit items.',
   editor: 'Can create and edit items.',
@@ -148,16 +155,22 @@ export function InviteSection(props: {
               setSubmitted(false);
             }}
           >
-            {workspace.kind === 'shared' ? <option value="owner">Owner</option> : null}
-            <option value="editor">Editor</option>
-            <option value="commenter">Commenter</option>
-            <option value="viewer">Viewer</option>
+            {workspace.kind === 'shared' ? <option value="owner">{roleNames.owner}</option> : null}
+            <option value="editor">{roleNames.editor}</option>
+            <option value="commenter">{roleNames.commenter}</option>
+            <option value="viewer">{roleNames.viewer}</option>
           </Select>
         )}
       </Field>
-      <Text variant="note" tone="muted">
-        {picked?.displayName ?? 'The person you invite'} will get access to {workspace.name} after
-        accepting.
+      <Text variant="note" aria-live="polite" className="wrap-anywhere">
+        {picked ? (
+          <>
+            {picked.displayName} {picked.email ? '(' + picked.email + ') ' : ''}will join{' '}
+            <strong>{workspace.name}</strong> as <strong>{roleNames[role]}</strong> after accepting.
+          </>
+        ) : (
+          'Choose someone to invite to ' + workspace.name + '.'
+        )}
       </Text>
       {submitted && administration.mutationError ? (
         <Text role="alert">{administration.mutationError}</Text>

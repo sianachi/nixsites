@@ -213,14 +213,16 @@ public sealed class RollupPropertyTests
     }
 
     [Fact]
-    public void Any_and_all_read_the_children_that_carry_a_boolean()
+    public void All_requires_a_response_from_every_child_and_one_no_is_decisive()
     {
         var mixed = new ChildAggregate(4, 3, 0, null, null, null, Booleans: 3, Truths: 1);
         var every = new ChildAggregate(4, 3, 0, null, null, null, Booleans: 3, Truths: 3);
 
         Assert.Equal("true", mixed.Reduce(RollupAggregate.Any, sourceless: false)?.ToJsonString());
         Assert.Equal("false", mixed.Reduce(RollupAggregate.All, sourceless: false)?.ToJsonString());
-        Assert.Equal("true", every.Reduce(RollupAggregate.All, sourceless: false)?.ToJsonString());
+        Assert.Null(every.Reduce(RollupAggregate.All, sourceless: false));
+        var complete = new ChildAggregate(3, 3, 0, null, null, null, Booleans: 3, Truths: 3);
+        Assert.Equal("true", complete.Reduce(RollupAggregate.All, sourceless: false)?.ToJsonString());
     }
 
     [Fact]
@@ -245,11 +247,9 @@ public sealed class RollupPropertyTests
     }
 
     [Fact]
-    public void All_is_true_of_no_children_because_an_empty_conjunction_is()
+    public void An_empty_container_has_no_unanimous_response()
     {
-        Assert.Equal(
-            "true",
-            ChildAggregate.Empty.Reduce(RollupAggregate.All, sourceless: false)?.ToJsonString());
+        Assert.Null(ChildAggregate.Empty.Reduce(RollupAggregate.All, sourceless: false));
         Assert.Equal(
             "false",
             ChildAggregate.Empty.Reduce(RollupAggregate.Any, sourceless: false)?.ToJsonString());

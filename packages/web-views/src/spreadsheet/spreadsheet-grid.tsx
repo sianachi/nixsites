@@ -30,7 +30,7 @@ import { GridCell } from './grid-cell';
 import { GUTTER_WIDTH, SCROLLER_HEIGHT_CLASS, cellId, pickRowHeight } from './grid-geometry';
 import { GridHeader } from './grid-header';
 import { TITLE_COLUMN_KEY } from '@nix/web-collections/core/columns';
-import { cellText, summarizeRange, type SpreadsheetColumn } from './grid-model';
+import { cellFilterValues, cellText, summarizeRange, type SpreadsheetColumn } from './grid-model';
 import { GridPropertyPanel } from './grid-property-panel';
 import { GridToolbar } from './grid-toolbar';
 import { canEditProperty, useGridEdit, usesPicker } from './use-grid-edit';
@@ -56,7 +56,7 @@ interface SpreadsheetGridProps {
   readonly onOpen: (itemId: string) => void;
 
   /** Column menu: keep only the rows whose column holds this value. */
-  readonly onFilterTo: (column: SpreadsheetColumn, value: string) => void;
+  readonly onFilterTo: (column: SpreadsheetColumn, values: readonly string[]) => void;
 
   /** Column menu: take a column out of the grid (it can be shown again from the chip above). */
   readonly onHide: (column: SpreadsheetColumn) => void;
@@ -155,6 +155,7 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
   const rangeIsCell = range.startRow === range.endRow && range.startCol === range.endCol;
 
   const summary = rangeIsCell ? null : summarizeRange(range, items, columns);
+  const selectedCount = (range.endRow - range.startRow + 1) * (range.endCol - range.startCol + 1);
   const selectionSummary =
     summary === null
       ? null
@@ -163,6 +164,17 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
           ...(summary.numbers === 0
             ? []
             : [
+                ...(summary.numbers === selectedCount
+                  ? []
+                  : [
+                      String(summary.numbers) +
+                        ' of ' +
+                        String(selectedCount) +
+                        ' cells included (' +
+                        summary.contributors.join(', ') +
+                        (summary.numbers > summary.contributors.length ? ', …' : '') +
+                        ')',
+                    ]),
                 `Sum ${roundTo2(summary.sum)}`,
                 `Avg ${roundTo2(summary.sum / summary.numbers)}`,
                 `Min ${roundTo2(summary.min)}`,
@@ -425,7 +437,9 @@ export function SpreadsheetGrid(props: SpreadsheetGridProps): ReactNode {
         viewId={viewId}
         rowHeight={rowHeight}
         pinShift={scroll.left}
-        valueOf={(column) => (activeItem === undefined ? '' : cellText(activeItem, column))}
+        valuesOf={(column) =>
+          activeItem === undefined ? [] : cellFilterValues(activeItem, column)
+        }
         onSelectAll={selectAll}
         onSelectColumn={(col) => {
           selectBlock({ row: 0, col }, { row: bounds.rows - 1, col });

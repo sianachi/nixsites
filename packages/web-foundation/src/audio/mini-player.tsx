@@ -15,7 +15,7 @@ import { pause, resume, stop, useAudioState } from './audio-store';
 export function MiniPlayer({ onOpen }: { readonly onOpen: (itemId: string) => void }): ReactNode {
   const state = useAudioState();
   const track = state.track;
-  if (track === null || state.viewing.includes(track.itemId)) return null;
+  if (track === null || state.viewing.includes(track.versionId ?? track.itemId)) return null;
 
   const failed = state.error !== null;
   const progress = state.duration > 0 ? Math.min(state.currentTime / state.duration, 1) : 0;

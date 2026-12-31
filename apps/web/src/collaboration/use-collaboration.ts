@@ -6,7 +6,7 @@ import {
   type CollaborationResult,
   type NotificationDto,
 } from '@nix/api-client';
-import { useUndo } from '@nix/ui';
+import { UndoRefusal, useUndo } from '@nix/ui';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { useOptionalWorkspace } from '@nix/web-workspaces/workspaces/workspace-context';
 import { useEffect, useRef, useState } from 'react';
@@ -132,7 +132,7 @@ export function useCollaborationWrite(itemId: string): {
           try {
             await execute(reverse(saved));
           } catch (reason) {
-            undo.notify(explain(reason));
+            throw new UndoRefusal(explain(reason));
           }
         });
       else undo.notify(message);

@@ -49,7 +49,11 @@ export interface DocumentHistoryState {
   readonly loading: boolean;
   readonly refusal: HistoryRefusal | null;
   readonly stateAt: (seq: number) => Promise<HistoryResult<DocumentState | null>>;
-  readonly restore: (seq: number) => Promise<HistoryResult<{ readonly headSeq: number }>>;
+  readonly restore: (
+    seq: number,
+    expectedHeadSeq: number,
+    expectedDocumentId: string,
+  ) => Promise<HistoryResult<{ readonly headSeq: number }>>;
   readonly nameVersion: (seq: number, name: string) => Promise<HistoryResult<NamedVersion>>;
   readonly removeName: (seq: number) => Promise<HistoryResult<true>>;
   readonly refresh: () => Promise<void>;
@@ -247,9 +251,15 @@ export function useDocumentHistory(itemId: string): DocumentHistoryState {
   );
 
   const restore = useCallback(
-    async (seq: number): Promise<HistoryResult<{ readonly headSeq: number }>> => {
-      const result = await runOperation((config) => restoreRevision(config, seq));
-      if (result.ok) {
+    async (
+      seq: number,
+      expectedHeadSeq: number,
+      expectedDocumentId: string,
+    ): Promise<HistoryResult<{ readonly headSeq: number }>> => {
+      const result = await runOperation((config) =>
+        restoreRevision(config, seq, expectedHeadSeq, expectedDocumentId),
+      );
+      if (result.ok || result.refusal.code === 'history_changed') {
         await refresh();
       }
       return result;

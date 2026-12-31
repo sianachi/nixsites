@@ -117,6 +117,30 @@ describe('the fields', () => {
 });
 
 describe('submitting', () => {
+  it.each([
+    ['text', 'Budget', 'Budget'],
+    ['long_text', 'Multi-line answer', 'Multi-line answer'],
+    ['number', '6.5', 6.5],
+    ['url', 'https://example.org/', 'https://example.org/'],
+  ] as const)('commits the focused %s on both keyboard shortcuts', async (kind, draft, saved) => {
+    const user = userEvent.setup();
+    const { created } = formAt({
+      schema: schemaOf(property('answer', 'Answer', kind, { required: true })),
+    });
+    for (const modifier of ['Control', 'Meta']) {
+      await user.type(screen.getByLabelText(/Title/), modifier);
+      const field = screen.getByLabelText(/^Answer/, { selector: 'input, textarea' });
+      expect(field).toHaveDisplayValue('');
+      await user.type(field, draft);
+      await user.keyboard(`{${modifier}>}{Enter}{/${modifier}}`);
+      expect(await screen.findByText(/Entry added/)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Title/)).toHaveFocus();
+    }
+    expect(created).toEqual(
+      ['Control', 'Meta'].map((title) => ({ title, properties: { answer: saved } })),
+    );
+  });
+
   it('creates a child from the title and the committed values, then clears for the next entry', async () => {
     const user = userEvent.setup();
     const { created } = formAt({});

@@ -29,7 +29,8 @@ interface HarnessOptions {
   readonly view?: Partial<View>;
   readonly schema?: EffectiveSchema;
   readonly refuseWrite?: string;
-  readonly refuseCreate?: string;
+  readonly restore?: (id: string) => string | null;
+  readonly refuseCreate?: string | ((title: string) => string | null);
   readonly onCreate?: (title: string) => void;
   readonly lines?: readonly Item[];
   readonly onOpen?: (itemId: string) => void;
@@ -73,10 +74,15 @@ function Harness(options: HarnessOptions): ReactNode {
       });
       return null;
     },
-    create: async (title) => {
+    create: async (title, _properties, onCreated) => {
       await Promise.resolve();
       options.onCreate?.(title);
-      if (options.refuseCreate !== undefined) return options.refuseCreate;
+      const refusal =
+        typeof options.refuseCreate === 'function'
+          ? options.refuseCreate(title)
+          : options.refuseCreate;
+      if (refusal) return refusal;
+      onCreated?.(`new-${title}`);
       setChildren((current) => [...current, item(`new-${title}`, title, current.length + 1)]);
       return null;
     },
@@ -102,6 +108,8 @@ function Harness(options: HarnessOptions): ReactNode {
         return Promise.resolve({ refusal: null });
       },
       restore: (id: string) => {
+        const refusal = options.restore?.(id);
+        if (refusal) return Promise.resolve({ refusal });
         const original = (options.lines ?? LINES).find((entry) => entry.id === id);
         if (original !== undefined) setChildren((current) => [...current, original]);
         return Promise.resolve({ refusal: null });
@@ -110,7 +118,7 @@ function Harness(options: HarnessOptions): ReactNode {
         setChildren((current) =>
           current.map((entry) => (entry.id === id ? { ...entry, title } : entry)),
         );
-        return Promise.resolve();
+        return Promise.resolve({ refusal: null });
       },
     } as unknown as WorkspaceTree;
     return (
@@ -314,6 +322,38 @@ describe('ChecklistView', () => {
     expect(await screen.findByText('Added 3 lines')).toBeInTheDocument();
   });
 
+  it('retries a refused paste from the first unsaved line without duplicating the prefix', async () => {
+    const user = userEvent.setup();
+    const sent: string[] = [];
+    renderAt(
+      <Harness
+        shell
+        onCreate={(title) => sent.push(title)}
+        refuseCreate={(title) =>
+          title === 'Tea' && sent.length === 2 ? 'Could not add Tea.' : null
+        }
+      />,
+    );
+    const field = screen.getByRole('textbox', { name: 'Add a line' });
+    await user.click(field);
+    await user.paste('Jam\nTea\nRice');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not add Tea.');
+    expect(sent).toEqual(['Jam', 'Tea']);
+    expect(field).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: 'Unsaved lines' })).toHaveValue('Tea\nRice');
+    await user.type(field, 'Milk powder');
+    await user.click(screen.getByRole('button', { name: 'Retry remaining lines' }));
+    expect(sent).toEqual(['Jam', 'Tea', 'Tea', 'Rice']);
+    expect(field).toHaveValue('Milk powder');
+    for (const name of ['Jam', 'Tea', 'Rice'])
+      expect(screen.getAllByRole('checkbox', { name })).toHaveLength(1);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Undo/ }));
+    expect(screen.getByRole('checkbox', { name: 'Jam' })).toBeVisible();
+    expect(screen.queryByRole('checkbox', { name: 'Tea' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Rice' })).toBeNull();
+  });
+
   it('clears the done lines and brings them back with Undo', async () => {
     const user = userEvent.setup();
     renderAt(<Harness shell />);
@@ -326,6 +366,33 @@ describe('ChecklistView', () => {
 
     await user.click(screen.getByRole('button', { name: /^Undo/ }));
     expect(await screen.findByRole('checkbox', { name: 'Milk' })).toBeInTheDocument();
+  });
+
+  it('retries just the missing completed line after a partial restore', async () => {
+    const user = userEvent.setup();
+    const restore = vi
+      .fn<(id: string) => string | null>()
+      .mockReturnValueOnce(null)
+      .mockReturnValueOnce('Still locked')
+      .mockReturnValue(null);
+    renderAt(
+      <Harness
+        shell
+        restore={restore}
+        lines={LINES.slice(0, 2).map((line) => ({
+          ...line,
+          properties: { ...line.properties, done: true },
+        }))}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Remove completed items' }));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    const retry = await screen.findByRole('button', { name: 'Retry Undo' });
+    expect(screen.getByRole('checkbox', { name: 'Milk' })).toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: 'Bread' })).toBeNull();
+    await user.click(retry);
+    expect(await screen.findByRole('checkbox', { name: 'Bread' })).toBeChecked();
+    expect(restore.mock.calls).toEqual([['milk'], ['bread'], ['bread']]);
   });
 
   it('draws a progress bar that follows the ticks', async () => {

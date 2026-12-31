@@ -2,6 +2,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi, afterEach, describe, expect, it } from 'vitest';
 
+import { useState, type ReactNode } from 'react';
+import { ItemSelectionContext } from '@nix/web-collections/core/item-selection-context';
 import { renderAt } from '@nix/web-editor/testing/render-with-router';
 import { aView, itemOf, schemaOf } from '@nix/web-collections/testing/view-fixture';
 import { aContainer, views } from '@nix/web-collections/testing/container-fixture';
@@ -88,6 +90,59 @@ function mount(
 
 const titleButton = (title: string): HTMLElement =>
   within(screen.getByRole('heading', { name: title })).getByRole('button');
+
+it('restores only saved status edits and keeps a failed Undo available', async () => {
+  const user = userEvent.setup();
+  const save = vi
+    .fn<ContainerData['setPropertiesMany']>()
+    .mockResolvedValueOnce({ saved: 1, refused: [{ itemId: 'c', label: 'Gamma', reason: 'Gone' }] })
+    .mockResolvedValueOnce({
+      saved: 0,
+      refused: [{ itemId: null, label: 'Selection', reason: 'Offline' }],
+    })
+    .mockResolvedValueOnce({ saved: 1, refused: [] });
+  const container = aContainer({
+    schema: schemaOf(STATUS, OWNER),
+    children: [...ITEMS],
+    setPropertiesMany: save,
+  });
+  const view = viewOf();
+  function Selected(): ReactNode {
+    const [tray, setTrayActions] = useState<ReactNode>(null);
+    return (
+      <ItemSelectionContext.Provider
+        value={{
+          selected: new Set(['a', 'b', 'c']),
+          toggle: vi.fn(),
+          capabilities: { select: true, move: true, rename: true, delete: true, drag: 'parent' },
+          shown: ['a', 'b', 'c'],
+          show: vi.fn(),
+          setTrayActions,
+        }}
+      >
+        <GalleryView container={container} view={view} onOpen={vi.fn()} />
+        {tray}
+      </ItemSelectionContext.Provider>
+    );
+  }
+  renderAt(
+    <UndoProvider>
+      <Selected />
+      <StatusLine />
+    </UndoProvider>,
+  );
+  await user.selectOptions(
+    await screen.findByRole('combobox', { name: 'Set status of the selected cards' }),
+    'Done',
+  );
+  expect(save.mock.calls[0]?.[0].map((row) => row.itemId)).toEqual(['a', 'c']);
+  await user.click(await screen.findByRole('button', { name: 'Undo' }));
+  expect(await screen.findByText('Offline')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Retry Undo' }));
+  for (const attempt of save.mock.calls.slice(1))
+    expect(attempt[0]).toEqual([{ itemId: 'a', label: 'Alpha', properties: { status: 'Todo' } }]);
+  expect(save).toHaveBeenCalledTimes(3);
+});
 
 describe('card size in the toolbar', () => {
   it('saves the chosen size on the view and puts the change on the undo history', async () => {

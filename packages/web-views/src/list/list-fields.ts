@@ -22,6 +22,7 @@ export interface ListFields {
   readonly due: PropertyDefinition | null;
   readonly priority: PropertyDefinition | null;
   readonly owner: PropertyDefinition | null;
+  readonly assignee: PropertyDefinition | null;
   readonly tags: PropertyDefinition | null;
   readonly numbers: readonly PropertyDefinition[];
 }
@@ -40,6 +41,10 @@ export function listFields(props: readonly PropertyDefinition[]): ListFields {
         (p) =>
           p.type === 'priority' || (p.type === 'select' && p.key === 'priority' && p !== status),
       ) ?? null,
+    assignee:
+      props.find((p) => p.type === 'assignee' && p.key === 'assignee') ??
+      props.find((p) => p.type === 'assignee' && p.key === 'owner') ??
+      null,
     owner: props.find((p) => p.key === 'owner' && p.type === 'text') ?? null,
     tags: props.find((p) => p.type === 'multi_select') ?? null,
     numbers: props.filter((p) => p.type === 'number' || p.type === 'estimate'),
@@ -138,6 +143,12 @@ export interface QuickAdd {
   readonly properties: Record<string, PropertyValue>;
   /** One line per field set, for the "Will set" preview. */
   readonly chips: readonly string[];
+  readonly assignment?: {
+    readonly key: string;
+    readonly label: string;
+    readonly name: string;
+    readonly literal: string;
+  };
 }
 
 /**
@@ -153,6 +164,7 @@ export function parseQuickAdd(
 ): QuickAdd | null {
   const properties: Record<string, PropertyValue> = {};
   const chips: string[] = [];
+  let assign: { name: string; at: number } | undefined;
   const kept: string[] = [];
   const priorities = priorityChoices(fields);
 
@@ -173,11 +185,16 @@ export function parseQuickAdd(
         chips.push(`${fields.priority.label}: ${choice.label}`);
         resolved = true;
       }
+    } else if (word.startsWith('@') && fields.assignee !== null) {
+      if (body !== '' && assign === undefined) {
+        assign = { name: body, at: kept.length };
+        resolved = true;
+      }
     } else if (word.startsWith('@') && fields.owner !== null && !(fields.owner.key in properties)) {
       if (body !== '') {
         const name = owners.find((o) => o.toLowerCase() === lower) ?? body;
         properties[fields.owner.key] = name;
-        chips.push(`${fields.owner.label}: ${name}`);
+        chips.push(`${fields.owner.label}: ${name} (text only, no assignment)`);
         resolved = true;
       }
     } else if (word.startsWith('#') && fields.tags !== null) {
@@ -204,6 +221,21 @@ export function parseQuickAdd(
     if (!resolved) kept.push(word);
   }
 
+  if (assign !== undefined && fields.assignee !== null && kept.length > 0) {
+    const literal = [...kept];
+    literal.splice(assign.at, 0, `@${assign.name}`);
+    return {
+      title: kept.join(' '),
+      properties,
+      chips,
+      assignment: {
+        key: fields.assignee.key,
+        label: fields.assignee.label,
+        name: assign.name,
+        literal: literal.join(' '),
+      },
+    };
+  }
   return chips.length === 0 || kept.length === 0
     ? null
     : { title: kept.join(' '), properties, chips };

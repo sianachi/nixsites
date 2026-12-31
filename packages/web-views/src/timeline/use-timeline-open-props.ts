@@ -4,12 +4,13 @@ import { rowGestures } from '@nix/web-collections/core/use-item-selection';
 
 export function useTimelineOpenProps(
   onOpen: (itemId: string) => void,
-): (itemId: string) => ReturnType<typeof rowGestures> {
+): (itemId: string) => ReturnType<typeof rowGestures> & { 'data-timeline-open': string } {
   const selection = useOptionalItemSelection();
   const clickSelects = useClickSelects();
   const openBeside = selection?.openBeside;
-  return (itemId) =>
-    rowGestures(
+  return (itemId) => ({
+    'data-timeline-open': itemId,
+    ...rowGestures(
       selection,
       itemId,
       selection?.shown ?? [],
@@ -22,5 +23,6 @@ export function useTimelineOpenProps(
             openBeside(itemId);
           },
       clickSelects,
-    );
+    ),
+  });
 }

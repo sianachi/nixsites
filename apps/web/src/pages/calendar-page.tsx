@@ -1,7 +1,7 @@
 import { useHiddenItems } from '@nix/web-collections/items/use-hidden-items';
 import { publishNotice } from '@nix/web-foundation/lib/notices';
 import { useItemDialog } from '@nix/web-foundation/lib/item-dialog-context';
-import { Button, Segmented, Text, useUndo } from '@nix/ui';
+import { Button, Segmented, Text, UndoRefusal, useUndo } from '@nix/ui';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router';
 
@@ -160,7 +160,9 @@ function WorkspaceCalendar(): ReactElement {
     void writeEntry(entry.itemId, values).then((ok) => {
       if (ok) {
         undo.push(label, async () => {
-          await writeEntry(entry.itemId, before);
+          if (!(await writeEntry(entry.itemId, before))) {
+            throw new UndoRefusal(`Could not restore the time for ${title}.`);
+          }
         });
       } else {
         publishNotice({
@@ -381,7 +383,7 @@ function WorkspaceCalendar(): ReactElement {
               undo.push(
                 `Added ${title}${when === null ? '' : ` on ${dayLabel(when)}`}`,
                 async () => {
-                  await remove(itemId);
+                  if (!(await remove(itemId))) throw new UndoRefusal(`Could not remove ${title}.`);
                 },
               );
             },

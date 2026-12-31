@@ -8,7 +8,7 @@ import type { ContainerData } from '@nix/web-collections/core/use-container';
 import { drawable, useViewChrome } from '../core/view-chrome';
 import { useViewState, type SortDirection } from '@nix/web-collections/core/view-state';
 import { suggestSourceOf } from '../suggest/suggest-source';
-import { resolveColumns } from './grid-model';
+import { filterLabel, resolveColumns } from './grid-model';
 import { readHiddenColumns, setHiddenColumns, useHiddenColumns } from './hidden-columns';
 import { SpreadsheetGrid } from './spreadsheet-grid';
 
@@ -90,10 +90,14 @@ export function SpreadsheetView(props: SpreadsheetViewProps): ReactNode {
   const labelOf = (key: string): string =>
     allColumns.find((column) => column.key === key)?.label ?? key;
 
-  function filterTo(propertyKey: string, value: string): void {
+  function describeFilter(key: string, values: readonly string[]): string {
+    return filterLabel(allColumns.find((column) => column.key === key)?.type, values);
+  }
+
+  function filterTo(propertyKey: string, values: readonly string[]): void {
     const before = viewState.filters.find((filter) => filter.propertyKey === propertyKey)?.values;
-    viewState.setFilter(propertyKey, [value]);
-    undo.push(`Filtered ${labelOf(propertyKey)} to ${value}`, () => {
+    viewState.setFilter(propertyKey, values);
+    undo.push(`Filtered ${labelOf(propertyKey)} to ${describeFilter(propertyKey, values)}`, () => {
       viewStateRef.current.setFilter(propertyKey, before ?? []);
     });
   }
@@ -127,8 +131,8 @@ export function SpreadsheetView(props: SpreadsheetViewProps): ReactNode {
       .filter((filter) => filter.values.length > 0)
       .map((filter) => ({
         id: `filter:${filter.propertyKey}`,
-        label: `${labelOf(filter.propertyKey)}: ${filter.values.join(', ')}`,
-        clear: `${labelOf(filter.propertyKey)}: ${filter.values.join(', ')}, clear filter`,
+        label: `${labelOf(filter.propertyKey)}: ${describeFilter(filter.propertyKey, filter.values)}`,
+        clear: `${labelOf(filter.propertyKey)}: ${describeFilter(filter.propertyKey, filter.values)}, clear filter`,
         onClear: () => {
           clearFilter(filter.propertyKey, filter.values);
         },

@@ -84,6 +84,7 @@ const namedVersionsResponseSchema = z.object({
 });
 
 const documentStateSchema = z.object({
+  documentId: z.string().min(1).optional(),
   seq: z.number().int(),
   /** A ProseMirror document in JSON form; the caller (the read-only renderer) owns its shape. */
   document: z.record(z.string(), z.unknown()),
@@ -151,11 +152,17 @@ export async function fetchStateAt(
 export async function restoreRevision(
   config: HistoryRequestConfig,
   seq: number,
+  expectedHeadSeq: number,
+  expectedDocumentId: string,
 ): Promise<HistoryResult<{ readonly headSeq: number }>> {
   const response = await send(
     config,
     `/documents/${config.itemId}/history/${String(seq)}/restore`,
-    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) },
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ expectedDocumentId, expectedHeadSeq }),
+    },
   );
   if (!response.ok) {
     return { ok: false, refusal: await refusalFromResponse(response) };

@@ -50,7 +50,7 @@ function must<T>(value: T | null | undefined): T {
 }
 
 const accept = vi.fn();
-const reject = vi.fn();
+const reject = vi.fn(() => true);
 const focus = vi.fn();
 function handle(editable: boolean): CommentsEditorHandle {
   return {
@@ -156,6 +156,16 @@ describe('the suggestion card', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
     expect(focus).toHaveBeenCalled();
+  });
+
+  it('keeps a rejected layout conflict open for review', async () => {
+    const user = userEvent.setup();
+    reject.mockReturnValueOnce(false);
+    patchComments(ITEM, { card: { kind: 'suggestions', ids: ['s1'] } });
+    renderCard();
+    await user.click(await screen.findByRole('button', { name: 'Reject' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('The blocks changed');
+    expect(screen.getByRole('button', { name: 'Accept' })).toBeVisible();
   });
 
   it('applies Reject', async () => {

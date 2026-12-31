@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   bucketLabel,
+  chartCsv,
   chartLabels,
   chartKindOf,
   cumulative,
@@ -53,6 +54,37 @@ describe('the chart model', () => {
     expect(series.map((entry) => entry.values)).toEqual([
       [4, 1],
       [2, 2],
+    ]);
+  });
+
+  it('keeps a missing sum blank and a true zero numeric in a split chart export', () => {
+    const chart = aSplitChart({
+      measure: 'sum',
+      measureProperty: 'balance',
+      buckets: [
+        {
+          value: 'Todo',
+          children: 2,
+          total: null,
+          cells: [
+            { children: 1, total: null },
+            { children: 1, total: null },
+          ],
+        },
+        {
+          value: 'Done',
+          children: 2,
+          total: 0,
+          cells: [
+            { children: 1, total: null },
+            { children: 1, total: 0 },
+          ],
+        },
+      ],
+    });
+    expect(chartCsv(chart, chartLabels([]), 'Status').split('\n').slice(1)).toEqual([
+      'Todo,,,,',
+      'Done,,0,0,0',
     ]);
   });
 

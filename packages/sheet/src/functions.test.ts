@@ -62,6 +62,19 @@ describe('numeric functions', () => {
     expect(evaluate('ROUND(2.5)')).toBe(3);
     expect(evaluate('ROUND(-2.5)')).toBe(-3);
     expect(evaluate('ROUND(2.345, 2)')).toBe(2.35);
+    for (const [amount, size, count] of [
+      ['2.1', '0.3', 7],
+      ['21', '3', 7],
+      ['210', '30', 7],
+      ['2.11', '0.3', 8],
+      ['211', '30', 8],
+      ['2.1000000000000005', '0.3', 8],
+    ] as const) {
+      expect(evaluate('ROUNDUP(A1/B1,0)', { A1: amount, B1: size })).toBe(count);
+    }
+    expect(evaluate('ROUNDUP(-2.1/0.3,0)')).toBe(-7);
+    expect(evaluate('ROUNDDOWN(0.3/0.1,0)')).toBe(3);
+    expect(evaluate('ROUNDUP(7.000000000000001,0)')).toBe(8);
     expect(evaluate('ROUNDUP(2.01)')).toBe(3);
     expect(evaluate('ROUNDDOWN(2.99)')).toBe(2);
   });

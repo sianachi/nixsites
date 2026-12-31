@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { item, stubCoreApi } from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
+import { requestUrl } from '@nix/web-foundation/testing/request-url';
 import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
 import { App } from '../../app';
 
@@ -325,6 +326,38 @@ describe('rescheduling by dragging', () => {
     // `due` is the key its own container placed it by. A collated calendar that wrote one property
     // for everything would silently move an item onto a field its container does not read.
     expect(writes.properties[0]?.properties).toEqual({ due: '2026-03-19' });
+  });
+
+  it('retries a refused calendar Undo with the original date', async () => {
+    const writes = stubCoreApi({ calendarEntries: ENTRIES });
+    const serve = globalThis.fetch;
+    let patches = 0;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = requestUrl(input);
+      if (!url.endsWith('/properties')) return serve(input, init);
+      if (++patches === 2)
+        return Response.json({ code: 'conflict', detail: 'Refused' }, { status: 409 });
+      await serve(input, init);
+      return Response.json(
+        item({
+          id: ONE,
+          title: 'Filing deadline',
+          properties: { due: patches === 1 ? '2026-03-19' : '2026-03-12' },
+        }),
+      );
+    });
+    const { container } = renderAt(<App />, '/calendar?grain=month');
+    const chip = await screen.findByRole('button', { name: /^Filing deadline/i });
+    dragTo(chip, cellFor(container, '19 March 2026'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(patches).toBe(2);
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry Undo' }));
+    await waitFor(() => {
+      expect(writes.properties.map((row) => row.properties)).toEqual([
+        { due: '2026-03-19' },
+        { due: '2026-03-12' },
+      ]);
+    });
   });
 
   it('keeps a moment at its time when it moves day', async () => {

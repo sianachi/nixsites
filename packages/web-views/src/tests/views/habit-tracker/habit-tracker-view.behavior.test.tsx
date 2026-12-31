@@ -10,6 +10,7 @@ import type { TreeItem, WorkspaceTree } from '@nix/web-collections/items/use-wor
 import type { ContainerData } from '@nix/web-collections/core/use-container';
 import { aContainer } from '@nix/web-collections/testing/container-fixture';
 import { stubViewport } from '@nix/web-foundation/testing/stub-viewport';
+import { HabitQuickAdd } from '../../../habit-tracker/habit-quick-add';
 import { HabitTrackerView } from '../../../habit-tracker/habit-tracker-view';
 import { spokenDayName } from '../../../habit-tracker/habit-days';
 import { ContainerView } from '../../../core/container-view';
@@ -228,6 +229,35 @@ describe('habit tracker user flows', () => {
     commandDelete.mockResolvedValue([]);
   });
   afterEach(() => vi.useRealTimers());
+
+  it('keeps the next habit draft when the previous save finishes', async () => {
+    const user = userEvent.setup();
+    let finish!: (result: null) => void;
+    const saving = new Promise<null>((resolve) => {
+      finish = resolve;
+    });
+    const onAdd = vi
+      .fn<(name: string, weekdaysOnly: boolean) => Promise<string | null>>()
+      .mockReturnValueOnce(saving)
+      .mockResolvedValue(null);
+    render(<HabitQuickAdd onAdd={onAdd} />);
+    const field = screen.getByRole('textbox', { name: 'New habit name' });
+    await user.type(field, 'Walk{Enter}');
+    expect(onAdd).toHaveBeenCalledWith('Walk', false);
+    expect(field).toHaveValue('');
+    await user.type(field, 'Read');
+    await act(async () => {
+      finish(null);
+      await saving;
+    });
+    expect(field).toHaveValue('Read');
+    expect(field).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(onAdd.mock.calls.map(([name]) => name)).toEqual(['Walk', 'Read']);
+    await waitFor(() => {
+      expect(field).toHaveValue('');
+    });
+  });
 
   it('opens the schedule editor from the habit context menu', () => {
     mount();

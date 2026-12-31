@@ -124,17 +124,19 @@ export function labelsFor(fields: readonly LabelledProperty[], unset: string): C
   };
 }
 
-/**
- * What a bucket or cell is as large as.
- *
- * A bucket whose children carry no number totals null rather than zero - "nothing to add up" is
- * not "adds up to nothing" - but a mark has to be some size, so null draws as an empty one.
- */
-export function measureOf(
-  entry: { readonly children: number; readonly total: number | null },
-  totals: boolean,
-): number {
-  return totals ? (entry.total ?? 0) : entry.children;
+interface Measurement {
+  readonly children: number;
+  readonly total: number | null;
+}
+
+/** An empty count is zero. A sum with no numeric observations has no value. */
+export function observationOf(entry: Measurement | undefined, totals: boolean): number | null {
+  return totals ? (entry?.total ?? null) : (entry?.children ?? 0);
+}
+
+/** Numeric size for sorting and sizing marks. Tables and series use observationOf. */
+export function measureOf(entry: Measurement, totals: boolean): number {
+  return observationOf(entry, totals) ?? 0;
 }
 
 /** The figure as a person reads it: whole numbers plain, fractions to two places. */
@@ -221,10 +223,12 @@ export function seriesLabel(
   return labels.value(splitBy, series.value);
 }
 
-/** The running total of a run of values. */
-export function cumulative(values: readonly number[]): number[] {
+/** Preserve gaps while accumulating the observations on either side. */
+export function cumulative(values: readonly number[]): number[];
+export function cumulative(values: readonly (number | null)[]): (number | null)[];
+export function cumulative(values: readonly (number | null)[]): (number | null)[] {
   let running = 0;
-  return values.map((value) => (running += value));
+  return values.map((value) => (value === null ? null : (running += value)));
 }
 
 /**
@@ -233,14 +237,19 @@ export function cumulative(values: readonly number[]): number[] {
  * Null until a full span exists: an "average" over the first two periods is a different statistic
  * wearing the same line.
  */
-export function trailingAverage(values: readonly number[], span = AVERAGE_SPAN): (number | null)[] {
+export function trailingAverage(
+  values: readonly (number | null)[],
+  span = AVERAGE_SPAN,
+): (number | null)[] {
   return values.map((_, index) => {
     if (index + 1 < span) {
       return null;
     }
     let sum = 0;
     for (let offset = index + 1 - span; offset <= index; offset += 1) {
-      sum += values[offset] ?? 0;
+      const value = values[offset];
+      if (value == null) return null;
+      sum += value;
     }
     return sum / span;
   });
@@ -293,7 +302,7 @@ export function seriesPattern(index: number, other: boolean): SeriesPattern {
 export interface PlottedSeries<S = SeriesPattern> {
   readonly key: string;
   readonly label: string;
-  readonly values: readonly number[];
+  readonly values: readonly (number | null)[];
   readonly style: S;
 }
 
@@ -311,7 +320,7 @@ export function plottedSeries<S>(
   style: (index: number, other: boolean) => S,
 ): PlottedSeries<S>[] {
   const totals = chart.measure === 'sum';
-  const transform = (values: number[]) =>
+  const transform = (values: (number | null)[]) =>
     options.cumulative === true ? cumulative(values) : values;
 
   if (chart.series.length === 0) {
@@ -319,7 +328,7 @@ export function plottedSeries<S>(
       {
         key: 'all',
         label: totals ? labels.property(chart.measureProperty) || 'Total' : 'Items',
-        values: transform(chart.buckets.map((bucket) => measureOf(bucket, totals))),
+        values: transform(chart.buckets.map((bucket) => observationOf(bucket, totals))),
         style: style(0, false),
       },
     ];
@@ -328,12 +337,7 @@ export function plottedSeries<S>(
   return chart.series.map((series, index) => ({
     key: series.other ? ' other' : (series.value ?? ' unset'),
     label: seriesLabel(series, chart.otherSeries, labels, chart.splitBy),
-    values: transform(
-      chart.buckets.map((bucket) => {
-        const cell = bucket.cells[index];
-        return cell === undefined ? 0 : measureOf(cell, totals);
-      }),
-    ),
+    values: transform(chart.buckets.map((bucket) => observationOf(bucket.cells[index], totals))),
     style: style(index, series.other),
   }));
 }
