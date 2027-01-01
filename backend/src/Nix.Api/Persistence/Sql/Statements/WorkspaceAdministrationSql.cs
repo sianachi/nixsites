@@ -3,11 +3,27 @@ namespace Nix.Persistence.Sql.Statements;
 /// <summary>Permission-filtered workspace reads and invariant-preserving administration writes.</summary>
 public static class WorkspaceAdministrationSql
 {
+    // A pending invitation conveys the sender's current authority. Its recorded identity is immutable.
+    private const string CurrentInviter = """
+        EXISTS (SELECT 1 FROM workspace_member inviter
+                    JOIN principal sender ON sender.tenant_id = inviter.tenant_id
+                      AND sender.principal_id = invitation.invited_by_principal_id AND sender.status = 'active'
+                    WHERE inviter.tenant_id = invitation.tenant_id
+                      AND inviter.workspace_id = invitation.workspace_id
+                      AND inviter.role = 'owner'
+                      AND ((inviter.subject_type = 'principal'
+                            AND inviter.subject_id = invitation.invited_by_principal_id)
+                        OR (inviter.subject_type = 'group' AND EXISTS (
+                            SELECT 1 FROM group_membership gm
+                            WHERE gm.tenant_id = inviter.tenant_id AND gm.group_id = inviter.subject_id
+                              AND gm.principal_id = invitation.invited_by_principal_id))))
+        """;
+
     /// <summary>
     /// Lists reachable workspaces and computes capabilities in the database. The membership
     /// predicate is part of the query, so callers never receive a tenant-wide result to filter.
     /// </summary>
-    public const string List = """
+    public const string List = $$"""
         WITH caller AS (
             SELECT p.kind = 'user' AND p.status = 'active' AS active_human
             FROM principal p
@@ -29,9 +45,10 @@ public static class WorkspaceAdministrationSql
                           WHERE gm.tenant_id = wm.tenant_id AND gm.group_id = wm.subject_id
                             AND gm.principal_id = @principal_id)))
                 OR EXISTS (
-                  SELECT 1 FROM workspace_invitation invited
-                  WHERE invited.tenant_id = w.tenant_id AND invited.workspace_id = w.workspace_id
-                    AND invited.target_principal_id = @principal_id AND invited.status = 'pending'))
+                  SELECT 1 FROM workspace_invitation invitation
+                  WHERE invitation.tenant_id = w.tenant_id AND invitation.workspace_id = w.workspace_id
+                    AND invitation.target_principal_id = @principal_id AND invitation.status = 'pending'
+                    AND {{CurrentInviter}}))
               AND (@after_created_at IS NULL
                    OR (w.created_at, w.workspace_id) < (@after_created_at, @after_id))
             ORDER BY w.created_at DESC, w.workspace_id DESC
@@ -98,7 +115,7 @@ public static class WorkspaceAdministrationSql
             WHERE invitation.tenant_id = @tenant_id
               AND invitation.workspace_id = r.workspace_id
               AND invitation.target_principal_id = @principal_id
-              AND invitation.status = 'pending'
+              AND invitation.status = 'pending' AND {{CurrentInviter}}
             LIMIT 1
         ) pending ON true
         ORDER BY r.created_at DESC, r.workspace_id DESC
@@ -110,7 +127,7 @@ public static class WorkspaceAdministrationSql
     /// workspace they are not a member of, so recovery can confirm what it changed. Capabilities
     /// come from the caller's own role only, and nothing here reaches the workspace's content.
     /// </summary>
-    public const string Detail = """
+    public const string Detail = $$"""
         WITH caller AS (
             SELECT EXISTS (
                 SELECT 1 FROM tenant_role tr
@@ -168,7 +185,7 @@ public static class WorkspaceAdministrationSql
             WHERE invitation.tenant_id = @tenant_id
               AND invitation.workspace_id = w.workspace_id
               AND invitation.target_principal_id = @principal_id
-              AND invitation.status = 'pending'
+              AND invitation.status = 'pending' AND {{CurrentInviter}}
             LIMIT 1
         ) pending ON true
         WHERE w.tenant_id = @tenant_id AND w.workspace_id = @workspace_id
@@ -528,11 +545,12 @@ public static class WorkspaceAdministrationSql
         """;
 
     /// <summary>Lists active humans with server-decided invitation eligibility for authorized owners.</summary>
-    public const string Invitees = """
+    public const string Invitees = $$"""
         WITH authorized AS MATERIALIZED (
             SELECT 1
             FROM workspace w
             WHERE w.tenant_id = @tenant_id AND w.workspace_id = @workspace_id
+              AND w.lifecycle_state = 'active'
               AND (EXISTS (SELECT 1 FROM workspace_member caller
                            WHERE caller.tenant_id = w.tenant_id AND caller.workspace_id = w.workspace_id
                              AND caller.role = 'owner'
@@ -546,14 +564,18 @@ public static class WorkspaceAdministrationSql
                eligibility.reason IS NULL AS can_invite, eligibility.reason
         FROM principal candidate
         CROSS JOIN authorized
+        LEFT JOIN LATERAL (
+            SELECT invitation.invitation_id
+            FROM workspace_invitation invitation
+            WHERE invitation.tenant_id = @tenant_id AND invitation.workspace_id = @workspace_id
+              AND invitation.target_principal_id = candidate.principal_id
+              AND invitation.status = 'pending' AND {{CurrentInviter}}
+            LIMIT 1
+        ) pending ON true
         CROSS JOIN LATERAL (
             SELECT CASE
                 WHEN candidate.principal_id = @principal_id THEN 'self'
-                WHEN EXISTS (
-                    SELECT 1 FROM workspace_invitation invitation
-                    WHERE invitation.tenant_id = @tenant_id AND invitation.workspace_id = @workspace_id
-                      AND invitation.target_principal_id = candidate.principal_id
-                      AND invitation.status = 'pending') THEN 'invitation_pending'
+                WHEN pending.invitation_id IS NOT NULL THEN 'invitation_pending'
                 WHEN EXISTS (
                     SELECT 1 FROM workspace_member member
                     WHERE member.tenant_id = @tenant_id AND member.workspace_id = @workspace_id
@@ -620,11 +642,12 @@ public static class WorkspaceAdministrationSql
     /// Creates a pending invitation. It grants nothing: access starts only when the target accepts,
     /// and a workspace whose owners closed it to new members refuses the invitation outright.
     /// </summary>
-    public const string CreateInvitation = """
+    public const string CreateInvitation = $$"""
         WITH locked_workspace AS MATERIALIZED (
             SELECT w.personal_owner_principal_id, w.membership_locked
             FROM workspace w
             WHERE w.tenant_id = @tenant_id AND w.workspace_id = @workspace_id
+              AND w.lifecycle_state = 'active'
               AND (EXISTS (SELECT 1 FROM workspace_member caller
                            WHERE caller.tenant_id = w.tenant_id AND caller.workspace_id = w.workspace_id
                              AND caller.role = 'owner'
@@ -655,6 +678,14 @@ public static class WorkspaceAdministrationSql
                           WHERE membership.tenant_id = member.tenant_id
                             AND membership.group_id = member.subject_id
                             AND membership.principal_id = person.principal_id))))
+        ), superseded AS (
+            UPDATE workspace_invitation invitation
+            SET status = 'revoked', revoked_at = @now
+            FROM target
+            WHERE invitation.tenant_id = @tenant_id AND invitation.workspace_id = @workspace_id
+              AND invitation.target_principal_id = target.principal_id AND invitation.status = 'pending'
+              AND NOT {{CurrentInviter}}
+            RETURNING invitation.invitation_id, invitation.target_principal_id
         ), inserted AS (
             INSERT INTO workspace_invitation (
                 invitation_id, tenant_id, workspace_id, email_normalized, target_principal_id, role,
@@ -662,7 +693,7 @@ public static class WorkspaceAdministrationSql
                 accepted_by_principal_id, revoked_at)
             SELECT @invitation_id, @tenant_id, @workspace_id, target.email_normalized,
                    target.principal_id, @role, @principal_id, 'pending', @now, NULL, NULL, NULL
-            FROM target
+            FROM target CROSS JOIN (SELECT count(*) FROM superseded) retired
             ON CONFLICT (tenant_id, workspace_id, email_normalized) WHERE status = 'pending'
             DO UPDATE SET target_principal_id = EXCLUDED.target_principal_id
             WHERE workspace_invitation.role = EXCLUDED.role
@@ -678,6 +709,10 @@ public static class WorkspaceAdministrationSql
                    jsonb_build_object('invitationId', invitation_id, 'role', role),
                    now()
             FROM inserted
+            UNION ALL
+            SELECT gen_random_uuid(), @tenant_id, @workspace_id, @principal_id, 'invitation.revoked',
+                   target_principal_id, 'principal', jsonb_build_object('invitationId', invitation_id), now()
+            FROM superseded
         )
         SELECT 'ok', invitation_id, email_normalized, target_principal_id,
                role, status, invited_by_principal_id,
@@ -726,14 +761,15 @@ public static class WorkspaceAdministrationSql
     /// <summary>
     /// Accepts the caller's pending invitation and grants its offered role, never lowering a role
     /// already held. Refused, leaving the invitation pending, while the workspace is closed to new
-    /// members; the share lock makes a concurrent close wait for this accept or win before it.
+    /// members or once the person who sent it no longer owns the workspace; the share lock makes a
+    /// concurrent close wait for this accept or win before it.
     /// </summary>
-    public const string AcceptInvitation = """
+    public const string AcceptInvitation = $$"""
         WITH open_workspace AS MATERIALIZED (
             SELECT w.workspace_id
             FROM workspace w
             WHERE w.tenant_id = @tenant_id AND w.workspace_id = @workspace_id
-              AND NOT w.membership_locked
+              AND w.lifecycle_state = 'active' AND NOT w.membership_locked
             FOR SHARE
         ), accepted AS (
             UPDATE workspace_invitation invitation
@@ -742,6 +778,7 @@ public static class WorkspaceAdministrationSql
             WHERE invitation.tenant_id = @tenant_id AND invitation.workspace_id = @workspace_id
               AND invitation.invitation_id = @invitation_id AND invitation.status = 'pending'
               AND invitation.target_principal_id = @principal_id
+              AND {{CurrentInviter}}
             RETURNING invitation.invitation_id, invitation.role
         ), membership AS (
             INSERT INTO workspace_member (

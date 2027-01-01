@@ -73,6 +73,23 @@ public sealed class TrustedProxiesTests
         Assert.Equal(IPAddress.Parse("203.0.113.5"), key);
     }
 
+    [Theory]
+    [InlineData("2001:db8:1:2::1", "2001:db8:1:2:ffff::9", true)]
+    [InlineData("2001:db8:1:2::1", "2001:db8:1:3::1", false)]
+    [InlineData("::ffff:203.0.113.5", "::ffff:203.0.113.6", false)]
+    [InlineData("::ffff:203.0.113.5", "203.0.113.5", true)]
+    public void One_ipv6_network_is_one_client(string first, string second, bool same)
+    {
+        static IPAddress Key(string address)
+        {
+            var context = new DefaultHttpContext();
+            context.Connection.RemoteIpAddress = IPAddress.Parse(address);
+            return ClientKey.For(context);
+        }
+
+        Assert.Equal(same, Key(first).Equals(Key(second)));
+    }
+
     [Fact]
     public void Only_the_last_hop_is_read_so_a_client_appended_entry_is_not_mistaken_for_a_proxys()
     {

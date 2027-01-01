@@ -1,3 +1,4 @@
+import { createConnection } from 'node:net';
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
 
 import * as decoding from 'lib0/decoding';
@@ -150,6 +151,28 @@ afterEach(async () => {
 });
 
 describe('the websocket handshake', () => {
+  it('answers 400 to an upgrade target that does not parse, and keeps serving', async () => {
+    const { url, server } = await listen({});
+    server.on('request', (_request, response) => response.end('ok'));
+    const port = Number(new URL(url).port);
+    const answer = await new Promise<string>((resolve, reject) => {
+      let received = '';
+      const socket = createConnection(port, '127.0.0.1', () => {
+        socket.write(
+          'GET // HTTP/1.1\r\nhost: x\r\nconnection: Upgrade\r\nupgrade: websocket\r\n\r\n',
+        );
+      });
+      socket.on('data', (chunk) => (received += chunk.toString()));
+      socket.on('close', () => {
+        resolve(received);
+      });
+      socket.on('error', reject);
+    });
+    expect(answer).toMatch(/^HTTP\/1\.1 400 /);
+    const health = await fetch(`http://127.0.0.1:${String(port)}/healthz`);
+    expect(health.status).toBe(200);
+  });
+
   it('refuses a connection that never authenticates, within the timeout', async () => {
     const { url } = await listen({ authTimeoutMs: 50 });
     const socket = connect(url);

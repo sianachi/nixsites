@@ -14,6 +14,7 @@ using Nix.Domain.Tenancy;
 using Nix.Domain.Views;
 using Nix.Features.Items;
 using Nix.Features.Locks;
+using Nix.Features.Messages;
 using Nix.Features.Workspaces;
 using Nix.Messaging;
 using Nix.Persistence.Workspaces;
@@ -223,6 +224,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
         var title = string.Empty;
         var sharedItems = new List<PetWorkerItem>();
         string? currentViewId = null;
+        string? threadUserText = null;
         IReadOnlyList<PetWorkspaceMapEntry>? workspaceMap = null;
         string? sharingAttestation = null;
         var ownerTextOnly = false;
@@ -270,6 +272,11 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
                 if (rootLock.IsFailure || rootLock.Value.Locked)
                 {
                     return Result.Failure<PetConnectionResponse>(new("pets.not_found", "The conversation item is unavailable."));
+                }
+
+                if (request.Operation == "send" && request.MessageId is not null && usageLabel == PetUsageSources.App)
+                {
+                    threadUserText = MessagePetRunner.ThreadUserText(root.Value, context.PrincipalId.Value);
                 }
             }
 
@@ -472,7 +479,7 @@ public sealed partial class PetWorkerClient(HttpClient http, IConfiguration conf
             NullIfEmpty(request.Fingerprint), NullIfEmpty(request.EditedArguments), NullIfEmpty(request.EditNote), request.Automatic,
             NullIfEmpty(request.ApprovedOperation), sharingAttestation, NullIfEmpty(request.ConsentMode), request.ThinkHarder, pet is null ? null : usage?.Ticket(pet.Id, usageSource), budgetLine, request.MessageId?.ToString(),
             request.MaxToolCalls, NullIfEmpty((configuration["Nix:Bff:PublicOrigin"] ?? "").Trim().TrimEnd('/')),
-            currentViewId), PetJsonContext.Default.PetWorkerRequest);
+            currentViewId, threadUserText), PetJsonContext.Default.PetWorkerRequest);
         try
         {
             if (slot is not null)

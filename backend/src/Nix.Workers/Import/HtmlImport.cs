@@ -360,6 +360,7 @@ internal sealed class HtmlConverter(Func<string, Block?> resolveImage, Action<st
     };
 
     private int _cells;
+    private long _padded;
     private int _items;
 
     private readonly record struct Fmt(bool Bold, bool Italic, bool Underline, bool Strike, bool Code, bool Mark, bool Sup, bool Sub, string? Href);
@@ -515,7 +516,7 @@ internal sealed class HtmlConverter(Func<string, Block?> resolveImage, Action<st
     private static void AddText(List<Run> runs, string raw, Fmt fmt)
     {
         var text = new StringBuilder(raw.Length);
-        var lastSpace = runs.Count == 0 || runs[^1].Text.EndsWith(' ') || runs[^1].Text.EndsWith('\n');
+        var lastSpace = runs.Count == 0 || runs[^1].Last is ' ' or '\n';
         foreach (var character in raw)
         {
             if (character != ' ' && char.IsWhiteSpace(character))
@@ -541,7 +542,8 @@ internal sealed class HtmlConverter(Func<string, Block?> resolveImage, Action<st
     private static void Append(List<Run> runs, string text, Fmt fmt)
     {
         var styles = Styles(fmt);
-        if (runs.Count > 0 && runs[^1].Href == fmt.Href && string.Join(',', runs[^1].Styles ?? []) == string.Join(',', styles ?? []) && runs[^1].Text != "\n")
+        // Only a <br> run ends in a line break (AddText turns others into spaces), and Last does not build the string.
+        if (runs.Count > 0 && runs[^1].Href == fmt.Href && string.Join(',', runs[^1].Styles ?? []) == string.Join(',', styles ?? []) && runs[^1].Last != '\n')
         {
             runs[^1].Append(text);
             return;
@@ -677,14 +679,7 @@ internal sealed class HtmlConverter(Func<string, Block?> resolveImage, Action<st
         {
             return;
         }
-        var width = rows.Max(row => row.Cells.Count);
-        foreach (var row in rows)
-        {
-            while (row.Cells.Count < width)
-            {
-                row.Cells.Add([]);
-            }
-        }
+        ImportBuild.PadRows(rows, ref _padded);
         target.Add(new Block { Kind = "table", Rows = rows });
     }
 
@@ -751,7 +746,7 @@ internal static class HtmlImport
         }
         var items = new List<ImportItem>
         {
-            ImportBuild.Note("root", null, 0, source.Title, ImportBuild.Render(blocks)),
+            ImportBuild.Note("root", null, 0, source.Title, ImportBuild.Render(blocks, limits.MaxPlanBytes)),
             ImportPlanner.OriginalItem(source, MediaType, 0),
         };
         items.AddRange(images.Used.Select((asset, index) => ImportBuild.AssetItem(index + 1, asset)));

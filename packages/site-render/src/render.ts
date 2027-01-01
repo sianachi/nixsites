@@ -53,7 +53,13 @@ import {
  */
 export const MAX_PREVIEW_IMAGES = 500;
 
+export class SiteSizeError extends Error {
+  override readonly name = 'SiteSizeError';
+}
+
 export interface RenderSiteInput {
+  /** Stop as soon as the files being built exceed the worker's output budget. */
+  readonly maxRenderedBytes?: number;
   readonly manifest: SiteBuildManifest;
   /** Parsed by `parseSitePages`, so paths, parents and the root are already checked. */
   readonly pages: readonly SitePage[];
@@ -380,8 +386,23 @@ export function renderSite(input: RenderSiteInput): RenderedSite {
     }
   }
 
-  const pages = manifest.layout === 'docs' ? renderDocsPages(model) : renderBlogPages(model);
-  const files: RenderedFile[] = [];
+  let remaining = input.maxRenderedBytes ?? Infinity;
+  const encode = (content: string | Uint8Array): Uint8Array => {
+    const bytes = typeof content === 'string' ? encoder.encode(content) : content;
+    remaining -= bytes.byteLength;
+    if (remaining < 0)
+      throw new SiteSizeError('The rendered site is larger than the worker builds in one pass.');
+    return bytes;
+  };
+  // Count and encode each page while rendering it. A theme can amplify a small input on every page.
+  const renderPages = manifest.layout === 'docs' ? renderDocsPages : renderBlogPages;
+  const pages = renderPages(model, encode);
+  const files: RenderedFile[] = Array.from(pages, ([path, bytes]) => ({
+    path: htmlPath(path),
+    mediaType: 'text/html; charset=utf-8',
+    kind: 'build',
+    bytes,
+  }));
   const add = (
     path: string,
     mediaType: string,
@@ -393,14 +414,10 @@ export function renderSite(input: RenderSiteInput): RenderedSite {
       ...(knownSha256 === undefined ? {} : { sha256: knownSha256 }),
       path,
       mediaType,
-      bytes: typeof content === 'string' ? encoder.encode(content) : content,
+      bytes: encode(content),
       kind,
     });
   };
-
-  for (const [path, html] of pages) {
-    add(htmlPath(path), 'text/html; charset=utf-8', html);
-  }
 
   add(
     '404.html',

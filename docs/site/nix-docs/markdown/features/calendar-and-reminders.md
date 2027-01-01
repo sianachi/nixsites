@@ -49,7 +49,9 @@ nixctl notifications prefs set --quiet 22:00-07:00 --time-zone Europe/London
 
 ## Automations
 
-Automations are rules you write for yourself. Other members never see them.
+Automations are rules you write for yourself. Other members never see them. Manage rules through the API or `nixctl`. Existing rules keep running after the Automations screen is removed from Chats. To preview a disabled rule without enabling it, run `nixctl automations test <ruleId> --simulate-disabled`.
+
+A background companion routine saved through MCP or a companion starts as a disabled draft, including after an edit. Check the destination, instructions, time zone and schedule before enabling it through the API or `nixctl`.
 
 **Triggers**
 

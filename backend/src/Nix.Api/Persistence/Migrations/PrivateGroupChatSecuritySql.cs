@@ -3,6 +3,64 @@ namespace Nix.Persistence.Migrations;
 /// <summary>Frozen access rules for group holders, their entire branches and delivered message notices.</summary>
 internal static class PrivateGroupChatSecuritySql
 {
+    // Core promotes the children it can see before setting the lifecycle flag. Only a real purge
+    // can move the remaining private groups. No runtime role can call this function with an id.
+    internal const string PromoteHiddenChats = """
+        CREATE FUNCTION public.nix_promote_hidden_chats()
+        RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+        SET search_path = pg_catalog, public, pg_temp
+        AS $$
+        DECLARE
+            v_chats uuid[];
+        BEGIN
+            IF NEW.tenant_id IS DISTINCT FROM NULLIF(current_setting('nix.tenant_id', true), '')::uuid
+               OR NEW.last_modified_by IS DISTINCT FROM NULLIF(current_setting('nix.principal_id', true), '')::uuid
+            THEN RETURN NULL; END IF;
+
+            -- A purged group is a tombstone. Its own history must never be promoted.
+            WITH children AS (
+                SELECT id, row_number() OVER (ORDER BY seq, id) AS position
+                  FROM public.item
+                 WHERE tenant_id = NEW.tenant_id AND workspace_id = NEW.workspace_id
+                   AND parent_id = NEW.id AND type = 'chat' AND lifecycle_state <> 'purged'
+            ), moved AS (
+                UPDATE public.item AS chat
+                   SET parent_id = NEW.parent_id, last_modified_by = NEW.last_modified_by,
+                       last_modified_at = NEW.last_modified_at,
+                       seq = (SELECT coalesce(max(seq), 0) FROM public.item
+                               WHERE tenant_id = NEW.tenant_id AND workspace_id = NEW.workspace_id
+                                 AND parent_id IS NOT DISTINCT FROM NEW.parent_id
+                                 AND template_id IS NULL AND lifecycle_state = 'active')
+                             + 1000 * children.position
+                  FROM children
+                 WHERE chat.tenant_id = NEW.tenant_id AND chat.id = children.id
+                RETURNING chat.id
+            )
+            SELECT array_agg(id) INTO v_chats FROM moved;
+            IF v_chats IS NULL THEN RETURN NULL; END IF;
+
+            -- Every ancestor above the purged item is now one step closer. Edges within
+            -- the group (including nested replies) and all other branches stay intact.
+            UPDATE public.item_closure AS edge
+               SET depth = edge.depth - 1
+             WHERE edge.tenant_id = NEW.tenant_id AND edge.workspace_id = NEW.workspace_id
+               AND edge.descendant_id IN (SELECT descendant_id FROM public.item_closure
+                                           WHERE tenant_id = NEW.tenant_id AND ancestor_id = ANY(v_chats))
+               AND edge.ancestor_id IN (SELECT ancestor_id FROM public.item_closure
+                                         WHERE tenant_id = NEW.tenant_id AND descendant_id = NEW.id AND depth > 0);
+            DELETE FROM public.item_closure
+             WHERE tenant_id = NEW.tenant_id AND workspace_id = NEW.workspace_id AND ancestor_id = NEW.id
+               AND descendant_id IN (SELECT descendant_id FROM public.item_closure
+                                      WHERE tenant_id = NEW.tenant_id AND ancestor_id = ANY(v_chats));
+            RETURN NULL;
+        END;
+        $$;
+        REVOKE ALL ON FUNCTION public.nix_promote_hidden_chats() FROM PUBLIC, nix_app, nix_collab;
+        CREATE TRIGGER promote_hidden_chats AFTER UPDATE OF lifecycle_state ON public.item
+            FOR EACH ROW WHEN (OLD.lifecycle_state = 'deleted' AND NEW.lifecycle_state = 'purged' AND NEW.type <> 'chat')
+            EXECUTE FUNCTION public.nix_promote_hidden_chats();
+        """;
+
     internal static void Apply(Action<string> emit)
     {
         ArgumentNullException.ThrowIfNull(emit);

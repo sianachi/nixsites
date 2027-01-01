@@ -193,3 +193,11 @@ The Kubernetes manifests read the same settings from Secrets and ConfigMaps inst
 
 The inputs to `create-secrets.sh` include `DOMAIN`, the `NIX_OBJECT_STORE_*` and `NIX_CALENDAR_*` values, `NIX_SITES_BUCKET` and `NIX_SITES_READ_*`, the optional `NIX_SITES_CLOUDFLARE_*` values, `NIX_PUSH_VAPID_*`, `NIX_ORIGIN_TLS_CERT_FILE`, `NIX_ORIGIN_TLS_KEY_FILE` and the optional `NIX_AUTH_SETUP_CODE`. `--backup-offsite-only` reads `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Passwords for the database, internal secret and signing keys are generated.
 
+## Companion calls
+
+Calls start disabled. Personal OpenAI chat works independently of the call settings. To allow calls with personal OpenAI keys, set `NIX_CALLS_ENABLED=true` and keep `NIX_CALLS_ALLOW_SHARED=false`. Apply the setting consistently to every Core instance. Use HTTPS or a secure localhost origin. Voice and the camera or screen the caller chooses to share go to OpenAI.
+
+The default per-call limit is 30 minutes. Set `NIX_CALLS_MAX_MINUTES` to adjust it. Each caller can choose a shorter limit in **Settings > AI > Calls**.
+
+A shared key is optional. Before enabling it, verify the provider project and billing limits. Supply `NIX_CALLS_OPENAI_KEY` through the installation's secret store. Set positive monthly allowances with `NIX_CALLS_USER_MINUTES` and `NIX_CALLS_INSTANCE_MINUTES`. The defaults are 60 minutes per caller and 600 for the installation. Shared calls require `NIX_CALLS_ENABLED`, `NIX_CALLS_ALLOW_SHARED` and `NIX_CALLS_SHARED_KEY_VERIFIED` to be true. Clear the verification flag when changing the project, provider or network configuration.
+

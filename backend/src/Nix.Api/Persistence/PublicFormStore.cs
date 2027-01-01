@@ -4,6 +4,7 @@ using Nix.Abstractions;
 using Nix.Domain.Audit;
 using Nix.Domain.Identity;
 using Nix.Domain.Items;
+using Nix.Domain.Tenancy;
 using Nix.Domain.Views;
 
 namespace Nix.Persistence;
@@ -32,7 +33,9 @@ public sealed class PublicFormStore(
     /// <inheritdoc />
     public async ValueTask<PublicFormLink?> FindAsync(Guid linkId, CancellationToken cancellationToken) =>
         await database.PublicFormLinks.SingleOrDefaultAsync(
-            link => link.Id == linkId,
+            link => link.Id == linkId
+                && database.Workspaces.Any(workspace => workspace.Id == link.WorkspaceId
+                    && workspace.LifecycleState == WorkspaceLifecycleState.Active),
             cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
@@ -54,7 +57,24 @@ public sealed class PublicFormStore(
         var item = await database.Items.FromSqlInterpolated(
                 $"SELECT * FROM item WHERE tenant_id = {context.TenantId.Value} AND id = {link.ItemId.Value} AND workspace_id = {link.WorkspaceId.Value} FOR UPDATE")
             .AsNoTracking().SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        return item is { TemplateId: null, LifecycleState: ItemLifecycleState.Active };
+        if (item is not { TemplateId: null, LifecycleState: ItemLifecycleState.Active })
+        {
+            return false;
+        }
+
+        // A submission may have waited on topology or a view change after its initial read.
+        // Recheck the capability and hold it and the workspace against revocation or archive.
+        var current = await database.Database.SqlQuery<Guid>($"""
+            SELECT form.id AS "Value"
+              FROM public_form_link form
+              JOIN workspace w ON w.tenant_id = form.tenant_id AND w.workspace_id = form.workspace_id
+             WHERE form.tenant_id = {context.TenantId.Value} AND form.id = {link.Id}
+               AND form.workspace_id = {link.WorkspaceId.Value} AND form.item_id = {link.ItemId.Value}
+               AND form.nonce = {link.Nonce} AND form.revoked_at IS NULL
+               AND w.lifecycle_state = 'active'
+               FOR SHARE OF w, form
+            """).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return current == link.Id;
     }
 
     /// <inheritdoc />

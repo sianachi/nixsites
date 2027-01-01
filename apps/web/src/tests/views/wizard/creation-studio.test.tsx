@@ -11,6 +11,7 @@ import {
 } from '@nix/web-foundation/testing/api-stub';
 import { renderAt, signedIn } from '@nix/web-editor/testing/render-with-router';
 import { aView } from '@nix/web-collections/testing/view-fixture';
+import { draftStorageScope } from '@nix/web-foundation/lib/body-cache';
 import { memoryStorage } from '@nix/web-foundation/testing/memory-storage';
 import { requestUrl } from '@nix/web-foundation/testing/request-url';
 
@@ -614,16 +615,19 @@ describe('the guided creation studio', () => {
   it('leaves on Escape without a prompt and keeps the draft', async () => {
     const user = userEvent.setup();
     stubCoreApi();
-    renderAt(<App />, '/new/board');
+    const editor = renderAt(<App />, '/new/board');
 
     expect(await screen.findByRole('heading', { name: 'New Board' })).toBeVisible();
-    await user.click(await screen.findByRole('textbox', { name: 'Name' }));
+    const name = await screen.findByRole('textbox', { name: 'Name' });
+    await user.clear(name);
+    await user.type(name, 'January');
     expect(screen.getByRole('dialog', { name: 'New Board' })).toBeVisible();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(
-      sessionStorage.getItem(`nix:create:board:${STUB_WORKSPACE.id}:create:root`),
-    ).not.toBeNull();
+    editor.unmount();
+
+    renderAt(<App />, '/new/board');
+    expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue('January');
   });
 
   it('draws Required and the publish link as checkboxes', async () => {
@@ -640,7 +644,7 @@ describe('the guided creation studio', () => {
 
   it('refuses malformed recovered data at the session boundary', async () => {
     sessionStorage.setItem(
-      `nix:create:board:${STUB_WORKSPACE.id}:create:root`,
+      `nix:create:board:${draftStorageScope()}${STUB_WORKSPACE.id}:create:root`,
       JSON.stringify({ title: 42, properties: 'not-fields', view: { kind: 'execute' } }),
     );
     stubCoreApi();

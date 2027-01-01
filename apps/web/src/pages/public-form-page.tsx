@@ -4,6 +4,9 @@ import { useParams } from 'react-router';
 
 import { isCanceledError, isNixApiError } from '@nix/api-client';
 
+import { draftStorageScope } from '@nix/web-foundation/lib/body-cache';
+import { browserSessionStorage, browserStorage } from '@nix/web-foundation/lib/browser-storage';
+import { useSessionStore } from '@nix/web-foundation/lib/session-store';
 import { useApiClient } from '@nix/web-platform/api/api-client-provider';
 import { PropertyInput, isKnownPropertyType } from '@nix/web-collections/properties/property-input';
 import { type PropertyValue } from '@nix/web-collections/core/container-model';
@@ -23,17 +26,25 @@ const SENT_GRID = 'm-0 grid grid-cols-1 gap-x-4 gap-y-0.5 sm:grid-cols-[minmax(0
 
 const WIDE_TYPES = ['long_text', 'multi_select', 'checkbox'];
 
-function draftKey(token: string): string {
-  return `nix.public-form.${token}`;
+// An anonymous visitor has no stable account to prove ownership on a later visit.
+function formDraft(token: string) {
+  const scope = draftStorageScope();
+  return {
+    key: `nix.public-form.${scope}${token}`,
+    storage: scope === '' ? browserSessionStorage() : browserStorage(),
+    anonymous: scope === '',
+  };
 }
+
+type FormDraft = ReturnType<typeof formDraft>;
 
 // Reads back only what this visitor typed: known field ids with plain values, nothing else.
 function readDraft(
-  token: string,
+  draft: FormDraft,
   allowed: ReadonlySet<string>,
 ): { answers: Record<string, PropertyValue>; page: number } | null {
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(draftKey(token)) ?? 'null');
+    const raw: unknown = JSON.parse(draft.storage?.getItem(draft.key) ?? 'null');
     if (typeof raw !== 'object' || raw === null || !('answers' in raw)) return null;
     const { answers: stored, page } = raw as { answers: unknown; page?: unknown };
     if (typeof stored !== 'object' || stored === null) return null;
@@ -56,19 +67,24 @@ function readDraft(
   }
 }
 
-function writeDraft(token: string, answers: Record<string, PropertyValue>, page: number): boolean {
+function writeDraft(
+  draft: FormDraft,
+  answers: Record<string, PropertyValue>,
+  page: number,
+): boolean {
   try {
-    if (Object.keys(answers).length === 0) localStorage.removeItem(draftKey(token));
-    else localStorage.setItem(draftKey(token), JSON.stringify({ answers, page }));
+    if (!draft.storage) return false;
+    if (Object.keys(answers).length === 0) draft.storage.removeItem(draft.key);
+    else draft.storage.setItem(draft.key, JSON.stringify({ answers, page }));
     return true;
   } catch {
     return false;
   }
 }
 
-function clearDraft(token: string): void {
+function clearDraft(draft: FormDraft): void {
   try {
-    localStorage.removeItem(draftKey(token));
+    draft.storage?.removeItem(draft.key);
   } catch {
     // Nothing to clear when storage is blocked.
   }
@@ -76,13 +92,28 @@ function clearDraft(token: string): void {
 
 export function PublicFormPage(): ReactNode {
   const { token = '' } = useParams();
-  return <PublicFormResponse key={token} token={token} />;
+  // This public route can mount before the session cookie is checked. Never restore
+  // another visitor's answers during that check or keep them in memory across accounts.
+  const owner = useSessionStore(
+    (state) =>
+      state.profile?.subject ??
+      (state.status === 'unknown' || state.status === 'authenticating' ? undefined : null),
+  );
+  if (owner === undefined)
+    return (
+      <PublicFrame framed={false}>
+        <LoadingPanel label="the form" />
+      </PublicFrame>
+    );
+  return <PublicFormResponse key={JSON.stringify([owner, token])} token={token} />;
 }
 
 function PublicFormResponse({ token }: { readonly token: string }): ReactNode {
   useLayoutEffect(claimZenSurface, []);
   const zen = useZenActive();
   const client = useApiClient();
+  const [draftStore] = useState(() => formDraft(token));
+  const draftLocation = draftStore.anonymous ? 'in this tab' : 'on this device';
   const [form, setForm] = useState<PublicForm | null>(null);
   const [failed, setFailed] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
@@ -114,7 +145,7 @@ function PublicFormResponse({ token }: { readonly token: string }): ReactNode {
     void client
       .query(publicFormByToken(token), { signal: controller.signal, forceRefresh: true })
       .then((loaded) => {
-        const draft = readDraft(token, new Set(loaded.fields.map((field) => field.blockId)));
+        const draft = readDraft(draftStore, new Set(loaded.fields.map((field) => field.blockId)));
         if (draft !== null && Object.keys(draft.answers).length > 0) {
           answersRef.current = draft.answers;
           setAnswers(draft.answers);
@@ -131,12 +162,12 @@ function PublicFormResponse({ token }: { readonly token: string }): ReactNode {
       controller.abort();
       pendingSubmit.current?.abort();
     };
-  }, [client, token]);
+  }, [client, token, draftStore]);
 
   function changePage(index: number): void {
     setPageIndex(index);
     const latest = answersRef.current;
-    if (Object.keys(latest).length > 0) setSaved(writeDraft(token, latest, index));
+    if (Object.keys(latest).length > 0) setSaved(writeDraft(draftStore, latest, index));
   }
 
   const fields = new Map((form?.fields ?? []).map((field) => [field.blockId, field]));
@@ -287,7 +318,7 @@ function PublicFormResponse({ token }: { readonly token: string }): ReactNode {
               ];
         }),
       });
-      clearDraft(token);
+      clearDraft(draftStore);
       setComplete(true);
     } catch (reason) {
       if (!isCanceledError(reason)) {
@@ -364,7 +395,7 @@ function PublicFormResponse({ token }: { readonly token: string }): ReactNode {
           )}
           {restored && !reviewing && current === 0 && missingHere.length === 0 ? (
             <Text variant="note" tone="muted">
-              We kept your earlier answers on this device.
+              We kept your earlier answers {draftLocation}.
             </Text>
           ) : null}
         </header>
@@ -462,7 +493,7 @@ function PublicFormResponse({ token }: { readonly token: string }): ReactNode {
                         answersRef.current = next;
                         setAnswers(next);
                         setEditing(false);
-                        setSaved(writeDraft(token, next, pageIndex));
+                        setSaved(writeDraft(draftStore, next, pageIndex));
                         setErrors((current) =>
                           Object.fromEntries(
                             Object.entries(current).filter(([id]) => id !== block.id),
@@ -543,19 +574,19 @@ function PublicFormResponse({ token }: { readonly token: string }): ReactNode {
               ? '* required · '
               : ''}
             {editing
-              ? 'Leave the field to save this answer on this device.'
+              ? `Leave the field to save this answer ${draftLocation}.`
               : saved === true
-                ? 'Draft saved on this device.'
+                ? `Draft saved ${draftLocation}.`
                 : saved === false
                   ? 'Your latest answers are only in this tab. Keep it open.'
-                  : 'Drafts use this device when storage is available.'}
+                  : `Drafts are saved ${draftLocation} when storage is available.`}
           </Text>
           {saved === false && !editing ? (
             <Button
               type="button"
               variant="secondary"
               onClick={() => {
-                setSaved(writeDraft(token, answersRef.current, pageIndex));
+                setSaved(writeDraft(draftStore, answersRef.current, pageIndex));
               }}
             >
               Retry saving draft

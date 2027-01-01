@@ -26,12 +26,12 @@ Each item can switch on a few optional features for itself. Open the item's deta
 - **Suggesting** (notes): offer a Suggesting mode that records edits as suggestions to accept or reject. Suggestions already in the text stay.
 - **Full width** (notes): use the full width of the pane instead of a reading width.
 - **Review states** (files): move each version through draft, in review and approved. Off, the newest version is the one shared.
-- **Withhold from pets**: keep pets away from the item. See [The companion pet](nix://item/01a130b0-0c1b-7823-89c8-888caa577a6b).
+- **Withhold from companions** keeps the item out of companion requests. Withholding a message also hides its replies. See [The companion pet](nix://item/01a130b0-0c1b-7823-89c8-888caa577a6b).
 - **Default view**: what the item opens as for everyone in the workspace.
 
 ## Public links
 
-If your administrator has allowed public links, you can share a note with someone who has no account. Choose **Share public link…** from the note's menu in the Explorer, then copy the link. Anyone with the link can read the note without signing in, and it updates as you edit. Comments, properties and child items stay private. An attached file shows its newest version, or only an approved one when that file uses review states; files with no approved version are listed as not shown. Revoke the link at any time and access ends within a minute. Files can be shared the same way from the **Attachments** page, which also lists each file's public link.
+If your administrator has allowed public links, you can share a note with someone who has no account. Choose **Share public link…** from the note's menu in the Explorer, choose an optional expiry and copy the link. Anyone with the link can read the note without signing in, and it updates as you edit. Comments, properties and child items stay private. An attached file shows its newest version, or only an approved one when that file uses review states; files with no approved version are listed as not shown. You can revoke the link before it expires. Files can be shared the same way from the **Attachments** page, which also lists each file's public link.
 
 Sharing the address of a Nix server's public pages shows a preview card, with a title, a description and an image, in chat and social apps. Published sites draw a card for each page.
 
@@ -70,6 +70,8 @@ Guided setup walks you through creating a structured container, and keeps your d
 ## Interactive forms
 
 An interactive form gives people outside your workspace a way to submit something, such as feedback or a sign-up. It lives behind an opaque link you can revoke at any time. Responses arrive as ordinary child items. A person filling in the form never sees the workspace or anyone else's responses.
+
+Archiving a workspace closes its public forms to readers and submissions. When a response duplicates a value that must be unique, the form shows the error beside that field. An anonymous draft lasts only in its current browser tab.
 
 ## Suggestions
 

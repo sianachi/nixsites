@@ -171,8 +171,11 @@ export interface Conversation {
 function webContext(c: Conversation): { webKnownUrls: string[]; webReadsWithoutCard: number } {
   const ctx = webGateContext(
     c.tools,
-    c.messages.filter((m) => m.role === 'user').map((m) => m.text),
+    c.actor.messageId === ''
+      ? c.messages.filter((m) => m.role === 'user').map((m) => m.text)
+      : [c.actor.threadUserText],
     (raw) => toolIdentity(raw).readOnly,
+    { trustWorkspaceLinks: c.actor.messageId === '' },
   );
   return { webKnownUrls: [...ctx.webKnownUrls], webReadsWithoutCard: ctx.webReadsWithoutCard };
 }

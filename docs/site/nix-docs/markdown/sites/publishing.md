@@ -14,6 +14,8 @@ A build starts at the root and walks down the tree. An item is left out, togethe
 
 A site whose root is locked, trashed or not visible to you cannot be published at all. A build can hold up to 5,000 pages.
 
+A review on an included page holds publication until every requested reviewer approves the current version. Open **Review & share** to check the decisions. An owner can withdraw the requirement. First-time operator approval is a separate check.
+
 The build runs as the person who publishes, within what that person can read. Files are checked by the same rules: only files inside the published tree, and only PNG, JPEG, WebP and SVG images, MP4 and WebM videos, and PDF, TXT and CSV downloads, are copied.
 
 ## The lifecycle

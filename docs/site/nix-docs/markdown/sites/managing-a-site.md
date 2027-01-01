@@ -12,6 +12,10 @@ Open any item and choose the **Site** tab in its panel, or choose **Publish as a
 
 **Publishing.** **Publish**, **Publish changes** or **Publish again**, depending on the site's state. The first publish opens a dialog that asks you to confirm "I understand this site will be public and may be copied." On an instance that requires approval, **Ask for approval** sends the request to the operator, and the panel shows "Waiting for approval" until it is decided. **Unpublish** takes the site down; a site that is not live can be deleted.
 
+**Reviews.** Before publishing, check **Review & share** on pages that need review. All requested reviewers must approve the current version of each included page under review. A workspace owner can withdraw a review requirement. Operator approval to put a site online is separate.
+
+The Site panel follows publications made elsewhere. If the live build changes, check the new build before trying to unpublish or roll back again. The page count includes only pages a reader can open. Files, theme files and retained paths are listed separately. For a template error, check the reported file, line and reason.
+
 **Previous builds.** Each retained build with a **Roll back** button.
 
 **Pages.** **Show paths** lists every page with its path, and lets you change a path. A path you set is pinned, and the old one becomes a redirect.

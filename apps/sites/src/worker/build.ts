@@ -7,11 +7,9 @@ import {
   UnsupportedDownload,
   collectFileReferences,
   downloadType,
-  loadPreviewRasterizer,
   parseSiteManifest,
   prepareDownload,
   parseSitePages,
-  renderSite,
   stripImageMetadata,
   type FileReference,
   type PublishedDownload,
@@ -25,6 +23,7 @@ import { mapLimited } from '../shared/map-limited.ts';
 import { TransferError, type ObjectTransfer } from '../shared/object-transfer.ts';
 import type { CoreClient, Execution, UploadEntry } from './core-client.ts';
 import { JobError, type JobContext } from './dispatch.ts';
+import { renderInThread } from './render-in-thread.ts';
 
 /**
  * One `site.build` job: read the sealed manifest from Core, fetch each page's body at the pinned
@@ -264,27 +263,13 @@ export async function buildSite(deps: BuildDeps, context: JobContext): Promise<u
       await core.file(execution, reference.fileItemId, reference.pageItemId, signal);
   }
 
-  // 4. Render, in memory.
-  // Each page's link-preview card; the rasteriser loads once per process.
-  const previews = await loadPreviewRasterizer();
-  let rendered;
-  try {
-    rendered = renderSite({ manifest, pages, bodies, assets, downloads, previews, fileNames });
-  } catch (error) {
-    // A custom layout's theme page missing, or one of its templates failing.
-    if (error instanceof Error && error.name === 'SiteManifestError') {
-      throw new JobError('site_render_failed', error.message);
-    }
-    throw error;
-  }
+  // 4. Render, in memory, on its own thread.
+  const rendered = await renderInThread(
+    { manifest, pages, bodies, assets, downloads, fileNames, maxRenderedBytes: MAX_RENDERED_BYTES },
+    signal,
+  );
   const files = rendered.files;
   const totalBytes = files.reduce((sum, file) => sum + file.bytes.length, 0);
-  if (totalBytes > MAX_RENDERED_BYTES) {
-    throw new JobError(
-      'site_too_large',
-      'The rendered site is larger than the worker builds in one pass.',
-    );
-  }
   const index = files.find((file) => file.path === '_nix/build.json');
   if (index === undefined) {
     throw new JobError('site_render_failed', 'The renderer produced no build index.');

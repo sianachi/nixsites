@@ -153,22 +153,25 @@ function plainPage(model: SiteModel, node: SiteNode): string {
   });
 }
 
-export function renderBlogPages(model: SiteModel): Map<string, string> {
-  const pages = new Map<string, string>([['/', home(model)]]);
-  const generated = new Map<string, string>();
+export function renderBlogPages(
+  model: SiteModel,
+  encode: (html: string) => Uint8Array,
+): Map<string, Uint8Array> {
+  const pages = new Map<string, Uint8Array>([['/', encode(home(model))]]);
+  const generated = new Map<string, Uint8Array>();
   for (const node of model.nodes) {
     if (node === model.root) {
       continue;
     }
     if (node.collection !== null) {
-      pages.set(node.page.path, collectionPage(model, node));
+      pages.set(node.page.path, encode(collectionPage(model, node)));
       for (const [path, { tag, entries }] of collectionTags(node)) {
-        generated.set(path, tagPage(model, node, path, tag, entries));
+        generated.set(path, encode(tagPage(model, node, path, tag, entries)));
       }
     } else if (isEntry(node) && node.parent !== null) {
-      pages.set(node.page.path, post(model, node, node.parent));
+      pages.set(node.page.path, encode(post(model, node, node.parent)));
     } else {
-      pages.set(node.page.path, plainPage(model, node));
+      pages.set(node.page.path, encode(plainPage(model, node)));
     }
   }
   addGeneratedPages(pages, generated);

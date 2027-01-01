@@ -1,3 +1,4 @@
+import { useSessionStore } from '@nix/web-foundation/lib/session-store';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -35,6 +36,31 @@ describe('saved conversation notes', () => {
     expect(writeText.mock.calls[0]?.[0]).toContain('pets.turn_failed');
     expect(writeText.mock.calls[0]?.[0]).not.toContain('The provider could not answer.');
     writeText.mockRestore();
+  });
+
+  it('keeps a late write from another account out of the shared chat', async () => {
+    const before = useSessionStore.getState();
+    const signIn = (subject: string) => {
+      before.signInSucceeded({ subject, name: subject, email: null });
+    };
+    const composer = () => screen.findByRole('textbox', { name: 'Message' });
+    try {
+      signIn('alice');
+      const first = render(Editor.render());
+      fireEvent.change(await composer(), { target: { value: 'draft for Alice' } });
+      first.unmount();
+      const staleTab = render(Editor.render());
+      expect(await composer()).toHaveValue('draft for Alice');
+      signIn('bob');
+      fireEvent.change(await composer(), { target: { value: 'last edit from Alice' } });
+      staleTab.unmount();
+      const next = render(Editor.render());
+      expect(await composer()).toHaveValue('');
+      next.unmount();
+    } finally {
+      useSessionStore.setState(before);
+      localStorage.clear();
+    }
   });
 
   it('shows persisted messages and a composer when Core permits sending', async () => {

@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Nix.Abstractions;
 using Nix.Domain.Identity;
 using Nix.Domain.Primitives;
@@ -8,6 +9,7 @@ using Nix.Features.Workspaces;
 using Nix.Integration.Tests.Harness;
 using Nix.Messaging;
 using Nix.Persistence.Workspaces;
+using Npgsql;
 
 namespace Nix.Integration.Tests.Persistence;
 
@@ -519,6 +521,124 @@ public sealed class WorkspaceAdministrationTests : IAsyncLifetime
             Assert.Equal("owner", (await store.FindPrincipalMemberAsync(
                 WorkspaceId.From(Visible), PrincipalId.From(Bob), Cancellation))?.Role);
         }
+    }
+
+    [Theory]
+    [InlineData("UPDATE workspace_member SET role = 'editor'")]
+    [InlineData("DELETE FROM workspace_member")]
+    [InlineData("suspended")]
+    [InlineData("archived")]
+    public async Task An_invitation_requires_an_active_workspace_and_a_current_owner(string loseOwnership)
+    {
+        await InsertHumanAsync(Charlie, "charlie", "charlie@example.test", verified: true);
+        var visible = WorkspaceId.From(Visible);
+        var invitationId = Guid.CreateVersion7();
+        var inviting = await _fixture.Application.BeginUnitOfWorkAsync(Context(Alice), Cancellation);
+        await using (inviting.ConfigureAwait(false))
+        {
+            Assert.Equal("pending", (await inviting.Resolve<WorkspaceAdministrationStore>().CreateInvitationAsync(
+                visible, invitationId, PrincipalId.From(Charlie), "owner", DateTimeOffset.UtcNow, Cancellation)).Invitation?.Status);
+            await inviting.CommitAsync(Cancellation);
+        }
+
+        await ExecuteAsMigratorAsync(loseOwnership switch
+        {
+            "suspended" => $"UPDATE principal SET status = 'suspended' WHERE principal_id = '{Alice:D}'",
+            "archived" => $"UPDATE workspace SET lifecycle_state = 'archived', archived_at = now() WHERE workspace_id = '{Visible:D}'",
+            _ => $"{loseOwnership} WHERE workspace_id = '{Visible:D}' AND subject_type = 'principal' AND subject_id = '{Alice:D}'",
+        });
+
+        var accepting = await _fixture.Application.BeginUnitOfWorkAsync(Context(Charlie), Cancellation);
+        await using (accepting.ConfigureAwait(false))
+        {
+            var store = accepting.Resolve<WorkspaceAdministrationStore>();
+            Assert.False(await store.AcceptInvitationAsync(visible, invitationId, DateTimeOffset.UtcNow, Cancellation));
+            Assert.Null(await store.FindPrincipalMemberAsync(visible, PrincipalId.From(Charlie), Cancellation));
+        }
+    }
+
+    [Fact]
+    public async Task Acceptance_rechecks_authority_after_a_concurrent_owner_change_commits()
+    {
+        await InsertHumanAsync(Charlie, "charlie", "charlie@example.test", verified: true);
+        var workspace = WorkspaceId.From(Visible);
+        var invitation = Guid.CreateVersion7();
+        await using (var work = await _fixture.Application.BeginUnitOfWorkAsync(Context(Alice), Cancellation))
+        {
+            var result = await work.Resolve<WorkspaceAdministrationStore>().CreateInvitationAsync(
+                workspace, invitation, PrincipalId.From(Charlie), "owner", DateTimeOffset.UtcNow, Cancellation);
+            Assert.Equal("pending", result.Invitation?.Status);
+            await work.CommitAsync(Cancellation);
+        }
+
+        await using var accepting = await _fixture.Application.BeginUnitOfWorkAsync(Context(Charlie), Cancellation);
+        var store = accepting.Resolve<WorkspaceAdministrationStore>();
+        var backend = Assert.IsType<NpgsqlConnection>(accepting.DbContext.Database.GetDbConnection());
+        await using var connection = await _fixture.OpenMigratorConnectionAsync();
+        await using var change = await connection.BeginTransactionAsync(Cancellation);
+        await RawSql.ExecuteAsync(connection, change, $"""
+            SELECT 1 FROM workspace WHERE workspace_id = '{Visible:D}' FOR UPDATE;
+            UPDATE workspace_member SET role = 'editor'
+            WHERE workspace_id = '{Visible:D}' AND subject_type = 'principal' AND subject_id = '{Alice:D}';
+            """);
+        var pending = store.AcceptInvitationAsync(workspace, invitation, DateTimeOffset.UtcNow, Cancellation);
+        try
+        {
+            await _fixture.WaitForBlockedBackendAsync(backend.ProcessID, Cancellation);
+        }
+        finally
+        {
+            await change.CommitAsync(Cancellation);
+        }
+        Assert.False(await pending);
+        Assert.Null(await store.FindPrincipalMemberAsync(workspace, PrincipalId.From(Charlie), Cancellation));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_current_group_owner_can_renew_an_invitation_and_must_still_own_it_at_acceptance(bool stillOwner)
+    {
+        await InsertHumanAsync(Charlie, "charlie", "charlie@example.test", verified: true);
+        await AddGroupMembershipAsync(Bob, "owner");
+        var workspace = WorkspaceId.From(Visible);
+        var first = Guid.CreateVersion7();
+        var renewal = Guid.CreateVersion7();
+        async Task InviteAsync(Guid actor, Guid id)
+        {
+            await using var work = await _fixture.Application.BeginUnitOfWorkAsync(Context(actor), Cancellation);
+            var administration = work.Resolve<WorkspaceAdministrationStore>();
+            var target = Assert.Single(await administration.ListInviteesAsync(workspace, null, 20, Cancellation, "charlie"));
+            Assert.True(target.CanInvite);
+            var created = await administration.CreateInvitationAsync(
+                workspace, id, PrincipalId.From(Charlie), "editor", DateTimeOffset.UtcNow, Cancellation);
+            Assert.Equal(id, created.Invitation?.InvitationId);
+            Assert.Equal(actor, created.Invitation?.InvitedByPrincipalId.Value);
+            if (actor == Bob)
+            {
+                var superseded = await administration.FindInvitationAsync(workspace, first, Cancellation);
+                Assert.Equal("revoked", superseded?.Status);
+                Assert.Equal(Alice, superseded?.InvitedByPrincipalId.Value);
+            }
+
+            await work.CommitAsync(Cancellation);
+        }
+
+        await InviteAsync(Alice, first);
+        await ExecuteAsMigratorAsync($"DELETE FROM workspace_member WHERE workspace_id = '{Visible:D}' AND subject_id = '{Alice:D}'");
+        await InviteAsync(Bob, renewal);
+        if (!stillOwner)
+        {
+            await ExecuteAsMigratorAsync($"DELETE FROM group_membership WHERE group_id = '{Editors:D}' AND principal_id = '{Bob:D}'");
+        }
+
+        await using var accepting = await _fixture.Application.BeginUnitOfWorkAsync(Context(Charlie), Cancellation);
+        var store = accepting.Resolve<WorkspaceAdministrationStore>();
+        Assert.Equal(stillOwner, await store.FindAsync(workspace, Cancellation) is not null);
+        Assert.Equal(stillOwner, (await store.ListAsync(null, null, 50, Cancellation)).Any(row => row.Id == workspace));
+        Assert.False(await store.AcceptInvitationAsync(workspace, first, DateTimeOffset.UtcNow, Cancellation));
+        Assert.Equal(stillOwner, await store.AcceptInvitationAsync(workspace, renewal, DateTimeOffset.UtcNow, Cancellation));
+        Assert.Equal(stillOwner ? "editor" : null, (await store.FindPrincipalMemberAsync(workspace, PrincipalId.From(Charlie), Cancellation))?.Role);
     }
 
     [Fact]

@@ -80,6 +80,21 @@ public sealed class MessagePetRunnerPromptTests
     }
 
     [Fact]
+    public async Task Withholding_a_reply_hides_its_whole_branch_but_not_its_siblings()
+    {
+        var root = Message(1, null, "question");
+        var hidden = Message(2, root, "private reply", settings: """{"withholdFromPets":true}""");
+        var child = Message(3, hidden, "private followup");
+        var deeper = Message(4, child, "private details");
+        var shown = Message(5, root, "public reply");
+
+        var prompt = await Build(new Tree(root, hidden, child, deeper, shown), root);
+
+        Assert.DoesNotContain("private", prompt, StringComparison.Ordinal);
+        Assert.Contains("public reply", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_locked_reply_is_left_out_of_the_thread()
     {
         var m0 = Message(1, null, "question");
@@ -184,17 +199,18 @@ public sealed class MessagePetRunnerPromptTests
         LastModifiedAt = DateTimeOffset.UnixEpoch,
     };
 
-    private static Item Message(int n, Item? parent, string text, IReadOnlyList<MessageRecipient>? to = null) => new()
+    private static Item Message(int n, Item? parent, string text, IReadOnlyList<MessageRecipient>? to = null, string? settings = null) => new()
     {
         Id = ItemId.From(new Guid(n, 0, 0, [0, 0, 0, 0, 0, 0, 0, 1])),
         TenantId = TenantId.From(new Guid("55555555-5555-4555-8555-555555555555")),
         WorkspaceId = Workspace,
         Type = MessageItem.Type,
         ParentId = parent?.Id,
+        Settings = settings,
         Seq = n * 1000L,
         Properties = JsonSerializer.Serialize(new Dictionary<string, string>
         {
-            [MessageItem.Key] = JsonSerializer.Serialize(new { text, author = new { id = Guid.Empty, kind = "person", name = "Ada" }, to = to?.Select(entry => new { kind = entry.Kind }) }),
+            [MessageItem.Key] = JsonSerializer.Serialize(new { text, author = new MessageAuthor(Actor.Value, "person", "Ada", null), to = to?.Select(entry => new { kind = entry.Kind }) }, JsonSerializerOptions.Web),
         }),
         LifecycleState = ItemLifecycleState.Active,
         CreatedBy = Actor,

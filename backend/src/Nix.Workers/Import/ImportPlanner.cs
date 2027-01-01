@@ -80,11 +80,7 @@ public static class ImportPlanner
             throw new ImportPlanException(ImportPlanException.PlanInvalid, "import plan is incomplete");
         }
         ValidatePlanFileVersions(plan.FileVersions, plan.Items);
-        var body = PlanJson.Write(plan);
-        if (body.Length > maxBytes)
-        {
-            throw new ImportPlanException(ImportPlanException.PlanInvalid, "import plan exceeds the configured byte limit");
-        }
+        var body = PlanJson.Write(plan, maxBytes);
         return (body, Convert.ToHexStringLower(SHA256.HashData(body)));
     }
 

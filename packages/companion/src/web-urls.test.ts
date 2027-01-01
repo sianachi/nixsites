@@ -27,6 +27,20 @@ describe('webGateContext', () => {
   const readOnly = (raw: string) =>
     (JSON.parse(raw) as { operation: string }).operation !== 'write';
 
+  it('keeps thread links limited to the person and completed web results', () => {
+    const ctx = webGateContext(
+      [
+        tool('list_items', '{"properties":{"url":"https://thread.test/a"}}'),
+        tool('web_search', '{"url":"https://result.test/b"}'),
+        { ...tool('web_read', '{"url":"https://failed.test/c"}'), status: 'failed' },
+      ],
+      ['read https://asked.test/d'],
+      readOnly,
+      { trustWorkspaceLinks: false },
+    );
+    expect(ctx.webKnownUrls).toEqual(new Set(['https://asked.test/d', 'https://result.test/b']));
+  });
+
   it('counts an address held in a property value read before the first write, not after', () => {
     const list = JSON.stringify({
       items: [{ properties: { source_url: 'https://fixture.nix.test/a' } }],

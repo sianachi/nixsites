@@ -371,7 +371,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
 
                     foreignSkills = await services.GetRequiredService<Nix.Features.Skills.PetSkillService>().ThreadHasForeignSkillAsync(messageId, token).ConfigureAwait(false);
                     // Only a message a person wrote from the app: a token's, or another pet's in a chain, can carry text no owner chose.
-                    autoApply = !foreignSkills && origin.TokenId is null && Parse(message) is { Author: { Kind: "person", Via: null } } && petSettings.Profiles.FirstOrDefault(profile => profile.Id == petId)?.ApplyWithoutAsking == true;
+                    autoApply = !foreignSkills && origin.TokenId is null && Parse(message) is { Author: { Kind: "person", Via: null, TokenId: null } } && petSettings.Profiles.FirstOrDefault(profile => profile.Id == petId)?.ApplyWithoutAsking == true;
                 }
 
                 var response = await Converse(services,
@@ -492,7 +492,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
             // The owner's memory mode decides: off keeps nothing, always saves at once, ask holds the fact on the turn for approval.
             // A turn on a message no person wrote from the app (a token's, or another pet's in a chain) always waits.
             var mode = settings.Settings.MemoryMode;
-            var personWrote = SavesMemoryAtOnce(foreignSkills || lockedRead, origin.TokenId is null, Parse(message) is { Author: { Kind: "person", Via: null } });
+            var personWrote = SavesMemoryAtOnce(foreignSkills || lockedRead, origin.TokenId is null, Parse(message) is { Author: { Kind: "person", Via: null, TokenId: null } });
             var held = answered && fact.Length > 0 && (mode == PetMemoryModes.Ask || mode == PetMemoryModes.Always && !personWrote) ? fact : null;
             if (answered && fact.Length > 0 && mode == PetMemoryModes.Always && personWrote)
             {
@@ -580,7 +580,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
         for (var step = 0; step < 100 && item.Type == MessageItem.Type; step++)
         {
             start = item;
-            if (Parse(item) is { Author: { Kind: "person", Via: null } })
+            if (Parse(item) is { Author: { Kind: "person", Via: null, TokenId: null } })
             {
                 break;
             }
@@ -758,6 +758,15 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
 
         var locked = await locks.LockedAmongAsync([.. walked.Select(item => item.Id), message.Id, .. under is null ? [] : new[] { under.Id }], cancellationToken).ConfigureAwait(false);
         bool Hidden(Item item) => locked.Contains(item.Id) || ItemSettings.Read(item.Settings).WithholdFromPets;
+        // Withholding covers what is below. The walk lists a message before its replies.
+        var hidden = new HashSet<ItemId>();
+        foreach (var item in walked)
+        {
+            if (Hidden(item) || item.ParentId is { } above && hidden.Contains(above))
+            {
+                hidden.Add(item.Id);
+            }
+        }
         // The message's own walk up covers `under` and everything above both.
         if (Hidden(message) || under is not null && Hidden(under)
             || await tree.IsWithheldFromPetsAsync(message.Id, cancellationToken).ConfigureAwait(false))
@@ -805,7 +814,7 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
         var thread = new StringBuilder();
         foreach (var item in Enumerable.Reverse(walked))
         {
-            if (item.Id == message.Id || Hidden(item) || Parse(item) is not { } parsed)
+            if (item.Id == message.Id || hidden.Contains(item.Id) || Parse(item) is not { } parsed)
             {
                 continue;
             }
@@ -899,6 +908,12 @@ public sealed class MessagePetRunner(IIsolatedUnitOfWork units, IHostApplication
             return "";
         }
     }
+
+    // Only the person addressing their own companion can supply links for an automatic read.
+    // Never interpret quoted thread context, author names or the prompt's prose as permission.
+    internal static string? ThreadUserText(Item message, Guid principalId) =>
+        Parse(message) is { Author: { Kind: "person", Via: null, TokenId: null } author, Text.Length: <= MessageItem.MaxTextLength } parsed
+            && author.Id == principalId ? parsed.Text : null;
 
     internal static (string Text, MessageAuthor Author, int AddressedPets)? Parse(Item item)
     {

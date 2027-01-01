@@ -29,10 +29,11 @@ spec:
           command: ["/bin/bash", "-ec"]
           args:
             - |
-              psql -v ON_ERROR_STOP=1 -d postgres \
-                -v app_password="$APP_PW" \
-                -v collab_password="$COL_PW" \
-                -v migrator_password="$MIG_PW" \
+              : "${APP_PW:?}" "${COL_PW:?}" "${MIG_PW:?}"
+              psql -X -v ON_ERROR_STOP=1 -d postgres \
+                -c '\getenv app_password APP_PW' \
+                -c '\getenv collab_password COL_PW' \
+                -c '\getenv migrator_password MIG_PW' \
                 -v db_name=nix \
                 -f /seed/seed.sql
 

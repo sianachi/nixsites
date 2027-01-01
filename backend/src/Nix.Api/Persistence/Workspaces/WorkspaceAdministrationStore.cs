@@ -626,6 +626,7 @@ public sealed partial class WorkspaceAdministrationStore(
         CancellationToken cancellationToken)
     {
         var context = Session;
+        await LockWorkspaceForOwnershipAsync(workspaceId, cancellationToken).ConfigureAwait(false);
         var query = _sql.QueryAsync<WorkspaceInvitationMutationResult, InvitationMutationMapper>(
             WorkspaceAdministrationSql.CreateInvitation, default,
             [
@@ -649,6 +650,7 @@ public sealed partial class WorkspaceAdministrationStore(
         CancellationToken cancellationToken)
     {
         var context = Session;
+        await LockWorkspaceForOwnershipAsync(workspaceId, cancellationToken).ConfigureAwait(false);
         var id = await _sql.ScalarAsync<Guid>(
             WorkspaceAdministrationSql.AcceptInvitation,
             [Uuid("tenant_id", context.TenantId.Value), Uuid("principal_id", context.PrincipalId.Value),

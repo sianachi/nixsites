@@ -3,7 +3,10 @@ import * as Y from 'yjs';
 
 import { browserStorage } from './browser-storage';
 import { clearFrecency } from './frecency';
+import { clearOpenUiState, clearUnsentDrafts } from './openui-state';
+import { clearPetDrafts } from './pet-drafts';
 import { clearRecentItems } from './recent-items';
+import { useSessionStore } from './session-store';
 import { clearSuggestionDismissals } from './suggestion-dismissals';
 
 /**
@@ -114,6 +117,17 @@ export function bodyCacheDraftEpoch(subject: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Capture once when a draft editor mounts. A late write from another tab must keep its
+ * original owner even after a different account opens the same workspace on this browser.
+ * Anonymous public forms can still restore their own draft on reload.
+ */
+export function draftStorageScope(): string {
+  const subject = useSessionStore.getState().profile?.subject;
+  if (subject === undefined) return '';
+  return JSON.stringify([subject, bodyCacheDraftEpoch(subject)]) + ':';
 }
 
 export function bodyCacheDraftCurrent(subject: string, epoch: string | null): boolean {
@@ -569,6 +583,12 @@ export async function openBodyCache(
   clearFrecency();
   clearSuggestionDismissals();
   clearRecentItems();
+  // Sign-out clears these; an expired session followed by another person never signed out.
+  if (departingSubject !== subject) {
+    clearPetDrafts();
+    clearOpenUiState();
+    clearUnsentDrafts();
+  }
   const ownsOpening = (): boolean => storage.getItem(OPENING_MARKER) === opening;
   if (typeof indexedDB !== 'undefined')
     await clearRecords(restoringOwner ? subject : undefined, undefined, ownsOpening);

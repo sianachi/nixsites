@@ -4,6 +4,22 @@ nix_read_setting() {
   sed -n "s|^$2=||p" "$1" | tail -n 1
 }
 
+# Stream role passwords to psql. Never put them in the arguments of a subprocess.
+nix_seed_passwords() {
+  local name value
+  for name in app migrator collab; do
+    value=$1
+    shift
+    [[ -n $value && $value != *$'\n'* && $value != *$'\r'* ]] || {
+      echo "A nonempty, single-line $name database password is required." >&2
+      return 1
+    }
+    value=${value//\\/\\\\}
+    value=${value//\'/\\\'}
+    printf "%s %s_password '%s'\n" '\set' "$name" "$value"
+  done
+}
+
 # Only fresh Compose and bare installs select defaults. Upgrades read the saved provider.
 nix_new_storage() {
   local origin=$1 name
@@ -200,29 +216,18 @@ nix_write_state() {
   done
 }
 
-# Use the gateway's own admin CLI. Credentials travel on stdin, outside the host
-# command line. The read-only policy is applied only to the publication bucket.
+# The read-only policy applies only to the publication bucket. Pass secrets
+# through the setup container's environment, never its command arguments.
 nix_start_versity() {
   local initialize=$1
   shift
   "$@" up -d --wait --wait-timeout 180 nix-versitygw
   if [[ -n $NIX_SITES_READ_ACCESS_KEY ]]; then
-    printf '%s\n' "$NIX_SITES_READ_ACCESS_KEY" "$NIX_SITES_READ_SECRET_KEY" |
-      "$@" exec -T nix-versitygw sh -ec '
-        IFS= read -r reader
-        IFS= read -r secret
-        [ "$reader" != "$ROOT_ACCESS_KEY" ] && [ "$secret" != "$ROOT_SECRET_KEY" ] || exit 1
-        export ADMIN_ACCESS_KEY="$ROOT_ACCESS_KEY" ADMIN_SECRET_KEY="$ROOT_SECRET_KEY"
-        admin() { versitygw admin --endpoint-url http://127.0.0.1:7070 "$@"; }
-        users=$(admin list-users)
-        action=create-user
-        if printf "%s\n" "$users" | awk -v id="$reader" "\$1 == id { found=1 } END { exit !found }"; then
-          action=update-user
-        fi
-        admin "$action" --access "$reader" --secret "$secret" --role user
-      ' >/dev/null 2>&1 || die 'Could not provision the read-only publication account.'
+    READ_SECRET_KEY="$NIX_SITES_READ_SECRET_KEY" "$@" run --rm --no-deps -T --entrypoint /bin/sh \
+      -e READ_SECRET_KEY nix-storage-init -es < "$(dirname "${BASH_SOURCE[0]}")/../seed/site-reader.sh" ||
+      die 'Could not provision the read-only publication account.'
   fi
-  "$@" run --rm --no-deps -e "NIX_INITIALIZE_STORAGE=$initialize" nix-storage-init
+  "$@" run --rm --no-deps -T -e "NIX_INITIALIZE_STORAGE=$initialize" nix-storage-init < /dev/null
 }
 
 nix_stop_retired() {

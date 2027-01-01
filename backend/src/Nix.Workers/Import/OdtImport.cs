@@ -44,7 +44,7 @@ internal static class OdtImport
         converter.AppendNotes();
         var items = new List<ImportItem>
         {
-            ImportBuild.Note("root", null, 0, source.Title, ImportBuild.Render(converter.Out)),
+            ImportBuild.Note("root", null, 0, source.Title, ImportBuild.Render(converter.Out, limits.MaxPlanBytes)),
             ImportPlanner.OriginalItem(source, MediaType, 0),
         };
         items.AddRange(converter.Images.Used.Select((asset, index) => ImportBuild.AssetItem(index + 1, asset)));
@@ -61,6 +61,7 @@ internal static class OdtImport
         private readonly Dictionary<string, Dictionary<int, (bool Ordered, int Start)>> _listStyles = ReadListStyles(roots);
         private readonly List<string> _notes = [];
         private int _cells;
+        private long _padded;
         private int _items;
 
         public List<Block> Out { get; } = [];
@@ -384,21 +385,15 @@ internal static class OdtImport
                     }
                     cells.Add(runs);
                 }
-                if (cells.Count > 0)
+                // Past the cap the partial row is dropped, as HTML does.
+                if (cells.Count > 0 && _cells <= ImportBuild.MaxCells)
                 {
                     rows.Add(new Row { Header = row.Parent?.Name.LocalName == "table-header-rows", Cells = cells });
                 }
             }
             if (rows.Count > 0)
             {
-                var width = rows.Max(row => row.Cells.Count);
-                foreach (var row in rows)
-                {
-                    while (row.Cells.Count < width)
-                    {
-                        row.Cells.Add([]);
-                    }
-                }
+                ImportBuild.PadRows(rows, ref _padded);
                 target.Add(new Block { Kind = "table", Rows = rows });
             }
         }

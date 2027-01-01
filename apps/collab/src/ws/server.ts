@@ -118,13 +118,19 @@ export function attachWebSocketServer(
   const pingMs = options.pingMs ?? 30_000;
 
   httpServer.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-    const path = new URL(request.url ?? '/', 'http://placeholder').pathname;
+    let path: string;
+    try {
+      path = new URL(request.url ?? '/', 'http://placeholder').pathname;
+    } catch {
+      // A target such as `//` does not parse, and a throw here would end the process.
+      rejectUpgrade(socket, '400 Bad Request');
+      return;
+    }
     const match = WS_PATH.exec(path);
     if (match === null) {
       // Refused before the upgrade completes: a path that is not the endpoint gets HTTP's
       // answer, not a WebSocket close code on a connection that should never have opened.
-      socket.write('HTTP/1.1 404 Not Found\r\nconnection: close\r\n\r\n');
-      socket.destroy();
+      rejectUpgrade(socket, '404 Not Found');
       return;
     }
 
@@ -135,6 +141,14 @@ export function attachWebSocketServer(
   });
 
   return wss;
+}
+
+function rejectUpgrade(socket: Duplex, status: '400 Bad Request' | '404 Not Found'): void {
+  const close = () => {
+    socket.destroy();
+  };
+  socket.once('error', close);
+  socket.end('HTTP/1.1 ' + status + '\r\nconnection: close\r\n\r\n', close);
 }
 
 function handleConnection(

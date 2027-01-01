@@ -54,6 +54,7 @@ services:
       # Consumed by the init script / seed.sql, not by the postgres image:
       NIX_PG_DB: ${NIX_PG_DB:-nix}
       NIX_PG_APP_PASSWORD: ${NIX_PG_APP_PASSWORD:-nix-dev-app}
+      NIX_PG_COLLAB_PASSWORD: ${NIX_PG_COLLAB_PASSWORD:-nix-dev-collab}
       NIX_PG_MIGRATOR_PASSWORD: ${NIX_PG_MIGRATOR_PASSWORD:-nix-dev-migrator}
     ports:
       - "127.0.0.1:${NIX_PG_PORT:-5433}:5432"

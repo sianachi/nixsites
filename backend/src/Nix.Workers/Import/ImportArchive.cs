@@ -148,7 +148,7 @@ internal static partial class ImportArchive
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"files/{itemId}/{version}.bin");
 
     public static ZipArchiveEntry? Find(ZipArchive archive, string name) =>
-        archive.Entries.FirstOrDefault(entry => entry.FullName == name);
+        archive.GetEntry(name);
 
     public static byte[] ReadEntry(ZipArchive archive, string name, long maxBytes)
     {

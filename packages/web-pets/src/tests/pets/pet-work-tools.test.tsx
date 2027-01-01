@@ -437,6 +437,53 @@ describe('companion work approvals', () => {
     },
   );
 
+  it('asks for thread links from failed tools even when another web result can run automatically', async () => {
+    const known = 'https://result.test/page';
+    const other = 'https://unverified.test/page';
+    const base = runtime.tools?.[0];
+    if (!base) throw new Error('Expected a tool fixture.');
+    const call = (operation: string, query: string) =>
+      JSON.stringify({ ...JSON.parse(base.arguments), operation, query, title: '' });
+    const tools = [
+      {
+        ...base,
+        id: 'failed',
+        arguments: call('web_search', 'first search'),
+        status: 'failed' as const,
+        result: JSON.stringify({ url: other }),
+      },
+      {
+        ...base,
+        id: 'completed',
+        arguments: call('web_search', 'second search'),
+        status: 'completed' as const,
+        result: JSON.stringify({ url: known }),
+      },
+      { ...base, id: 'needs-review', arguments: call('web_read', other) },
+      { ...base, id: 'known', arguments: call('web_read', known) },
+    ];
+    client.query.mockResolvedValueOnce({ petsReadWeb: 'on' });
+    client.execute.mockImplementationOnce(() => new Promise(() => undefined));
+    const pending = vi.fn();
+    render(
+      <PetWorkTools
+        client={client as unknown as NixClient}
+        runtime={{ ...runtime, tools }}
+        workspaceId="11111111-1111-4111-8111-111111111111"
+        petId="22222222-2222-4222-8222-222222222222"
+        messageId="33333333-3333-4333-8333-333333333333"
+        onChange={vi.fn()}
+        onNeedsDecisionChange={pending}
+      />,
+      { wrapper: MemoryRouter },
+    );
+    await waitFor(() => {
+      expect(pending).toHaveBeenLastCalledWith(['needs-review']);
+    });
+    expect(client.execute).toHaveBeenCalledTimes(1);
+    expect(client.execute.mock.calls[0]?.[0]).toMatchObject({ body: { toolId: 'known' } });
+  });
+
   it('moves focus to the row after choosing List items', async () => {
     const readRuntime = {
       ...runtime,

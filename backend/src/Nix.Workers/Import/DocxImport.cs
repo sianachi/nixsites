@@ -38,11 +38,17 @@ internal static class DocxImport
             notes[key] = text;
         }
         var assets = new Dictionary<string, (string SourceId, ImportFile File)>(StringComparer.Ordinal);
+        // Each member is inspected once, however many relationships name it.
+        var inspected = new Dictionary<string, ImportFile?>(StringComparer.Ordinal);
         foreach (var (relationId, target) in imageTargets)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var entry = ImportArchive.Find(archive, target);
-            if (entry is not null && InspectAsset(entry, target[(target.LastIndexOf('/') + 1)..], cancellationToken) is { } file)
+            if (!inspected.TryGetValue(target, out var file))
+            {
+                var entry = ImportArchive.Find(archive, target);
+                inspected[target] = file = entry is null ? null : InspectAsset(entry, target[(target.LastIndexOf('/') + 1)..], cancellationToken);
+            }
+            if (file is not null)
             {
                 assets[relationId] = (string.Empty, file);
             }
@@ -65,13 +71,9 @@ internal static class DocxImport
         }
         parser.Parse(document);
         parser.AppendNotes();
-        if (parser.Blocks.Count == 0)
-        {
-            parser.Blocks.Add(new Block { Kind = "paragraph" });
-        }
         var items = new List<ImportItem>
         {
-            ImportPlanner.NoteItem("root", null, 0, source.Title, new ImportBody { Encoding = "nix-render", Render = WorkerJson.Parse(RenderJson.Write(parser.Blocks)) }),
+            ImportPlanner.NoteItem("root", null, 0, source.Title, ImportBuild.Render(parser.Blocks, limits.MaxPlanBytes)),
             ImportPlanner.OriginalItem(source, MediaType, 0),
         };
         for (var index = 0; index < parser.UsedAssets.Count; index++)
@@ -379,6 +381,7 @@ internal static class DocxImport
         private HashSet<string> _runMarks = new(StringComparer.Ordinal);
         private Table? _table;
         private int _tableDepth;
+        private int _tableCells;
         private Paragraph? _paragraph;
         private string _hyperlink = string.Empty;
         private bool? _pendingTask;
@@ -670,6 +673,10 @@ internal static class DocxImport
                 case "tc":
                     if (_table is not null && _tableDepth == 1)
                     {
+                        if (++_tableCells > ImportBuild.MaxCells)
+                        {
+                            throw new ImportPlanException($"DOCX tables exceed {ImportBuild.MaxCells} cells");
+                        }
                         if (_table.CurrentCell.Count == 0)
                         {
                             _table.CurrentCell.Add(new Block { Kind = "paragraph" });
@@ -845,9 +852,9 @@ internal static class DocxImport
             {
                 _lists.RemoveAt(_lists.Count - 1);
             }
-            foreach (var key in _counts.Keys.Where(key => key.NumId == numId && key.Level > level).ToList())
+            for (var deeper = level + 1; deeper <= MaxListLevel; deeper++)
             {
-                _counts.Remove(key);
+                _counts.Remove((numId, deeper));
             }
             var item = new ListItem { Blocks = [content], Checked = task };
             var seen = _counts.GetValueOrDefault((numId, level));
@@ -949,7 +956,7 @@ internal static class DocxImport
 /// <summary>Writes a render tree, leaving out every member that holds nothing.</summary>
 internal static class RenderJson
 {
-    public static byte[] Write(IList<Block> blocks) => WorkerJson.Write(writer =>
+    public static byte[] Write(IList<Block> blocks, long maxBytes) => WorkerJson.Write(writer =>
     {
         writer.WriteStartObject();
         writer.WriteString("format", RenderTree.Format);
@@ -959,7 +966,7 @@ internal static class RenderJson
         writer.WriteStartArray("losses");
         writer.WriteEndArray();
         writer.WriteEndObject();
-    });
+    }, maxBytes);
 
     private static void Blocks(Utf8JsonWriter writer, IList<Block>? blocks)
     {

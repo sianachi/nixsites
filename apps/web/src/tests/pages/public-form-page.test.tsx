@@ -1,5 +1,5 @@
 import { createNixClient } from '@nix/api-client';
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiClientOverrideProvider } from '@nix/web-platform/api/api-client-provider';
 import type { PublicForm } from '../../pages/public-form-api';
 import { PublicFormPage } from '../../pages/public-form-page';
+import { useSessionStore } from '@nix/web-foundation/lib/session-store';
 import { setZenMode } from '@nix/web-foundation/lib/zen-mode';
 import { renderAt } from '@nix/web-editor/testing/render-with-router';
 
@@ -80,6 +81,8 @@ async function fillAnswer(): Promise<void> {
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
+  useSessionStore.getState().signedOut();
   setZenMode(false);
 });
 
@@ -154,7 +157,7 @@ describe('public form responses', () => {
     expect(submit).toHaveBeenCalledTimes(2);
     expect(screen.getByText('What you sent')).toBeInTheDocument();
     expect(screen.getByText('A good day')).toBeInTheDocument();
-    expect(localStorage.getItem('nix.public-form.public-token')).toBeNull();
+    expect(sessionStorage.getItem('nix.public-form.public-token')).toBeNull();
   });
 
   it('sends only once when a respondent taps again while waiting', async () => {
@@ -193,8 +196,8 @@ describe('public form responses', () => {
       failure.mockRestore();
     }
     await user.click(screen.getByRole('button', { name: 'Retry saving draft' }));
-    expect(await screen.findByText(/Draft saved on this device/)).toBeVisible();
-    expect(localStorage.getItem('nix.public-form.public-token')).toContain('A good day');
+    expect(await screen.findByText(/Draft saved in this tab/)).toBeVisible();
+    expect(sessionStorage.getItem('nix.public-form.public-token')).toContain('A good day');
     expect(submit).not.toHaveBeenCalled();
   });
 
@@ -202,15 +205,15 @@ describe('public form responses', () => {
     const user = userEvent.setup();
     renderForm(vi.fn());
     await fillAnswer();
-    expect(await screen.findByText(/Draft saved on this device/)).toBeVisible();
+    expect(await screen.findByText(/Draft saved in this tab/)).toBeVisible();
     const answer = screen.getByRole('textbox', { name: 'How was today?' });
     await user.type(answer, ' so far');
     expect(answer).toHaveValue('A good day so far');
     expect(screen.queryByText(/Draft saved/)).toBeNull();
     expect(screen.getByText(/Leave the field/)).toBeVisible();
     await user.tab();
-    expect(await screen.findByText(/Draft saved on this device/)).toBeVisible();
-    expect(localStorage.getItem('nix.public-form.public-token')).toContain('A good day so far');
+    expect(await screen.findByText(/Draft saved in this tab/)).toBeVisible();
+    expect(sessionStorage.getItem('nix.public-form.public-token')).toContain('A good day so far');
   });
 
   it('keeps Yes, No and unanswered distinct in review, submission and receipt', async () => {
@@ -260,23 +263,62 @@ describe('public form responses', () => {
     expect(response.answers).toEqual({ answer: 'A good day', yes: true, no: false });
   });
 
-  it('keeps a draft of typed answers on this device and restores only known fields', async () => {
+  it('never reopens a legacy anonymous draft from device storage', async () => {
+    const key = 'nix.public-form.public-token';
+    const legacy = JSON.stringify({ answers: { answer: 'Someone else' }, page: 0 });
+    localStorage.setItem(key, legacy);
+    renderForm(vi.fn());
+    expect(await screen.findByRole('textbox', { name: 'How was today?' })).toHaveValue('');
+    await fillAnswer();
+    expect(sessionStorage.getItem(key)).toContain('A good day');
+    expect(localStorage.getItem(key)).toBe(legacy);
+  });
+
+  it('waits for the session and replaces the open response when the account changes', async () => {
+    const session = useSessionStore.getState();
+    sessionStorage.setItem(
+      'nix.public-form.public-token',
+      JSON.stringify({ answers: { answer: 'Earlier visitor' }, page: 0 }),
+    );
+    session.signInStarted();
+    renderForm(vi.fn());
+    expect(screen.queryByRole('textbox')).toBeNull();
+    const first = { subject: 'one', name: 'One', email: null };
+    act(() => {
+      session.signInSucceeded(first);
+    });
+    expect(await screen.findByRole('textbox', { name: 'How was today?' })).toHaveValue('');
+    await fillAnswer();
+    expect(await screen.findByText(/Draft saved on this device/)).toBeVisible();
+    act(() => {
+      session.signInSucceeded({ ...first, subject: 'two' });
+    });
+    expect(await screen.findByRole('textbox', { name: 'How was today?' })).toHaveValue('');
+    act(() => {
+      session.signInSucceeded(first);
+    });
+    expect(await screen.findByRole('textbox', { name: 'How was today?' })).toHaveValue(
+      'A good day',
+    );
+  });
+
+  it('keeps anonymous answers in this tab and restores only known fields', async () => {
     const submit = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
     const { unmount } = renderForm(submit);
     await fillAnswer();
-    const stored = JSON.parse(localStorage.getItem('nix.public-form.public-token') ?? 'null') as {
+    const stored = JSON.parse(sessionStorage.getItem('nix.public-form.public-token') ?? 'null') as {
       answers: Record<string, unknown>;
     };
     expect(stored.answers).toEqual({ answer: 'A good day' });
     unmount();
 
-    localStorage.setItem(
+    sessionStorage.setItem(
       'nix.public-form.public-token',
       JSON.stringify({ answers: { answer: 'Restored', other: 'x' }, page: 0 }),
     );
     renderForm(submit);
     expect(await screen.findByRole('textbox', { name: 'How was today?' })).toHaveValue('Restored');
-    expect(screen.getByText('We kept your earlier answers on this device.')).toBeInTheDocument();
+    expect(screen.getByText('We kept your earlier answers in this tab.')).toBeInTheDocument();
   });
 
   it('lists missing answers with a link that focuses the field', async () => {

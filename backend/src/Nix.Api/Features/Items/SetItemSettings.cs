@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Mvc;
 using Nix.Abstractions;
 using Nix.Domain.Items;
 using Nix.Domain.Primitives;
-using Nix.Errors;
 using Nix.Features.Workspaces;
 using Nix.Messaging;
 
@@ -25,7 +24,8 @@ public sealed record SetItemSettings(ItemId ItemId, bool? Comments, bool? Sugges
     : ICommand<Item>;
 
 /// <summary>Handles <see cref="SetItemSettings"/>.</summary>
-public sealed class SetItemSettingsHandler(IItemTree tree, IVisibleItems visible)
+public sealed class SetItemSettingsHandler(
+    IItemTree tree, IVisibleItems visible, IPublicLinkStore workspaces, AccessTokenSessionContext credential)
     : ICommandHandler<SetItemSettings, Item>
 {
     /// <inheritdoc />
@@ -40,6 +40,14 @@ public sealed class SetItemSettingsHandler(IItemTree tree, IVisibleItems visible
         }
 
         var item = lookup.Value;
+        // Check visibility first. Turning off review can expose the newest upload on a public note,
+        // so the caller must be allowed to approve a version in this item's workspace.
+        if (command.ReviewStates is not null
+            && (await workspaces.FindWorkspaceAsync(item.WorkspaceId, cancellationToken).ConfigureAwait(false) is not { } workspace
+                || !AgentPolicyGate.MayChangeVersionState(credential, workspace)))
+        {
+            return Result.Failure<Item>(new("items.review_states_forbidden", "This credential may not change review states in this workspace."));
+        }
 
         if (command.Comments is null && command.Suggesting is null && command.ReviewStates is null && command.FullWidth is null
             && command.HideChildren is null)
@@ -81,24 +89,8 @@ internal static class SetItemSettingsEndpoint
         Guid itemId,
         SetItemSettingsRequest request,
         HttpContext httpContext,
-        [FromServices] NixDispatcher dispatcher,
-        [FromServices] IItemTree tree,
-        [FromServices] IPublicLinkStore workspaces,
-        [FromServices] AccessTokenSessionContext credential)
+        [FromServices] NixDispatcher dispatcher)
     {
-        // [SEC] Turning review states off makes a public note serve a file's newest upload unapproved,
-        // so it is held to the same gate as approving a version.
-        if (request.ReviewStates is not null
-            && await tree.FindAsync(ItemId.From(itemId), httpContext.RequestAborted).ConfigureAwait(false) is { } item
-            && (await workspaces.FindWorkspaceAsync(item.WorkspaceId, httpContext.RequestAborted).ConfigureAwait(false)
-                is not { } workspace
-                || !AgentPolicyGate.MayChangeVersionState(credential, workspace)))
-        {
-            return TypedResults.Problem(ApiProblem.Create(
-                httpContext, 403, "items.review_states_forbidden", "Not allowed",
-                "This credential may not change review states in this workspace."));
-        }
-
         var result = await dispatcher
             .SendAsync<SetItemSettings, Item>(
                 new SetItemSettings(ItemId.From(itemId), request.Comments, request.Suggesting, request.ReviewStates, request.FullWidth, request.HideChildren),

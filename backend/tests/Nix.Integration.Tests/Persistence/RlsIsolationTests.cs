@@ -55,6 +55,49 @@ public sealed class RlsIsolationTests : IAsyncLifetime
         Assert.All(betaRows, row => Assert.Equal(TestTenants.Beta, row.TenantId));
     }
 
+    [Theory]
+    [InlineData("personal_access_token")]
+    [InlineData("browser_session")]
+    [InlineData("canvas_library")]
+    public async Task A_personal_row_is_hidden_from_a_second_person_in_the_same_tenant(string table)
+    {
+        var seed = M0SchemaSeed.Alpha;
+        await M0SchemaSeed.SeedBothTenantsAsync(_fixture);
+        async Task<long> VisibleToAsync(Guid principal)
+        {
+            var work = await _fixture.Application.BeginUnitOfWorkAsync(
+                NixSessionContext.ForTenant(Nix.Domain.Tenancy.TenantId.From(seed.TenantId), Nix.Domain.Identity.PrincipalId.From(principal)), Cancellation);
+            await using (work.ConfigureAwait(false))
+            {
+#pragma warning disable EF1002 // The table name comes from the cases above.
+                return await work.Resolve<NixDbContext>().Database
+                    .SqlQueryRaw<long>($"SELECT count(*) AS \"Value\" FROM {table}").SingleAsync(Cancellation);
+#pragma warning restore EF1002
+            }
+        }
+
+        var other = Guid.CreateVersion7();
+        var options = new DbContextOptionsBuilder<NixDbContext>().UseNpgsql(_fixture.MigratorConnectionString).Options;
+        await using var context = new NixDbContext(options);
+        await context.Database.ExecuteSqlAsync($"""
+            INSERT INTO principal (tenant_id, principal_id, external_subject, kind, display_name, status)
+            VALUES ({seed.TenantId}, {other}, 'second-user', 'user', 'Second user', 'active')
+            """, Cancellation);
+        Assert.Equal(1, await VisibleToAsync(seed.PrincipalId));
+        Assert.Equal(0, await VisibleToAsync(other));
+
+        await using var work = await _fixture.Application.BeginUnitOfWorkAsync(
+            NixSessionContext.ForTenant(Nix.Domain.Tenancy.TenantId.From(seed.TenantId), Nix.Domain.Identity.PrincipalId.From(other)), Cancellation);
+#pragma warning disable EF1002 // The table name comes from the cases above.
+        Assert.Equal(0, await work.DbContext.Database.ExecuteSqlRawAsync($"UPDATE {table} SET principal_id = principal_id", Cancellation));
+
+        await using var owner = await _fixture.Application.BeginUnitOfWorkAsync(TestTenants.AlphaContext, Cancellation);
+        var denied = await Assert.ThrowsAsync<PostgresException>(() => owner.DbContext.Database.ExecuteSqlRawAsync(
+            $"UPDATE {table} SET principal_id = @recipient", [new NpgsqlParameter("recipient", other)], Cancellation));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, denied.SqlState);
+#pragma warning restore EF1002
+    }
+
     [Fact]
     public async Task A_tenant_with_no_rows_sees_nothing_rather_than_everything()
     {

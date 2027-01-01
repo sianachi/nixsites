@@ -57,6 +57,8 @@ export interface Request {
   conversationItemId: string;
   /** The chat message whose thread this turn answers: its own conversation, with the ordinary tools. */
   messageId: string;
+  /** Core supplies only the addressing person's words, separately from the quoted thread. */
+  threadUserText: string;
   sourceWorkspaceIds: string[];
   earlierMessages: Message[];
   readOnly: boolean;
@@ -121,6 +123,7 @@ export function emptyRequest(): Request {
     rootItemId: '',
     conversationItemId: '',
     messageId: '',
+    threadUserText: '',
     sourceWorkspaceIds: [],
     earlierMessages: [],
     readOnly: false,

@@ -126,6 +126,15 @@ nix_manifest() {
   awk -v flags="$flags" '
     /^# if / { if (block) exit 1; block=1; skip=!index(flags," " $3 " "); next }
     /^# end$/ { if (!block) exit 1; block=0; skip=0; next }
+    !skip && /^ +# include site-reader\.sh$/ {
+      indent = substr($0, 1, index($0, "#") - 1)
+      while ((result = getline line < "deploy/seed/site-reader.sh") > 0) {
+        print indent line
+        included = 1
+      }
+      if (result < 0 || !included) exit 1
+      next
+    }
     !skip { print }
     END { if (block) exit 1 }
   ' "$1"

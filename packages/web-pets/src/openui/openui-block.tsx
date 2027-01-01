@@ -1,3 +1,4 @@
+import { draftStorageScope } from '@nix/web-foundation/lib/body-cache';
 import {
   BuiltinActionType,
   createParser,
@@ -181,7 +182,9 @@ export default function OpenUiBlock({
   const client = useOptionalApiClient();
   const navigate = useNavigate();
   const [parsed, setParsed] = useState<ParseResult | null>(null);
-  const [startState] = useState(() => initialState ?? storedState(stateKey));
+  const [draftScope] = useState(draftStorageScope);
+  const storageKey = stateKey === undefined ? undefined : draftScope + stateKey;
+  const [startState] = useState(() => initialState ?? storedState(storageKey));
   const state = useRef<Record<string, unknown>>(startState ?? {});
   const block = useRef<HTMLDivElement | null>(null);
   // The state to save, captured when "Save as artifact" is pressed; null while not saving.
@@ -274,7 +277,7 @@ export default function OpenUiBlock({
           {...(startState === undefined ? {} : { initialState: startState })}
           onStateUpdate={(next) => {
             state.current = next;
-            if (stateKey !== undefined) storeState(stateKey, next);
+            if (storageKey !== undefined) storeState(storageKey, next);
             onStateChange?.(next);
           }}
           publishObservability={false}

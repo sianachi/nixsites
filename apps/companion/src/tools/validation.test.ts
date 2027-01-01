@@ -189,6 +189,17 @@ describe('message turns', () => {
     );
     expect(conversationKey(plain)).toBe(`${plain.workspaceId}-${plain.petId}`);
   });
+  it('accepts bounded author text only on a message send and defaults to no trusted text', () => {
+    const message = request({ messageId: IDS.item, threadUserText: 'a'.repeat(16_000) });
+    expect(validRequest(message)).toBe(true);
+    expect(validRequest({ ...message, messageId: '' })).toBe(false);
+    expect(validRequest({ ...message, operation: 'read' })).toBe(false);
+    expect(validRequest({ ...message, threadUserText: message.threadUserText + 'a' })).toBe(false);
+    const legacy = JSON.stringify({ ...message, threadUserText: undefined });
+    expect(parseRequest(legacy)?.threadUserText).toBe('');
+    expect(parseRequest(JSON.stringify({ ...message, threadUserText: 1 }))).toBeNull();
+  });
+
   it('refuse a message id that is not a UUID or that mixes with another conversation scope', () => {
     expect(validRequest(request({ messageId: 'nope' }))).toBe(false);
     expect(validRequest(request({ messageId: IDS.item, rootItemId: IDS.item }))).toBe(false);
