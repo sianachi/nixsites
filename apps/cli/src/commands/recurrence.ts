@@ -199,6 +199,8 @@ export async function runCalendar(
         containerTitle: entry.containerTitle,
         dateProperty: entry.dateProperty,
         value: entry.value,
+        endProperty: entry.endProperty,
+        endValue: entry.endValue,
         kind: entry.kind,
         generated: entry.generated,
         completed: entry.completed,

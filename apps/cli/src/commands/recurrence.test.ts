@@ -277,8 +277,10 @@ describe('nixctl calendar', () => {
               containerId: '33333333-3333-4333-8333-333333333333',
               containerTitle: 'Board',
               dateProperty: 'due',
-              value: '2026-08-05',
-              kind: 'date',
+              value: '2026-08-05T09:00:00+01:00[Europe/London]',
+              endProperty: 'ends',
+              endValue: '2026-08-05T10:00:00+01:00[Europe/London]',
+              kind: 'timestamp',
               generated: false,
               completed: null,
             },
@@ -349,8 +351,19 @@ describe('nixctl calendar', () => {
     };
 
     expect(printed.entries).toHaveLength(2);
-    expect(printed.entries[0]).toMatchObject({ generated: false, completed: null });
-    expect(printed.entries[1]).toMatchObject({ generated: true, completed: false });
+    expect(printed.entries[0]).toMatchObject({
+      generated: false,
+      completed: null,
+      value: '2026-08-05T09:00:00+01:00[Europe/London]',
+      endProperty: 'ends',
+      endValue: '2026-08-05T10:00:00+01:00[Europe/London]',
+    });
+    expect(printed.entries[1]).toMatchObject({
+      generated: true,
+      completed: false,
+      endProperty: null,
+      endValue: null,
+    });
     expect(printed.entriesTruncated).toBe(true);
     expect(printed.seriesTruncated).toBe(true);
     expect(printed.unplaceableCount).toBe(4);

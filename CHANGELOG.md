@@ -72,6 +72,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- `nixctl calendar` prints `endProperty` and `endValue`, so a timed or multi-day entry keeps its end.
 - Removing a habit check-in over MCP, and any other MCP action Nix answers without content, now returns a confirmation instead of “Invalid tools/call result”. Reads over MCP show a change as soon as it is saved, not the previous value.
 - MCP tool search labels read-only matches and distinguishes reading a habit’s status from changing it.
 - Testing a disabled automation now tells you when conditions were skipped. Use `nixctl automations test <ruleId> --simulate-disabled` or `simulateDisabled` with MCP or the API to preview a sample without enabling the rule or running any actions.
