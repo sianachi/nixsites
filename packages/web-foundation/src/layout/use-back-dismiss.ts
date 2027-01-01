@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { useEffect, useRef } from 'react';
 
+import { stepBack } from '../lib/view-transition';
+
 const overlayMarkerSchema = z.object({ nixOverlay: z.string() });
 
 /**
@@ -56,7 +58,7 @@ export function useBackDismiss(open: boolean, dismiss: () => void): void {
         overlayMarkerSchema.safeParse(window.history.state).data?.nixOverlay === marker &&
         window.location.href === originalUrl
       )
-        window.history.back();
+        stepBack();
     };
   }, [open]);
 }

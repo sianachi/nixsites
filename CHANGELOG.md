@@ -72,6 +72,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- Choosing an item in the Explorer on a phone no longer sometimes opens its tab while the previous item stays on screen.
 - A `.nix` export of an item or branch inside another item can be imported again. Nested exports made before this fix also import, with the exported item at the top.
 - `nixctl item create --idempotency-key` and `create_item` over MCP say the key is a UUID, and refuse anything else before sending the request.
 - `nixctl calendar` prints `endProperty` and `endValue`, so a timed or multi-day entry keeps its end.

@@ -19,6 +19,30 @@ const COMMIT_TIMEOUT_MS = 250;
 
 let settlePending: (() => void) | null = null;
 
+/** The step back a closing overlay asked for, until the browser has taken it. */
+let steppingBack: Promise<void> | null = null;
+
+/**
+ * Steps back past a closing overlay's own history entry. The browser takes the step later, and an
+ * address pushed before then is the one it steps back from, which would undo that navigation - so
+ * a navigation in a view transition waits for it.
+ */
+export function stepBack(): void {
+  const step = new Promise<void>((resolve) => {
+    const settle = (): void => {
+      clearTimeout(timer);
+      window.removeEventListener('popstate', settle);
+      if (steppingBack === step) steppingBack = null;
+      resolve();
+    };
+    // A step the browser refuses never reports back; the navigation must still happen.
+    const timer = setTimeout(settle, 1_000);
+    window.addEventListener('popstate', settle);
+  });
+  steppingBack = step;
+  window.history.back();
+}
+
 /** Called by the shell once a new location has committed, ending the transition waiting on it. */
 export function viewCommitted(): void {
   const settle = settlePending;
@@ -46,7 +70,10 @@ export function withViewTransition(update: () => void): ViewTransition | undefin
           resolve();
         }
         settlePending = settle;
-        update();
+        // The browser runs this a frame later, when the drawer the click closed may still be
+        // stepping back through history.
+        if (steppingBack === null) update();
+        else void steppingBack.then(update);
       }),
   );
   // A newer transition can skip the animation while its state change still completes.

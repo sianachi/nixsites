@@ -1,8 +1,9 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { useBackDismiss } from '../../layout/use-back-dismiss';
+import { withViewTransition } from '../../lib/view-transition';
 
 /** Waits for a real `popstate` to have actually run, rather than asserting immediately: the
  * `history.back()` a hook's own cleanup runs (to remove its entry once it closes by its own
@@ -148,6 +149,61 @@ describe('useBackDismiss', () => {
     });
     await waitFor(() => {
       expect(screen.getByLabelText('Drawer')).toHaveTextContent('false');
+    });
+  });
+});
+
+function Drawer() {
+  const [open, setOpen] = useState(true);
+  useBackDismiss(open, () => {
+    setOpen(false);
+  });
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        withViewTransition(() => {
+          window.history.pushState(null, '', '/?item=new');
+        });
+        setOpen(false);
+      }}
+    >
+      Choose
+    </button>
+  );
+}
+
+describe('choosing an item in a drawer that closes', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(document, 'startViewTransition');
+  });
+
+  it('keeps the chosen item when the browser takes the drawer’s step back late', async () => {
+    window.history.replaceState(null, '', '/?item=old');
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    // The browser runs the callback later, and takes the step back later still.
+    Object.assign(document, {
+      startViewTransition: (run: () => unknown) => {
+        setTimeout(run, 0);
+        return { ready: Promise.resolve() };
+      },
+    });
+    const back = window.history.back.bind(window.history);
+    vi.spyOn(window.history, 'back').mockImplementation(() => {
+      setTimeout(back, 20);
+    });
+    render(<Drawer />);
+    const stepped = waitForPopstate();
+
+    act(() => {
+      screen.getByRole('button', { name: 'Choose' }).click();
+    });
+
+    await stepped;
+    await waitFor(() => {
+      expect(window.location.search).toBe('?item=new');
     });
   });
 });
