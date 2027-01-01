@@ -257,39 +257,39 @@ function Introduction({ demo }: { readonly demo: boolean }): ReactNode {
             <ReleaseLink />
           </div>
         </div>
-        <Text
-          as="h1"
-          id="home-title"
-          aria-label="Welcome to YOUR workspace"
-          variant="h1"
-          className="mx-auto mt-9 grid w-fit grid-cols-[auto_auto] items-end gap-x-3 font-bold text-[length:min(var(--text-2xl)*1.7,10.4vw)] leading-none sm:mt-0 sm:block sm:text-[length:min(var(--text-2xl)*2.4,6vw)]"
-        >
-          <span className="col-start-2">Welcome to</span>{' '}
-          <span className="relative inline-block">
-            <button
-              type="button"
-              className={cn(
-                'absolute bottom-3/4 left-1/2 w-2/3 -translate-x-1/2 cursor-pointer rounded-full transition-transform motion-safe:hover:-translate-y-1 active:scale-95',
-                focusRing,
-              )}
-              title="Choose your companion"
-              aria-label="Choose your companion"
-              onClick={() => {
-                setDialog('companion');
-              }}
-            >
-              <img
-                src="/landing/calico.webp"
-                width={426}
-                height={410}
-                alt=""
-                className="w-full select-none"
-              />
-            </button>
-            <span className="contrast-200">YOUR</span>
-          </span>{' '}
-          <span>workspace</span>
-        </Text>
+        <h1 id="home-title" aria-label="Welcome to YOUR workspace">
+          <Text
+            as="span"
+            variant="h1"
+            className="mx-auto mt-9 grid w-fit grid-cols-[auto_auto] items-end gap-x-3 font-bold text-[length:min(var(--text-2xl)*1.7,10.4vw)] leading-none sm:mt-0 sm:block sm:text-[length:min(var(--text-2xl)*2.4,6vw)]"
+          >
+            <span className="col-start-2">Welcome to</span>{' '}
+            <span className="relative inline-block">
+              <button
+                type="button"
+                className={cn(
+                  'absolute bottom-3/4 left-1/2 w-2/3 -translate-x-1/2 cursor-pointer rounded-full transition-transform motion-safe:hover:-translate-y-1 active:scale-95',
+                  focusRing,
+                )}
+                title="Choose your companion"
+                aria-label="Choose your companion"
+                onClick={() => {
+                  setDialog('companion');
+                }}
+              >
+                <img
+                  src="/landing/calico.webp"
+                  width={426}
+                  height={410}
+                  alt=""
+                  className="w-full select-none"
+                />
+              </button>
+              <span className="contrast-200">YOUR</span>
+            </span>{' '}
+            <span>workspace</span>
+          </Text>
+        </h1>
         <Text
           as="p"
           variant="body"
