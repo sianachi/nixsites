@@ -4,7 +4,7 @@ import { search, type SearchHit } from '@nix/api-client';
 import { FilePlus, FileText, Search } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
-import { useApiClient } from '@nix/web-platform/api/api-client-provider';
+import { useOptionalApiClient } from '@nix/web-platform/api/api-client-provider';
 import { useHiddenItemPredicate } from '@nix/web-collections/items/use-hidden-items';
 import { filterCommands, type PaletteCommand } from './commands';
 
@@ -54,6 +54,8 @@ const RESULT_LIMIT = 20;
 const MINIMUM_QUERY = 3;
 
 export interface CommandPaletteProps {
+  /** The public homepage searches only the temporary project in this tab. */
+  readonly localItems?: readonly { id: string; title: string; body: string }[];
   readonly open: boolean;
   readonly preserveQuery?: boolean;
   readonly commands: readonly PaletteCommand[];
@@ -69,7 +71,8 @@ export interface CommandPaletteProps {
 
 export function CommandPalette(props: CommandPaletteProps): ReactNode {
   const { open, commands, onSelectItem, onClose, onCreateNote, preserveQuery = false } = props;
-  const client = useApiClient();
+  const client = useOptionalApiClient();
+  const localItems = props.localItems;
   const isHidden = useHiddenItemPredicate();
   const narrow = useDrawerNavigation();
   const [query, setQuery] = useState('');
@@ -92,7 +95,7 @@ export function CommandPalette(props: CommandPaletteProps): ReactNode {
   const needle = (commandOnly ? query.trimStart().slice(1) : query).trim();
 
   useEffect(() => {
-    if (!open || commandOnly || needle.length < MINIMUM_QUERY) {
+    if (!client || localItems || !open || commandOnly || needle.length < MINIMUM_QUERY) {
       return;
     }
 
@@ -128,17 +131,23 @@ export function CommandPalette(props: CommandPaletteProps): ReactNode {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [client, needle, open, commandOnly]);
+  }, [client, localItems, needle, open, commandOnly]);
 
   const current = !commandOnly && answer !== null && answer.query === needle ? answer : null;
-  const allHits = current?.hits ?? EMPTY_HITS;
-  const hits = allHits.filter((hit) => !isHidden(hit.id, hit.workspaceId));
+  const results = current?.hits ?? EMPTY_HITS;
+  const local = localItems?.filter(
+    (item) =>
+      !commandOnly && (item.title + ' ' + item.body).toLowerCase().includes(needle.toLowerCase()),
+  );
+  const allHits = local ?? results;
+  const hits = local ?? results.filter((hit) => !isHidden(hit.id, hit.workspaceId));
   const matched = filterCommands(commands, needle);
 
   // In flight, and said out loud regardless of how many options happen to be showing. Carried by
   // `emptyMessage` alone, this was invisible whenever a command matched: type "n", the item results
   // for the previous query vanish because they answer a different needle, and nothing explains why.
-  const searching = !commandOnly && needle.length >= MINIMUM_QUERY && current === null;
+  const searching =
+    !localItems && !commandOnly && needle.length >= MINIMUM_QUERY && current === null;
 
   // Commands first, then items, in one list. The index into it is what the keyboard walks, so the
   // two kinds are told apart on the way out rather than on the way in.
@@ -208,11 +217,19 @@ export function CommandPalette(props: CommandPaletteProps): ReactNode {
           aria-controls={listbox.id}
           aria-activedescendant={listbox.activeOptionId}
           aria-label={
-            onCreateNote === undefined ? 'Search all workspaces' : 'Open or create in a new tab'
+            localItems
+              ? 'Search this workspace'
+              : onCreateNote === undefined
+                ? 'Search all workspaces'
+                : 'Open or create in a new tab'
           }
           aria-describedby={instructionsId}
           placeholder={
-            onCreateNote === undefined ? 'Search all workspaces' : 'Open or create in a new tab'
+            localItems
+              ? 'Search this workspace'
+              : onCreateNote === undefined
+                ? 'Search all workspaces'
+                : 'Open or create in a new tab'
           }
           value={query}
           onChange={(event) => {
@@ -236,13 +253,15 @@ export function CommandPalette(props: CommandPaletteProps): ReactNode {
               ? `No commands match “${needle}”.`
               : needle.length === 0
                 ? 'Type to search across all workspaces, or start with > for commands only.'
-                : needle.length < MINIMUM_QUERY
-                  ? `Type ${String(MINIMUM_QUERY)} letters or more to search items.`
-                  : searching
-                    ? 'Searching…'
-                    : allHits.length > 0
-                      ? 'Matching items are hidden. Manage them in Workspace options.'
-                      : `No items or commands match “${needle}”. Try a different word.`
+                : localItems
+                  ? 'No matching pages, tasks or commands.'
+                  : needle.length < MINIMUM_QUERY
+                    ? `Type ${String(MINIMUM_QUERY)} letters or more to search items.`
+                    : searching
+                      ? 'Searching…'
+                      : allHits.length > 0
+                        ? 'Matching items are hidden. Manage them in Workspace options.'
+                        : `No items or commands match “${needle}”. Try a different word.`
         }
         className="min-h-0 max-h-[calc(100dvh-7rem)] overflow-y-auto max-sm:max-h-none max-sm:flex-1"
       />

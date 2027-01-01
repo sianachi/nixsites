@@ -1,16 +1,4 @@
-import {
-  Button,
-  Checkbox,
-  Icon,
-  Select,
-  StatusLine,
-  Text,
-  UndoProvider,
-  cn,
-  focusRing,
-  inkWashStates,
-  useUndo,
-} from '@nix/ui';
+import { Button, Icon, Select, Text, UndoProvider, cn, focusRing, inkWashStates } from '@nix/ui';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -19,11 +7,8 @@ import {
   ChevronRight,
   Columns3,
   Download,
-  FileInput,
-  FileOutput,
   FileText,
   House,
-  ListChecks,
   MessageCircle,
   Menu,
   Monitor,
@@ -41,6 +26,11 @@ import { useMediaQuery } from '@nix/web-foundation/layout/viewport';
 import { selectIsBusy, useSessionStore } from '@nix/web-foundation/lib/session-store';
 import { useTheme, type Theme } from '@nix/web-foundation/theme/use-theme';
 import { version } from '../../package.json';
+
+import { WorkspaceProvider, useWorkspace } from './playground/workspace';
+import { Desk } from './playground/desk';
+import { Companion } from './playground/companion';
+import { TakeAway, LocalSite } from './playground/share';
 
 export interface LandingPageProps {
   readonly onSignIn: () => void;
@@ -218,8 +208,14 @@ function Header({
   );
 }
 
+function ProjectCompanion(): ReactNode {
+  const { project, page } = useWorkspace();
+  return <Companion key={project + page.id} />;
+}
+
 function Introduction({ demo }: { readonly demo: boolean }): ReactNode {
   const pattern = useId();
+  const { setDialog, setGallery, continueDemo } = useWorkspace();
   const illustration =
     'pointer-events-none aspect-square w-1/4 max-w-30 object-cover sm:absolute sm:bottom-6 sm:w-1/5 sm:max-w-68 lg:bottom-4';
   return (
@@ -264,18 +260,32 @@ function Introduction({ demo }: { readonly demo: boolean }): ReactNode {
         <Text
           as="h1"
           id="home-title"
+          aria-label="Welcome to YOUR workspace"
           variant="h1"
           className="mx-auto mt-9 grid w-fit grid-cols-[auto_auto] items-end gap-x-3 font-bold text-[length:min(var(--text-2xl)*1.7,10.4vw)] leading-none sm:mt-0 sm:block sm:text-[length:min(var(--text-2xl)*2.4,6vw)]"
         >
           <span className="col-start-2">Welcome to</span>{' '}
           <span className="relative inline-block">
-            <img
-              src="/landing/calico.webp"
-              alt=""
-              width={426}
-              height={410}
-              className="pointer-events-none absolute bottom-3/4 left-1/2 w-2/3 -translate-x-1/2 select-none"
-            />
+            <button
+              type="button"
+              className={cn(
+                'absolute bottom-3/4 left-1/2 w-2/3 -translate-x-1/2 cursor-pointer rounded-full transition-transform motion-safe:hover:-translate-y-1 active:scale-95',
+                focusRing,
+              )}
+              title="Choose your companion"
+              aria-label="Choose your companion"
+              onClick={() => {
+                setDialog('companion');
+              }}
+            >
+              <img
+                src="/landing/calico.webp"
+                width={426}
+                height={410}
+                alt=""
+                className="w-full select-none"
+              />
+            </button>
             <span className="contrast-200">YOUR</span>
           </span>{' '}
           <span>workspace</span>
@@ -290,137 +300,40 @@ function Introduction({ demo }: { readonly demo: boolean }): ReactNode {
           <span className="lg:block">Work solo, with your team or with an AI companion.</span>
         </Text>
         <div className="mt-7 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
-          {demo ? (
-            <a className={primary} href="/demo">
-              Try the demo
-              <Icon icon={ArrowRight} size="sm" />
-            </a>
-          ) : null}
-          <a className={demo ? secondary : primary} href={`${REPOSITORY}#install`} {...OUTSIDE}>
+          <a
+            className={primary}
+            href="#workspace"
+            onClick={() => {
+              setGallery(false);
+            }}
+          >
+            Try it here
+            <Icon icon={ArrowRight} size="sm" />
+          </a>
+          <a className={secondary} href={`${REPOSITORY}#install`} {...OUTSIDE}>
             <Icon icon={Download} size="sm" />
             Install Nix
           </a>
         </div>
         {demo ? (
           <Text as="p" variant="bodySmall" tone="muted" className="mt-3">
-            No account needed. Refresh to start over.
+            No account needed.{' '}
+            <a
+              className={cn(
+                focusRing,
+                'text-accent-text underline underline-offset-4 hover:text-foreground',
+              )}
+              href="/demo"
+              onClick={(e) => {
+                if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+                e.preventDefault();
+                continueDemo();
+              }}
+            >
+              Try the demo
+            </a>
           </Text>
         ) : null}
-      </div>
-    </section>
-  );
-}
-
-const tasks = [
-  { title: 'Write the launch brief', complete: true, prompt: 'Start with the brief.' },
-  { title: 'Review the designs', complete: true, prompt: 'Time to review the designs.' },
-  { title: 'Prepare the press kit', complete: false, prompt: 'The press kit is next.' },
-  { title: 'Send the launch email', complete: false, prompt: 'Ready to send the news?' },
-];
-
-/** A local example. Each check updates Pip's suggestion without starting a chat or a session. */
-function LaunchChecklist(): ReactNode {
-  const undo = useUndo();
-  const [done, setDone] = useState(() => tasks.map((task) => task.complete));
-  const completed = done.filter(Boolean).length;
-  const next = tasks.find((_, index) => !done[index]);
-
-  function toggle(index: number): void {
-    setDone((previous) => previous.map((checked, i) => (i === index ? !checked : checked)));
-  }
-
-  return (
-    <section
-      id="companion"
-      aria-labelledby="companion-heading"
-      className={cn(
-        interior,
-        'grid items-center gap-7 border-t border-divider pt-14 pb-22 md:grid-cols-2 md:gap-14 md:py-20',
-      )}
-    >
-      <div>
-        <Text as="h2" variant="h1" id="companion-heading" className={sectionTitle}>
-          Plan a launch with Pip.
-        </Text>
-        <Text as="p" variant="body" tone="muted" className={sectionCopy}>
-          Your AI companion can read a project brief, suggest next steps and update tasks with your
-          approval. Check off a task here to see what Pip suggests next.
-        </Text>
-        <div className="mt-5 flex items-center gap-3" role="status" aria-label="Pip’s suggestion">
-          <img
-            src="/pets/gallery.webp"
-            width={88}
-            height={88}
-            loading="lazy"
-            className="size-25 shrink-0 object-cover object-left"
-            alt="Pip, the owl"
-          />
-          <Text
-            as="p"
-            variant="body"
-            className="rounded-lg rounded-bl-sm border border-accent/25 bg-accent/8 px-4 py-3 font-semibold text-balance"
-          >
-            <span className="sr-only">Pip says </span>
-            {next?.prompt ?? 'All done. Happy launch day!'}
-          </Text>
-        </div>
-      </div>
-      <div className="relative">
-        <fieldset className="min-w-0 rounded-lg border border-divider bg-background bg-linear-to-b from-accent/8 to-transparent to-50% p-4 shadow-sm sm:p-7">
-          <legend className="sr-only">Try the launch checklist</legend>
-          <div className="flex items-center gap-3">
-            <Icon icon={ListChecks} size="lg" className="text-accent-text" />
-            <Text as="span" variant="h3" className="font-bold">
-              Product launch
-            </Text>
-            <Text
-              as="span"
-              variant="bodySmall"
-              tone="muted"
-              className="ml-auto shrink-0 tabular-nums"
-            >
-              {completed} of {tasks.length}
-            </Text>
-          </div>
-          <div aria-hidden="true" className="mt-4 mb-3 flex gap-1">
-            {tasks.map(({ title }, index) => (
-              <span
-                key={title}
-                className={cn(
-                  'h-1.5 flex-1 rounded-full transition-colors',
-                  index < completed ? 'bg-accent-fill' : 'bg-divider',
-                )}
-              />
-            ))}
-          </div>
-          {tasks.map(({ title }, index) => (
-            <label
-              key={title}
-              className="flex min-h-(--control-lg) cursor-pointer items-center gap-2 border-b border-divider transition-colors last:border-none hover:bg-accent/6 active:bg-accent/12"
-            >
-              <Checkbox
-                checked={done[index]}
-                onChange={() => {
-                  toggle(index);
-                  undo.push(`${done[index] ? 'Reopened' : 'Completed'} “${title}”`, () => {
-                    toggle(index);
-                  });
-                }}
-              />
-              <Text
-                as="span"
-                variant="body"
-                tone={done[index] ? 'muted' : 'default'}
-                className={done[index] ? 'line-through' : 'font-semibold'}
-              >
-                {title}
-              </Text>
-            </label>
-          ))}
-        </fieldset>
-        <div className="absolute inset-x-0 top-full mt-2 flex justify-center">
-          <StatusLine />
-        </div>
       </div>
     </section>
   );
@@ -553,11 +466,11 @@ function WorkspacePreview({ dark }: { readonly dark: boolean }): ReactNode {
 
   return (
     <section
-      id="workspace"
+      id="gallery"
       aria-label="Workspace preview"
       className="scroll-mt-4 bg-linear-to-b from-accent/10 to-background to-65%"
     >
-      <figure className={cn(interior, 'pb-12 sm:pb-20')}>
+      <figure className="pb-5">
         <div className="rounded-lg border border-divider bg-surface p-2 shadow-lg sm:p-3">
           <div className="mb-2 flex items-center justify-between gap-2 sm:mb-3">
             {showFeatured ? (
@@ -680,93 +593,74 @@ export function LandingPage({ onSignIn, demo }: LandingPageProps): ReactNode {
     <div id="intro" className="min-h-dvh bg-background font-body text-md text-foreground">
       <Header onSignIn={onSignIn} theme={theme} />
       <main>
-        <Introduction demo={demo} />
-        <WorkspacePreview dark={theme.ground === 'dark'} />
-        {/* Keep the sample tasks out of the signed-in workspace's undo history. */}
         <UndoProvider>
-          <LaunchChecklist />
+          <WorkspaceProvider theme={theme}>
+            <Introduction demo={demo} />
+            <Desk>
+              <WorkspacePreview dark={theme.ground === 'dark'} />
+            </Desk>
+            <ProjectCompanion />
+            <section
+              id="publishing"
+              aria-labelledby="pub-heading"
+              className={cn(
+                interior,
+                'grid items-center gap-8 py-14 md:grid-cols-2 md:gap-14 md:py-20',
+              )}
+            >
+              <div>
+                <Text as="h2" variant="h1" id="pub-heading" className={sectionTitle}>
+                  Publish your notes as a website.
+                </Text>
+                <Text as="p" variant="body" tone="muted" className={sectionCopy}>
+                  Switch between Docs and Blog to see your own pages in a site layout. This preview
+                  stays private and publishes nothing.
+                </Text>
+                <a
+                  className={cn(link, 'mt-3 text-accent-text')}
+                  href={PUBLISHING_GUIDE}
+                  {...OUTSIDE}
+                >
+                  Read the publishing guide
+                  <Icon icon={ArrowUpRight} size="sm" />
+                </a>
+                <a
+                  href={DOCS}
+                  className={cn(
+                    'group mt-3 flex w-fit items-center gap-2 overflow-hidden rounded-lg transition-colors hover:border-accent-text active:bg-accent/12',
+                    focusRing,
+                  )}
+                  {...OUTSIDE}
+                >
+                  <img
+                    src={
+                      theme.ground === 'dark'
+                        ? '/landing/published-docs-dark.webp'
+                        : '/landing/published-docs.webp'
+                    }
+                    className="w-16 rounded-md border border-divider"
+                    width={1060}
+                    height={680}
+                    loading="lazy"
+                    alt=""
+                  />
+                  <span className="flex min-h-(--control-lg) items-center justify-between gap-2 py-2">
+                    <Text
+                      as="span"
+                      variant="bodySmall"
+                      className="font-semibold group-hover:underline"
+                    >
+                      Explore the live Nix docs
+                    </Text>
+                    <Icon icon={ArrowUpRight} size="sm" />
+                  </span>
+                </a>
+              </div>
+              <LocalSite />
+            </section>
+            <TakeAway demo={demo} />
+          </WorkspaceProvider>
         </UndoProvider>
-        <section
-          id="portability"
-          aria-labelledby="portability-heading"
-          className="border-y border-divider bg-surface"
-        >
-          <div className={cn(interior, 'grid gap-8 py-14 md:grid-cols-3 md:gap-12 md:py-20')}>
-            <Text as="h2" variant="h1" id="portability-heading" className={sectionTitle}>
-              Take your work with you.
-            </Text>
-            <div>
-              <Text as="h3" variant="h4" className="flex items-center gap-2 font-bold">
-                <Icon icon={FileInput} className="text-accent-text" />
-                Import
-              </Text>
-              <Text as="p" variant="body" tone="muted" className="mt-2">
-                Bring in an Obsidian vault with its folders and attachments, or start with Markdown,
-                Word, PDF or CSV files.
-              </Text>
-            </div>
-            <div>
-              <Text as="h3" variant="h4" className="flex items-center gap-2 font-bold">
-                <Icon icon={FileOutput} className="text-accent-text" />
-                Export
-              </Text>
-              <Text as="p" variant="body" tone="muted" className="mt-2">
-                Save a page as Markdown, PDF or Word. Keep a whole project in a lossless{' '}
-                <code>.nix</code> archive.
-              </Text>
-            </div>
-          </div>
-        </section>
-        <section
-          id="publishing"
-          aria-labelledby="pub-heading"
-          className={cn(
-            interior,
-            'grid items-center gap-8 py-14 md:grid-cols-2 md:gap-14 md:py-20',
-          )}
-        >
-          <div>
-            <Text as="h2" variant="h1" id="pub-heading" className={sectionTitle}>
-              Publish your notes as a website.
-            </Text>
-            <Text as="p" variant="body" tone="muted" className={sectionCopy}>
-              Choose a page and the subpages you want to share. Nix builds a searchable site with
-              the same structure. Keep editing in your workspace and publish updates when you’re
-              ready.
-            </Text>
-            <a className={cn(link, 'mt-3 text-accent-text')} href={PUBLISHING_GUIDE} {...OUTSIDE}>
-              Read the publishing guide
-              <Icon icon={ArrowUpRight} size="sm" />
-            </a>
-          </div>
-          <a
-            href={DOCS}
-            className={cn(
-              'group overflow-hidden rounded-lg border border-divider bg-surface shadow-sm transition-colors hover:border-accent-text active:bg-accent/12',
-              focusRing,
-            )}
-            {...OUTSIDE}
-          >
-            <img
-              src={
-                theme.ground === 'dark'
-                  ? '/landing/published-docs-dark.webp'
-                  : '/landing/published-docs.webp'
-              }
-              className="w-full"
-              width={1060}
-              height={680}
-              loading="lazy"
-              alt=""
-            />
-            <span className="flex min-h-(--control-lg) items-center justify-between gap-2 border-t border-divider px-4 py-2">
-              <Text as="span" variant="bodySmall" className="font-semibold group-hover:underline">
-                Explore the live Nix docs
-              </Text>
-              <Icon icon={ArrowUpRight} size="sm" />
-            </span>
-          </a>
-        </section>
       </main>
       <footer className="border-t border-divider">
         <div className={cn(interior, 'flex flex-wrap items-center justify-between gap-4 py-7')}>

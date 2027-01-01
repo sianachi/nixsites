@@ -37,6 +37,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
+- Try a product launch, a weekend away or a quieter week on the homepage. Edit or import notes, assign tasks, sketch, preview a site and review suggestions with a simulated companion. Download the project or continue in the demo with your pages, tasks and comments.
 - The Nixsites homepage opens with “Welcome to YOUR workspace” and pairs the workspace preview with an interactive launch checklist. Try tasks with Pip and undo changes without signing in.
 - The companion chat looks the same in the side panel and on its own page. Finished look-ups fold into one line, one "Using" control shows and changes what the companion can see, and job options and the chat model are behind the + button
 - Undo a companion's property change from the chat while it stays open, and pick next steps that fit its latest reply

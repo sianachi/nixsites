@@ -95,7 +95,8 @@ function RouteLoading({ what, children }: { what: string; children: ReactElement
 export const DemoRoot = lazy(async () => {
   const module = await import('./demo/demo-page');
   await module.prepareDemo();
-  return { default: module.DemoPage };
+  const session = module.createDemoSession(module.takeDemoProject());
+  return { default: () => <module.DemoPage session={session} /> };
 });
 
 /**
