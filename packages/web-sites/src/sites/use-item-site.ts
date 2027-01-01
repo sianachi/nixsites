@@ -23,6 +23,9 @@ import { isNoSite, refusalMessage } from './site-copy';
  * **One poll.** While the latest build is on its way (queued, building, sealed) or a rollback has
  * not yet been served, the site is re-read with a backoff from 250 ms to 2 s. The site carries both
  * its latest and its live build, so a single read answers both questions.
+ *
+ * **Other people publish too.** A settled site is read again when the page gets focus and every
+ * fifteen seconds while it is visible, since a rebuild or a takedown elsewhere sends no signal here.
  */
 
 export type ItemSiteState =
@@ -78,6 +81,7 @@ export interface PropertyChoice {
 const LOADING: ItemSiteState = { phase: 'loading' };
 const FIRST_POLL_MS = 250;
 const MAX_POLL_MS = 2_000;
+const SETTLED_POLL_MS = 15_000;
 /** How long a rollback is watched before the pane stops saying it is under way. */
 const ROLLBACK_WATCH_MS = 60_000;
 const CHILD_PAGE = 100;
@@ -213,6 +217,38 @@ export function useItemSite(
     };
   }, [client, polling, siteId, setState]);
 
+  // A settled site, kept honest against changes made elsewhere.
+  useEffect(() => {
+    if (polling || siteId === null) return;
+    const controller = new AbortController();
+    const read = (): void => {
+      if (document.visibilityState === 'hidden') return;
+      client
+        .query(sites.getSite(siteId), { signal: controller.signal, forceRefresh: true })
+        .then((fresh) => {
+          setState((current) =>
+            // A read that began before a save here answers late, with the older site.
+            current.phase === 'ready' &&
+            Date.parse(fresh.updatedAt) >= Date.parse(current.site.updatedAt)
+              ? { ...current, site: fresh }
+              : current,
+          );
+        })
+        .catch(() => {
+          // What is shown stays; the next pass reads again.
+        });
+    };
+    const timer = setInterval(read, SETTLED_POLL_MS);
+    window.addEventListener('focus', read);
+    document.addEventListener('visibilitychange', read);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      window.removeEventListener('focus', read);
+      document.removeEventListener('visibilitychange', read);
+    };
+  }, [client, polling, siteId, setState]);
+
   // A rollback watched long enough stops being "under way" and says so; one that was served is
   // cleared by the poll.
   useEffect(() => {
@@ -246,14 +282,24 @@ export function useItemSite(
     [setState],
   );
 
-  const attemptAction = useCallback(async (body: () => Promise<void>): Promise<string | null> => {
-    try {
-      await body();
-      return null;
-    } catch (error) {
-      return refusalMessage(error);
-    }
-  }, []);
+  const attemptAction = useCallback(
+    async (body: () => Promise<string | null | void>): Promise<string | null> => {
+      try {
+        return (await body()) ?? null;
+      } catch (error) {
+        return refusalMessage(error);
+      }
+    },
+    [],
+  );
+
+  /** Reads what is live now; a refusal when it is no longer what the person decided on. */
+  const movedOn = async (shown: Site): Promise<string | null> => {
+    const fresh = await client.query(sites.getSite(shown.id), { forceRefresh: true });
+    if (fresh.status === shown.status && fresh.liveBuild?.id === shown.liveBuild?.id) return null;
+    replaceSite(fresh);
+    return 'What is live has changed since you opened this. Check the status, then try again.';
+  };
 
   // Stable identities: the lists that call these re-run their effect when they change.
   const listPages = useCallback(async (): Promise<readonly SitePage[]> => {
@@ -322,14 +368,20 @@ export function useItemSite(
       }),
     rollback: (buildId) =>
       attemptAction(async () => {
-        if (siteId === null) return;
-        await client.execute(sites.rollbackSite(siteId, buildId));
+        if (site === null) return null;
+        const moved = await movedOn(site);
+        if (moved !== null) return moved;
+        await client.execute(sites.rollbackSite(site.id, buildId));
         setRollback({ buildId, until: Date.now() + ROLLBACK_WATCH_MS, stalled: false });
+        return null;
       }),
     unpublish: () =>
       attemptAction(async () => {
-        if (siteId === null) return;
-        replaceSite(await client.execute(sites.unpublishSite(siteId)));
+        if (site === null) return null;
+        const moved = await movedOn(site);
+        if (moved !== null) return moved;
+        replaceSite(await client.execute(sites.unpublishSite(site.id)));
+        return null;
       }),
     remove: () =>
       attemptAction(async () => {
