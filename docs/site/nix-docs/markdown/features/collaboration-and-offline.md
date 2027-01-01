@@ -16,6 +16,20 @@ Comments are threaded. Select text in a note to comment on it, or start a thread
 
 Suggesting mode records edits as suggestions that someone with edit rights can accept or reject, one at a time or all at once. Both are off until someone switches them on for a note, in the note's **Settings** tab (see [Items and views](nix://item/01a130b0-0d81-79b5-8927-e37cdc15a7d3)).
 
+## Private chats
+
+Use the **Chats** button in the header or press Ctrl+Alt+M (Command+Option+M on Mac) to start a conversation with a workspace member or create a group. Group members can mute a conversation or leave it. The owner can change membership, transfer ownership, or close a group when they are the last person in it. Removing someone also removes their access to the group history. Sending an item link never changes who can open the item.
+
+For a message you want to return to, choose a bookmark or personal reminder. Find both in **Bookmarks**. You can also create a note or task after reviewing its contents and destination.
+
+Signing out or switching accounts clears unsent drafts on a shared browser. Send or save important text first.
+
+## Discussions and reviews
+
+Assign a discussion, set a due date or create a linked task. Open the collaboration inbox from **Notifications** to reply, snooze or mark work done. **Catch up** shows changes since your last visit. You can share a presence status and follow a teammate's viewport in a note, sheet or canvas.
+
+In **Review & share**, request review of a saved version, compare revisions and record a decision. When a site includes a page under review, all requested reviewers must approve the current version before it can be published. A workspace owner can withdraw the requirement.
+
 ## Version history
 
 Every document has a history built from its edit log.

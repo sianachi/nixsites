@@ -1,7 +1,5 @@
 # Upgrades
 
-# Upgrades
-
 Every commit on `main` gets a full set of images, tagged with its full 40-character commit SHA, for `linux/amd64` and `linux/arm64`. Stable releases and numbered release candidates also get the release tag and update `latest`. An install made by `deploy/install.sh` upgrades by running the installer again with `--version`: see [Install in one line](nix://item/01a16030-a2fa-76fd-bef3-cb99a1a146d0). For a deployment you run by hand, an upgrade means choosing a SHA, checking out the matching manifest and running it. See [Images and tags](nix://item/01a13137-c3f3-7efb-8afc-83357024c5b5).
 
 ## Before you start
@@ -9,6 +7,14 @@ Every commit on `main` gets a full set of images, tagged with its full 40-charac
 - Wait until CI has published the images for the commit. Every image the manifest needs must exist.
 - Take a verified backup while the current version is still serving. See [Backups](nix://item/01a130b0-1468-74cc-ac27-9468e85f46ff).
 - Plan a short maintenance window. Writers are stopped while migrations run.
+
+## Upgrading from RC2 to RC3
+
+Back up PostgreSQL, object storage, configuration and data protection keys. Verify that you can restore the backup before starting. RC3 includes nine database migrations. Stop application writers, apply the migrations through `20270101100000_PersonalTableIsolation` and upgrade Core and the Node services together. Upgrade every Core instance before issuing expiring links or relying on review checks.
+
+After a local password reset, reconnect push notifications, calendar feeds and companion peers. Review MCP integrations for confirmation requirements and changes to `add_view` and `list_items`. The [RC3 changelog](https://github.com/sianachi/nixsites/releases/tag/v1.0.0-rc.3) covers the changes.
+
+Before reverting Core, revoke timed links and pause publishing. Rolling back after a private group ownership transfer or closure requires restoring the pre-upgrade backup, which discards subsequent changes. Rolling back collaboration migrations removes review decisions, activity, access requests and personal inbox state. A downgrade cannot recover revoked credentials.
 
 ## The release script
 
