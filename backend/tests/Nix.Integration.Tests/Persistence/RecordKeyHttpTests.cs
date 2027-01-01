@@ -142,6 +142,8 @@ public sealed class RecordKeyHttpTests(NixPostgresFixture fixture) : IAsyncLifet
         var problem = (await response.Content.ReadFromJsonAsync<JsonObject>(Cancellation))!;
         Assert.Equal("records.key_conflict", problem["code"]!.GetValue<string>());
         Assert.Equal(existing, problem["existingItemId"]!.GetValue<Guid>());
+        Assert.Equal("url", problem["violations"]![0]!["key"]!.GetValue<string>());
+        Assert.Equal("Another record already has this value for url.", problem["detail"]!.GetValue<string>());
         Assert.Equal(1, await CountChildrenAsync(collection));
 
         // A PATCH onto a held value is refused the same way.

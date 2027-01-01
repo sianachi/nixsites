@@ -41,8 +41,16 @@ public static class RecordErrors
     /// <param name="field">The unique field.</param>
     /// <param name="existing">The holder, or null when the caller may not be told which.</param>
     /// <returns>The error.</returns>
-    public static NixError KeyConflict(string field, Guid? existing) =>
-        new(KeyConflictCode, $"Another record already has this value for the unique field '{field}'.") { ExistingItemId = existing };
+    public static NixError KeyConflict(PropertyDefinition field, Guid? existing)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        return new(KeyConflictCode, $"Another record already has this value for {field.Label}.")
+        {
+            // The sentence is for a person; the key says which input it belongs beside.
+            Violations = [new PropertyViolation(field.Key, "Another record already has this value.")],
+            ExistingItemId = existing,
+        };
+    }
 
     /// <summary>The holder is in Trash.</summary>
     /// <param name="field">The unique field.</param>

@@ -119,7 +119,7 @@ public sealed class RecordKeys(IRecordKeyStore store, IItemLocks locks, IStructu
             var holder = await store.FindHolderAsync(collection.Id, claim.Definition.Key, claim.Value!, cancellationToken).ConfigureAwait(false);
             if (holder is not null && holder.ItemId != itemId)
             {
-                return await ConflictAsync(claim.Definition.Key, holder, cancellationToken).ConfigureAwait(false);
+                return await ConflictAsync(claim.Definition, holder, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -143,7 +143,7 @@ public sealed class RecordKeys(IRecordKeyStore store, IItemLocks locks, IStructu
         {
             if (!await store.SetAsync(collection.Id, itemId, claim.Definition.Key, claim.Value, cancellationToken).ConfigureAwait(false))
             {
-                return RecordErrors.KeyConflict(claim.Definition.Key, null);
+                return RecordErrors.KeyConflict(claim.Definition, null);
             }
         }
 
@@ -265,7 +265,7 @@ public sealed class RecordKeys(IRecordKeyStore store, IItemLocks locks, IStructu
         return null;
     }
 
-    private async ValueTask<NixError> ConflictAsync(string field, RecordKeyHolder holder, CancellationToken cancellationToken)
+    private async ValueTask<NixError> ConflictAsync(PropertyDefinition field, RecordKeyHolder holder, CancellationToken cancellationToken)
     {
         // The holder's id is only offered when the caller could open the item anyway: a locked
         // record's existence is not something a conflict should reveal.

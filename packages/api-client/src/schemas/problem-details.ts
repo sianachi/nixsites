@@ -25,6 +25,8 @@ export const problemDetailsSchema = z.looseObject({
   traceId: z.string().optional(),
   /** ASP.NET validation problem shape: field name to messages. */
   errors: z.record(z.string(), z.array(z.string())).optional(),
+  /** What is wrong with each property of a refused write. */
+  violations: z.array(z.object({ key: z.string(), reason: z.string() })).optional(),
 });
 
 export type ProblemDetails = z.infer<typeof problemDetailsSchema>;

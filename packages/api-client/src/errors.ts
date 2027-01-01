@@ -133,7 +133,10 @@ export class NixApiError extends Error {
       type: problem.type,
       instance: problem.instance,
       traceId: problem.traceId,
-      validationErrors: problem.errors,
+      validationErrors:
+        problem.errors ??
+        (problem.violations &&
+          Object.fromEntries(problem.violations.map(({ key, reason }) => [key, [reason]]))),
     });
   }
 

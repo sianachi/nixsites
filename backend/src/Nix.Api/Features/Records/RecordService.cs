@@ -335,7 +335,7 @@ internal sealed class RecordService(
         }
 
         return visible is null
-            ? Result.Failure<(string, Item)>(RecordErrors.KeyConflict(keyField, null))
+            ? Result.Failure<(string, Item)>(RecordErrors.KeyConflict(definition, null))
             : await UpdateAsync(parent, visible.Id, title, values, strict, cancellationToken).ConfigureAwait(false);
     }
 

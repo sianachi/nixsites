@@ -11,6 +11,7 @@ import type {
   PropertyDefinition,
   View,
 } from '@nix/web-collections/core/container-model';
+import type { ContainerData } from '@nix/web-collections/core/use-container';
 import { FormView } from '../../../form/form-view';
 
 /**
@@ -34,10 +35,12 @@ const SCHEMA = schemaOf(
   property('notes', 'Notes', 'text'),
 );
 
+type FormCreate = ContainerData['create'];
+
 function formAt(options: {
   readonly schema?: EffectiveSchema | null;
   readonly view?: View;
-  readonly create?: (title: string, properties?: Record<string, unknown>) => Promise<string | null>;
+  readonly create?: FormCreate;
 }): { created: { title: string; properties: Record<string, unknown> | undefined }[] } {
   const created: { title: string; properties: Record<string, unknown> | undefined }[] = [];
 
@@ -200,6 +203,47 @@ describe('submitting', () => {
     ).toBeInTheDocument();
     // The draft survives a refusal - clearing it would throw away the entry being corrected.
     expect(screen.getByLabelText(/Title/)).toHaveValue('Tuesday');
+  });
+
+  it('puts a duplicate beside its input by label, and clears it as soon as it is corrected', async () => {
+    const user = userEvent.setup();
+    formAt({
+      schema: schemaOf(property('invoice_no', 'Invoice number', 'text', { unique: true })),
+      create: (_title, _properties, _onCreated, onRefused) => {
+        onRefused?.({ invoice_no: ['Another record already has this value.'] });
+        return Promise.resolve('Another record already has this value for Invoice number.');
+      },
+    });
+    await user.type(screen.getByLabelText(/Title/), 'March');
+    await user.type(screen.getByLabelText('Invoice number'), 'A-1');
+    await user.click(screen.getByRole('button', { name: 'Add entry' }));
+
+    const input = await screen.findByLabelText('Invoice number');
+    expect(input).toHaveAccessibleDescription(/Another record already has this value\./);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveFocus();
+    expect(screen.getByText('The entry was not added. Check Invoice number.')).toBeInTheDocument();
+    expect(screen.queryByText(/invoice_no/)).toBeNull();
+
+    await user.type(input, '2');
+    expect(input).toHaveValue('A-12');
+    expect(input).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByText(/already has this value|was not added/)).toBeNull();
+  });
+
+  it('says a duplicate in a field the form does not show as a sentence', async () => {
+    const user = userEvent.setup();
+    formAt({
+      create: (_title, _properties, _onCreated, onRefused) => {
+        onRefused?.({ hidden: ['Another record already has this value.'] });
+        return Promise.resolve('Another record already has this value for Hidden.');
+      },
+    });
+    await user.type(screen.getByLabelText(/Title/), 'March');
+    await user.click(screen.getByRole('button', { name: 'Add entry' }));
+    expect(
+      await screen.findByText('Another record already has this value for Hidden.'),
+    ).toBeInTheDocument();
   });
 
   it('reports a create that could not be sent at all', async () => {
@@ -374,6 +418,7 @@ describe('temporary calculations', () => {
     expect(create).toHaveBeenCalledExactlyOnceWith(
       'Check-in',
       { weight: 72, height: 1.8 },
+      expect.any(Function),
       expect.any(Function),
     );
   });

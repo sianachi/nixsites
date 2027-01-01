@@ -267,6 +267,15 @@ function EntryForm({
   const hasDraft = title.length > 0 || Object.keys(bag).length > 0;
   const shortcutHint = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘↵' : 'Ctrl+↵';
 
+  /** An answer being corrected is no longer wrong, and neither is the sentence about it. */
+  function clearFieldError(key: string): void {
+    if (!(key in fieldErrors)) return;
+    setFieldErrors((current) =>
+      Object.fromEntries(Object.entries(current).filter(([entry]) => entry !== key)),
+    );
+    setOutcome(null);
+  }
+
   function setValue(key: string, value: PropertyValue): void {
     setBag((current) => {
       if (value === null) {
@@ -276,11 +285,7 @@ function EntryForm({
       }
       return { ...current, [key]: value };
     });
-    setFieldErrors((current) =>
-      key in current
-        ? Object.fromEntries(Object.entries(current).filter(([entry]) => entry !== key))
-        : current,
-    );
+    clearFieldError(key);
   }
 
   async function submit(): Promise<void> {
@@ -345,11 +350,32 @@ function EntryForm({
 
     try {
       const receipt: { id?: string } = {};
-      const refusal = await container.create(title.trim(), sent, (id) => {
-        receipt.id = id;
-      });
+      let refused: Readonly<Record<string, readonly string[]>> = {};
+      const refusal = await container.create(
+        title.trim(),
+        sent,
+        (id) => {
+          receipt.id = id;
+        },
+        (fields) => {
+          refused = fields;
+        },
+      );
 
       if (refusal !== null) {
+        const wrong = offered.filter((definition) => definition.key in refused);
+        // Beside the inputs when they are all here; a field this form does not show needs the sentence.
+        if (wrong.length > 0 && wrong.length === Object.keys(refused).length) {
+          setFieldErrors(
+            Object.fromEntries(wrong.map(({ key }) => [key, (refused[key] ?? []).join(' ')])),
+          );
+          setOutcome({
+            kind: 'blocked',
+            text: `The entry was not added. Check ${wrong.map(({ label }) => label).join(', ')}.`,
+          });
+          setBlockedAt((current) => current + 1);
+          return;
+        }
         setOutcome({ kind: 'refused', text: refusal });
         return;
       }
@@ -462,15 +488,9 @@ function EntryForm({
                   value={title}
                   onChange={(event) => {
                     setTitle(event.target.value);
-                    // Cleared on the keystroke that answers it, the same trigger `setValue` uses for
-                    // every other field - one rule, not two.
-                    setFieldErrors((current) =>
-                      'title' in current
-                        ? Object.fromEntries(
-                            Object.entries(current).filter(([key]) => key !== 'title'),
-                          )
-                        : current,
-                    );
+                    // Cleared on the keystroke that answers it, the same trigger every
+                    // other field uses - one rule, not two.
+                    clearFieldError('title');
                   }}
                 />
               )}
@@ -505,6 +525,10 @@ function EntryForm({
                       }
                     }}
                     className="flex flex-col gap-1"
+                    onInput={() => {
+                      // Typed fields commit on blur; the error goes as soon as typing starts.
+                      clearFieldError(definition.key);
+                    }}
                   >
                     <PropertyInput
                       item={{ title, properties: bag, parentId: container.itemId }}

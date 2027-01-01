@@ -161,9 +161,11 @@ function OpenItemContents({
       title: string,
       properties?: Record<string, unknown>,
       onCreated?: (createdId: string) => void,
+      onRefused?: (fields: Readonly<Record<string, readonly string[]>>) => void,
     ): Promise<string | null> => {
-      const { id, refusal } = await tree.create(itemId, title, 'note', properties);
+      const { id, refusal, fields } = await tree.create(itemId, title, 'note', properties);
       if (id !== null && refusal === null) onCreated?.(id);
+      if (refusal !== null && fields !== undefined) onRefused?.(fields);
       return refusal;
     },
     [itemId, tree],

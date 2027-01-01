@@ -36,12 +36,12 @@ export function FormWithSubmissions(props: ViewRendererProps): ReactNode {
     ...container,
     schema: publicFields,
     create: async (...args: Parameters<typeof container.create>) => {
-      const [title, properties, onCreated] = args;
+      const [title, properties, ...callbacks] = args;
       const refusal = await ensureWorkflowFields(container, [FORM_SOURCE]);
       return container.create(
         title,
         refusal === null ? { ...properties, [FORM_SOURCE.key]: view.id } : properties,
-        onCreated,
+        ...callbacks,
       );
     },
   };

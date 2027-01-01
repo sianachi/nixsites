@@ -89,6 +89,8 @@ export type TreeStatus = 'loading' | 'ready' | 'error';
 export interface CreateOutcome {
   readonly id: string | null;
   readonly refusal: string | null;
+  /** The properties the refusal is about, by key, each with its own reason. */
+  readonly fields?: Readonly<Record<string, readonly string[]>>;
 }
 
 /**
@@ -715,7 +717,11 @@ export function useWorkspaceTree(): WorkspaceTree {
 
         return { id: created.id, refusal: null };
       } catch (reason) {
-        return { id: null, refusal: apiFailure(reason, 'The item could not be created.') };
+        return {
+          id: null,
+          refusal: apiFailure(reason, 'The item could not be created.'),
+          ...(isNixApiError(reason) ? { fields: reason.validationErrors } : {}),
+        };
       } finally {
         activeRequests.current.delete(controller);
         if (mounted.current) setIsCreating(false);

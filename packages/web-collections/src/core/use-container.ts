@@ -96,12 +96,14 @@ export interface ContainerData {
    * implementation would get wrong: it puts the new item into the store the sidebar reads, and it
    * expands the parent so a child made inside a collapsed item is not invisible. So the screen
    * wires this to `tree.create`, and there is one create path rather than two that drift.
-   * Undo can use the created id before the collection refreshes.
+   * Undo can use the created id before the collection refreshes. A refusal about particular
+   * properties names them through `onRefused`, so a form can say it beside the input.
    */
   readonly create: (
     title: string,
     properties?: Record<string, unknown>,
     onCreated?: (itemId: string) => void,
+    onRefused?: (fields: Readonly<Record<string, readonly string[]>>) => void,
   ) => Promise<string | null>;
 
   /**
@@ -1039,18 +1041,12 @@ export function useContainer(containerId: string | null, createChild?: CreateChi
   );
 
   const create = useCallback(
-    async (
-      title: string,
-      properties?: Record<string, unknown>,
-      onCreated?: (itemId: string) => void,
-    ): Promise<string | null> => {
+    async (...args: Parameters<CreateChild>): Promise<string | null> => {
       if (createChild === undefined) {
         return 'This container cannot hold items.';
       }
 
-      const refusal = await (onCreated === undefined
-        ? createChild(title, properties)
-        : createChild(title, properties, onCreated));
+      const refusal = await createChild(...args);
 
       // Reloaded here rather than by the caller, because this hook owns the children a view is
       // drawing and the tree's own store is a different list. Skipped on a refusal: nothing
