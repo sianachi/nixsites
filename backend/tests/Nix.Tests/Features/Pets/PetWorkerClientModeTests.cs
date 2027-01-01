@@ -17,6 +17,7 @@ using Nix.Domain.Primitives;
 using Nix.Domain.Tenancy;
 using Nix.Features.Items;
 using Nix.Features.Locks;
+using Nix.Features.Messages;
 using Nix.Features.Pets;
 using Nix.Features.Workspaces;
 using Nix.Messaging;
@@ -917,6 +918,36 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
         Assert.DoesNotContain("User preferences: Explain clearly.\n\nWhat the owner", handler.Body, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("person", null, false, true, "app", true)]
+    [InlineData("person", null, false, false, "app", false)]
+    [InlineData("person", "client", false, true, "app", false)]
+    [InlineData("person", null, true, true, "app", false)]
+    [InlineData("person", null, false, true, "token:client", false)]
+    [InlineData("pet", null, false, true, "app", false)]
+    [InlineData("agent", null, false, true, "app", false)]
+    public async Task Only_the_person_directly_addressing_their_own_companion_can_supply_thread_links(
+        string kind, string? via, bool token, bool owner, string source, bool trusted)
+    {
+        const string text = "Read https://asked.test/b";
+        var principal = PrincipalId.Create();
+        var author = new MessageAuthor(owner ? principal.Value : Guid.NewGuid(), kind, "https://display.test", via, token ? Guid.NewGuid() : null);
+        var properties = JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            [MessageItem.Key] = JsonSerializer.Serialize(new { text, author }, JsonSerializerOptions.Web),
+        });
+        using var handler = new RecordingWorker();
+        var (gateway, signer) = ApprovalGateway(handler, "all", itemType: MessageItem.Type, principal: principal, properties: properties);
+        using var signerLifetime = signer;
+
+        var result = await gateway.ExecuteMessageTurnAsync(new("send", WorkspaceGuid, PetGuid, Guid.NewGuid(),
+            "An earlier reply said https://other.test/a", Mode: "chat"), MessageGuid, Cancellation, source);
+
+        Assert.True(result.IsSuccess);
+        using var body = JsonDocument.Parse(handler.Body);
+        Assert.Equal(trusted ? text : null, body.RootElement.TryGetProperty("threadUserText", out var userText) ? userText.GetString() : null);
+    }
+
     [Fact]
     public async Task The_owner_approves_a_message_turns_write_with_the_same_write_token_as_pet_chat()
     {
@@ -969,7 +1000,8 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
         Assert.Equal(0, handler.Calls);
     }
 
-    private static (PetWorkerClient Gateway, SelfIssuedTokenService Signer) ApprovalGateway(HttpMessageHandler handler, string? serverTools, string itemType = "note", Guid? locked = null)
+    private static (PetWorkerClient Gateway, SelfIssuedTokenService Signer) ApprovalGateway(HttpMessageHandler handler, string? serverTools, string itemType = "note", Guid? locked = null,
+        PrincipalId? principal = null, string? properties = null)
     {
 #pragma warning disable CA2000 // the test disposes the signer; the client lives for the test
         var http = new HttpClient(handler);
@@ -991,7 +1023,7 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
         var signer = new SelfIssuedTokenService(configuration, TimeProvider.System);
-        return (new PetWorkerClient(http, configuration, Session(), Dispatcher(itemType: itemType, lockedItem: locked), new StubPermissions(), new KeyedCredentials(),
+        return (new PetWorkerClient(http, configuration, Session(principal), Dispatcher(itemType: itemType, lockedItem: locked, itemProperties: properties), new StubPermissions(), new KeyedCredentials(),
             Protector, tokens: signer, disclosure: new GrantedDisclosure()), signer);
     }
 
@@ -1564,19 +1596,19 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
         ["Nix:InternalSecret"] = "test-secret",
     }).Build();
 
-    private static ScopedNixSessionContextAccessor Session()
+    private static ScopedNixSessionContextAccessor Session(PrincipalId? principal = null)
     {
         var session = new ScopedNixSessionContextAccessor();
-        session.Set(new NixSessionContext(TenantId.Create(), null, PrincipalId.Create()));
+        session.Set(new NixSessionContext(TenantId.Create(), null, principal ?? PrincipalId.Create()));
         return session;
     }
 
-    private static NixDispatcher Dispatcher(string provider = PetProviders.Anthropic, bool inlineWriting = false, Guid? unreadableItem = null, Guid? lockedItem = null, string? itemTitle = null, string model = "", string itemType = "note")
+    private static NixDispatcher Dispatcher(string provider = PetProviders.Anthropic, bool inlineWriting = false, Guid? unreadableItem = null, Guid? lockedItem = null, string? itemTitle = null, string model = "", string itemType = "note", string? itemProperties = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IQueryHandler<GetWorkspace, WorkspaceSnapshot?>>(new FakeGetWorkspaceHandler());
         services.AddSingleton<IQueryHandler<GetPetSettings, PetSettingsResponse>>(new FakeGetPetSettingsHandler(provider, inlineWriting, model));
-        services.AddSingleton<IQueryHandler<GetItem, Result<Item>>>(new FakeGetItemHandler(unreadableItem, itemTitle, itemType));
+        services.AddSingleton<IQueryHandler<GetItem, Result<Item>>>(new FakeGetItemHandler(unreadableItem, itemTitle, itemType, itemProperties));
         services.AddSingleton<IQueryHandler<GetItemLock, Result<ItemLockState>>>(new FakeGetItemLockHandler(lockedItem));
         return new NixDispatcher(services.BuildServiceProvider());
     }
@@ -1602,7 +1634,7 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
             ValueTask.FromResult(Result.Success(new ItemLockState(query.ItemId.Value == locked, null, null, query.ItemId.Value == locked)));
     }
 
-    private sealed class FakeGetItemHandler(Guid? unreadable = null, string? title = null, string type = "note") : IQueryHandler<GetItem, Result<Item>>
+    private sealed class FakeGetItemHandler(Guid? unreadable = null, string? title = null, string type = "note", string? properties = null) : IQueryHandler<GetItem, Result<Item>>
     {
         public ValueTask<Result<Item>> HandleAsync(GetItem query, CancellationToken cancellationToken) => query.ItemId.Value == unreadable
             ? ValueTask.FromResult(Result.Failure<Item>(new("items.not_found", "Not found")))
@@ -1621,7 +1653,7 @@ public sealed class PetWorkerClientModeTests(ContractHostFactory factory) : ICla
                 LastModifiedBy = PrincipalId.Create(),
                 CreatedAt = DateTimeOffset.UtcNow,
                 LastModifiedAt = DateTimeOffset.UtcNow,
-                Properties = title is null ? null : JsonSerializer.Serialize(new Dictionary<string, string> { [ItemProperties.TitleKey] = title }),
+                Properties = properties ?? (title is null ? null : JsonSerializer.Serialize(new Dictionary<string, string> { [ItemProperties.TitleKey] = title })),
             }));
     }
 

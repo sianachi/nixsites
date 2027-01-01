@@ -15,8 +15,8 @@ scratch_db=nix_drift_check
 log=$(mktemp "${TMPDIR:-/tmp}/nix-db-drift.XXXXXX")
 
 psql_super() {
-  docker compose -f deploy/compose.dev.yml --profile core exec -T \
-    -e PGPASSWORD="${NIX_PG_SUPERUSER_PASSWORD:-nix-dev-superuser}" postgres "$@"
+  PGPASSWORD="${NIX_PG_SUPERUSER_PASSWORD:-nix-dev-superuser}" \
+    docker compose -f deploy/compose.dev.yml --profile core exec -T -e PGPASSWORD postgres "$@"
 }
 
 drop_scratch() {

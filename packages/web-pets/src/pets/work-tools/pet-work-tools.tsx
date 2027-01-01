@@ -7,7 +7,7 @@ import {
   type NixClient,
 } from '@nix/api-client';
 import { APP_ONLY_OPERATIONS } from '@nix/companion/auto-apply';
-import { knownWebUrls } from '@nix/companion/web-urls';
+import { MAX_WEB_READS_WITHOUT_CARD, webGateContext } from '@nix/companion/web-urls';
 import { isReadCall, WorkspaceToolRefusal, workspaceToolSchema } from '@nix/companion/tool-args';
 import type { StructureFingerprint } from '@nix/companion';
 import { Button, Icon, Text } from '@nix/ui';
@@ -36,18 +36,16 @@ import { PetWorkToolCard } from './tool-card';
 const LOCKED_IN_THREAD =
   'That content is locked. A companion in a chat thread cannot read locked notes, because everyone in the thread would see the reply.';
 
-/** Whether a tool call reads the open web (nix_web_search or nix_web_read). */
 function isWebTool(tool: PetToolCall): boolean {
-  return /"operation"\s*:\s*"web_(?:read|search)"/.test(tool.arguments);
+  const operation = readArguments(tool)?.operation;
+  return operation === 'web_read' || operation === 'web_search';
 }
 
-/** The operation of a read, or undefined for a change (or a request nobody can read). */
-function readOperation(tool: PetToolCall): string | undefined {
+/** Only a validated read can run without a decision. */
+function readArguments(tool: PetToolCall): WorkspaceToolArgs | undefined {
   try {
     const args = workspaceToolSchema.safeParse(JSON.parse(tool.arguments));
-    return args.success && isReadCall(args.data.operation, args.data.query)
-      ? args.data.operation
-      : undefined;
+    return args.success && isReadCall(args.data.operation, args.data.query) ? args.data : undefined;
   } catch {
     return undefined;
   }
@@ -119,24 +117,22 @@ function PetWorkToolsView({
       current = false;
     };
   }, [client, workspaceId, hasWebTool]);
-  // shortcut: the browser knows only addresses from earlier web results, not the person's own words, so a typed address
-  // gets a card here; upgrade when the runtime carries the conversation's messages.
-  const webResults = (runtime.tools ?? []).filter(isWebTool);
-  const webKnownUrls = knownWebUrls(
+  // The browser can verify completed web results. It cannot attribute text from the
+  // shared thread or a workspace read to the person who is reviewing this card.
+  const { webKnownUrls, webReadsWithoutCard } = webGateContext(
+    runtime.tools ?? [],
     [],
-    webResults.map((t) => t.result),
+    () => false,
   );
-  const isUnknownWebRead = (tool: PetToolCall) => {
-    if (!/"operation"\s*:\s*"web_read"/.test(tool.arguments)) return false;
-    try {
-      const { query } = JSON.parse(tool.arguments) as { query?: string };
-      return !webKnownUrls.has((query ?? '').trim());
-    } catch {
-      return true;
-    }
+  const readsWithoutAsking = (tool: PetToolCall) => {
+    if (!readWithoutAsking) return false;
+    const args = readArguments(tool);
+    if (!args) return false;
+    if (args.operation === 'web_search') return !webAsk;
+    if (args.operation !== 'web_read') return true;
+    if (webAsk || webReadsWithoutCard >= MAX_WEB_READS_WITHOUT_CARD) return false;
+    return webKnownUrls.has(args.query.trim());
   };
-  const readsWithoutAsking = (tool: PetToolCall) =>
-    readWithoutAsking && !(webAsk && isWebTool(tool)) && !isUnknownWebRead(tool);
   // Whether a pending write's own preview has problems, reported by each `PetWorkToolCard` once
   // its preview loads. A write with problems is auto-declined (see `hasProblems` below) rather
   // than shown to the owner, so it must never count towards `needsDecision` either.
@@ -427,9 +423,7 @@ function PetWorkToolsView({
                 ? {
                     webApproved: !withoutAsking,
                     webKnownUrls,
-                    webReadsWithoutCard: webResults.filter(
-                      (t) => t.status === 'completed' && t.arguments.includes('"web_read"'),
-                    ).length,
+                    webReadsWithoutCard,
                   }
                 : {}),
               toolId: tool.id,
@@ -535,7 +529,7 @@ function PetWorkToolsView({
   // Finished look-ups fold behind one line. Everything the owner may act on stays out: a change
   // with its Undo, a failure, a request still waiting, and a read they had to approve.
   const done = tools.filter((tool) => tool.status === 'completed' && tool.planBinding == null);
-  const operations = new Map(done.map((tool) => [tool.id, readOperation(tool)]));
+  const operations = new Map(done.map((tool) => [tool.id, readArguments(tool)?.operation]));
   const folded = new Set(
     done.length < 2
       ? []

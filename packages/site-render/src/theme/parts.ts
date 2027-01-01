@@ -204,8 +204,8 @@ export function allTags(collection: SiteNode): string[] {
 
 /** Adds generated pages (tag pages), refusing any that would stand where a published page does. */
 export function addGeneratedPages(
-  pages: Map<string, string>,
-  generated: ReadonlyMap<string, string>,
+  pages: Map<string, Uint8Array>,
+  generated: ReadonlyMap<string, Uint8Array>,
 ): void {
   for (const [path, html] of generated) {
     if (pages.has(path)) {

@@ -1,3 +1,4 @@
+import { draftStorageScope } from '@nix/web-foundation/lib/body-cache';
 import { guardUnsavedWork } from '@nix/web-foundation/lib/pending-work';
 import { useAiConfigured } from '@nix/web-platform/api/use-ai-configured';
 import { Button, Checkbox, Dialog, Text, UndoRefusal, useUndo } from '@nix/ui';
@@ -52,6 +53,7 @@ function StudioTarget(): ReactNode {
   const locationState: unknown = useLocation().state;
   const layout = !viewId ? searchParams.get('layout') : null;
   const recipe = findStructuredRecipe(layout ?? recipeId);
+  const [draftScope] = useState(draftStorageScope);
   const [carriedTitle, setCarriedTitle] = useState<string>();
   const [customizing, setCustomizing] = useState(false);
   const switchingLayout = useRef(false);
@@ -129,7 +131,7 @@ function StudioTarget(): ReactNode {
       : viewId === undefined
         ? 'add:' + itemId
         : 'edit:' + itemId + ':' + viewId;
-  const scope = workspaceId + ':' + target;
+  const scope = draftScope + workspaceId + ':' + target;
   return (
     <CreationStudio
       key={draftKey(recipe, scope)}

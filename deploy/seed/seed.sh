@@ -26,8 +26,8 @@ compose() {
 
 # psql inside the postgres container, as superuser, failing on first error.
 psql_super() {
-  compose exec -T -e PGPASSWORD="${NIX_PG_SUPERUSER_PASSWORD:-nix-dev-superuser}" \
-    postgres psql -v ON_ERROR_STOP=1 -U postgres "$@"
+  PGPASSWORD="${NIX_PG_SUPERUSER_PASSWORD:-nix-dev-superuser}" compose exec -T -e PGPASSWORD \
+    postgres psql -X -v ON_ERROR_STOP=1 -U postgres "$@"
 }
 
 echo "seed: waiting for postgres to become healthy"
@@ -44,12 +44,12 @@ echo "seed: postgres is ready"
 
 # ── Roles (cluster level) ───────────────────────────────────────────────────
 echo "seed: applying roles"
-psql_super -d postgres \
-  -v app_password="$app_password" \
-  -v collab_password="$collab_password" \
-  -v migrator_password="$migrator_password" \
-  -v db_name="$db_name" \
-  -f /nix-seed/seed.sql
+# shellcheck source=deploy/compose/state.sh
+source "$script_dir/../compose/state.sh"
+{
+  nix_seed_passwords "$app_password" "$migrator_password" "$collab_password" || exit 1
+  printf '%s\n' '\i /nix-seed/seed.sql'
+} | psql_super -d postgres -v db_name="$db_name" -f -
 
 # ── Database ────────────────────────────────────────────────────────────────
 # CREATE DATABASE cannot run inside a DO block or a transaction, so existence
@@ -86,5 +86,5 @@ echo "seed: complete."
 echo "  database : $db_name on localhost:${NIX_PG_PORT:-5433}"
 echo "  sign-in  : dev@nix.localhost / nix-dev-password (development only)"
 echo "  roles    : nix_migrator (BYPASSRLS, owns schema), nix_app (NOBYPASSRLS)"
-echo "  app DSN  : Host=localhost;Port=${NIX_PG_PORT:-5433};Database=$db_name;Username=nix_app;Password=$app_password"
+echo "  app DSN  : Host=localhost;Port=${NIX_PG_PORT:-5433};Database=$db_name;Username=nix_app;Password=<NIX_PG_APP_PASSWORD>"
 echo "seed: re-running this script is a no-op."

@@ -30,6 +30,9 @@ public sealed class Run
         }
     }
 
+    /// <summary>The last character of <see cref="Text"/> (NUL when empty), known without building the string.</summary>
+    internal char Last => _tail is { Length: > 0 } ? _tail[^1] : _text.Length > 0 ? _text[^1] : '\0';
+
     /// <summary>Adds text without copying the whole run each time; the string is made when <see cref="Text"/> is read.</summary>
     public void Append(string text)
     {

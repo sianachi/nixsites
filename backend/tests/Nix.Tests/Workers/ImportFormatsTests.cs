@@ -88,7 +88,12 @@ public sealed class ImportFormatsTests
 
     private static string? Corpus(string name)
     {
-        var path = "/private/tmp/claude-501/-Users-osinachinwagboso-projects-Nix/7cd9e56b-4b5a-4a8b-b734-b7e49ccb1ebe/scratchpad/corpus/" + name;
+        var directory = Environment.GetEnvironmentVariable("NIX_IMPORT_CORPUS");
+        if (string.IsNullOrEmpty(directory))
+        {
+            return null;
+        }
+        var path = Path.Combine(directory, name);
         return File.Exists(path) ? path : null;
     }
 

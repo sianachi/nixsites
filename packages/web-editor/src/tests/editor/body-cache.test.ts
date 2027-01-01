@@ -153,6 +153,23 @@ describe('the document body store', () => {
     expect(readDismissals().size).toBe(0);
   });
 
+  it.each([
+    [BO, null],
+    [ADA, 'half a sentence'],
+  ])(
+    'keeps unsent drafts only for their owner after an expired session: %s',
+    async (next, kept) => {
+      localStorage.setItem('nix.chat.draft:chat-1', 'half a sentence');
+      localStorage.setItem('nix.openui.state.block-1', 'half a sentence');
+      localStorage.removeItem('nix.body-cache.subject');
+
+      await openBodyCache(next, { reauthorized: true });
+
+      expect(localStorage.getItem('nix.chat.draft:chat-1')).toBe(kept);
+      expect(localStorage.getItem('nix.openui.state.block-1')).toBe(kept);
+    },
+  );
+
   it('keeps pick history when the same person opens the store again', async () => {
     recordPick('slash', 'heading');
 

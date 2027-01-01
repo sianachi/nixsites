@@ -28,14 +28,50 @@ internal static class WorkerJson
         MaxDepth = MaxDepth,
     };
 
-    public static byte[] Write(Action<Utf8JsonWriter> write)
+    public static byte[] Write(Action<Utf8JsonWriter> write, long maxBytes = long.MaxValue, bool indented = false, string errorCode = ImportPlanException.SourceInvalid)
     {
-        var buffer = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer, WriterOptions))
+        var buffer = new CappedBuffer(maxBytes, errorCode);
+        var options = WriterOptions;
+        options.Indented = indented;
+        using (var writer = new Utf8JsonWriter(buffer, options))
         {
             write(writer);
         }
-        return buffer.WrittenSpan.ToArray();
+        return buffer.Written.ToArray();
+    }
+
+    // The writer hands over each filled segment as it goes, so output past the cap stops early instead of after it is all in memory.
+    private sealed class CappedBuffer(long maxBytes, string errorCode) : IBufferWriter<byte>
+    {
+        private readonly ArrayBufferWriter<byte> _inner = new();
+
+        public ReadOnlySpan<byte> Written => _inner.WrittenSpan;
+
+        public void Advance(int count)
+        {
+            if (_inner.WrittenCount + (long)count > maxBytes)
+            {
+                throw LimitExceeded();
+            }
+            _inner.Advance(count);
+        }
+
+        public Memory<byte> GetMemory(int sizeHint = 0)
+        {
+            // A writer can reserve a whole token before advancing, including space for a
+            // six-byte JSON escape per character. Allow that estimate and a normal segment.
+            var remaining = maxBytes - _inner.WrittenCount;
+            if (sizeHint > 4096 && (sizeHint - 4096L) / 6 > remaining)
+            {
+                throw LimitExceeded();
+            }
+            return _inner.GetMemory(sizeHint);
+        }
+
+        public Span<byte> GetSpan(int sizeHint = 0) => GetMemory(sizeHint).Span;
+
+        private ImportPlanException LimitExceeded() => new(errorCode, errorCode == ImportPlanException.PlanInvalid
+            ? "import plan exceeds the configured byte limit" : "import text exceeds the configured byte limit");
     }
 
     /// <summary>Writes a stored JSON value under <paramref name="name"/>, or null when there is none.</summary>

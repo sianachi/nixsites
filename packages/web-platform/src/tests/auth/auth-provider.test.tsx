@@ -1144,6 +1144,39 @@ describe('Core-mediated browser sessions', () => {
     vi.unstubAllGlobals();
   });
 
+  it.each(['local', 'another tab'])('removes unsent drafts on sign-out: %s', async (source) => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('sessionStorage', memoryStorage());
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(authenticated())
+        .mockResolvedValueOnce(new Response(null, { status: 204 })),
+    );
+    renderProvider();
+    await screen.findByText('authenticated');
+    sessionStorage.setItem('nix:interactive-form-draft:view-1', '{"a":"b"}');
+    sessionStorage.setItem('nix:create:board:scope', '{}');
+    sessionStorage.setItem('nix.unrelated', 'kept');
+    localStorage.setItem('nix.chat.draft:chat-1', 'half a sentence');
+    localStorage.setItem('nix.public-form.form-1', 'unsubmitted');
+    localStorage.setItem('nix.unrelated', 'kept');
+
+    if (source === 'local')
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Sign out' }));
+    else window.dispatchEvent(new Event('nix:signed-out-elsewhere'));
+
+    await screen.findByText('anonymous');
+    expect(sessionStorage.getItem('nix:interactive-form-draft:view-1')).toBeNull();
+    expect(sessionStorage.getItem('nix:create:board:scope')).toBeNull();
+    expect(localStorage.getItem('nix.chat.draft:chat-1')).toBeNull();
+    expect(localStorage.getItem('nix.public-form.form-1')).toBeNull();
+    expect(sessionStorage.getItem('nix.unrelated')).toBe('kept');
+    expect(localStorage.getItem('nix.unrelated')).toBe('kept');
+    vi.unstubAllGlobals();
+  });
+
   it('forgets pick history and dismissed suggestions on sign-out', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('localStorage', memoryStorage());

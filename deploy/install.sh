@@ -171,7 +171,16 @@ fi
 env_get() { sed -n "s|^$1=||p" "$env_file"; }
 set_env() {
   if grep -q "^$1=" "$env_file"; then
-    sed -i.bak "s|^$1=.*|$1=$2|" "$env_file" && rm -f "$env_file.bak"
+    local next
+    next=$(mktemp "$env_file.XXXXXX")
+    if ! NIX_INSTALL_VALUE="$2" awk -v key="$1" '
+      index($0, key "=") == 1 { print key "=" ENVIRON["NIX_INSTALL_VALUE"]; next }
+      { print }
+    ' "$env_file" > "$next"; then
+      rm -f "$next"
+      return 1
+    fi
+    mv "$next" "$env_file"
   else
     printf '%s=%s\n' "$1" "$2" >> "$env_file"
   fi
@@ -434,9 +443,10 @@ if [ "$new_install" = false ]; then
 fi
 say "starting PostgreSQL"
 "${compose[@]}" up -d --wait --wait-timeout 180 postgres
-"${compose[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
-  -v app_password="$(env_get NIX_PG_APP_PASSWORD)" -v migrator_password="$(env_get NIX_PG_MIGRATOR_PASSWORD)" \
-  -v collab_password="$(env_get NIX_PG_COLLAB_PASSWORD)" -v db_name=nix -f /nix-seed/seed.sql >/dev/null
+{
+  nix_seed_passwords "$(env_get NIX_PG_APP_PASSWORD)" "$(env_get NIX_PG_MIGRATOR_PASSWORD)" "$(env_get NIX_PG_COLLAB_PASSWORD)" || exit 1
+  printf '%s\n' '\i /nix-seed/seed.sql'
+} | "${compose[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -v db_name=nix -f - >/dev/null
 if [ "$("${compose[@]}" exec -T postgres psql -X -tAc "SELECT 1 FROM pg_database WHERE datname = 'nix'" -U postgres -d postgres)" != 1 ]; then
   "${compose[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -c 'CREATE DATABASE nix OWNER nix_migrator' >/dev/null
 fi

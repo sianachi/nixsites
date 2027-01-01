@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Xml.Linq;
 using Nix.Workers.Render;
 
@@ -56,6 +57,7 @@ internal static class EpubImport
         var items = new List<ImportItem> { ImportPlanner.OriginalItem(source, MediaType, 0) };
         var chapters = new List<ImportItem>();
         long total = 0;
+        var remaining = limits.MaxPlanBytes;
         foreach (var idref in spine)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -87,7 +89,9 @@ internal static class EpubImport
                 continue;
             }
             var chapterTitle = HtmlConverter.FirstHeading(tree) ?? labels.GetValueOrDefault(path) ?? HtmlConverter.Title(tree) ?? string.Create(CultureInfo.InvariantCulture, $"Section {chapters.Count + 1}");
-            chapters.Add(ImportBuild.Note(string.Create(CultureInfo.InvariantCulture, $"chapter-{chapters.Count + 1:D4}"), "root", chapters.Count, Cap(chapterTitle), ImportBuild.Render(blocks)));
+            var rendering = ImportBuild.Render(blocks, remaining);
+            remaining -= JsonMarshal.GetRawUtf8Value(rendering.Render!.Value).Length;
+            chapters.Add(ImportBuild.Note(string.Create(CultureInfo.InvariantCulture, $"chapter-{chapters.Count + 1:D4}"), "root", chapters.Count, Cap(chapterTitle), rendering));
         }
         if (chapters.Count == 0)
         {
@@ -97,7 +101,7 @@ internal static class EpubImport
         {
             loss.Add($"EPUB images beyond {ImportBuild.MaxImages} files or {ImportBuild.MaxImageBytes >> 20} MiB were not imported.");
         }
-        items.Insert(0, ImportBuild.Note("root", null, 0, bookTitle, ImportBuild.Render([])));
+        items.Insert(0, ImportBuild.Note("root", null, 0, bookTitle, ImportBuild.Render([], remaining)));
         items.AddRange(chapters.Select((chapter, index) =>
         {
             chapter.Order = index + 1;
@@ -111,14 +115,17 @@ internal static class EpubImport
     private static Dictionary<string, string> TocLabels(ZipArchive archive, IEnumerable<XElement> items, string directory, ImportPlanLimits limits, int maxDepth, CancellationToken cancellationToken)
     {
         var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+        // A book has one navigation document and one NCX; further manifest items claiming either are not parsed.
+        var read = new HashSet<bool>();
         foreach (var item in items)
         {
             var isNav = item.AttributeValue("properties").Split(' ').Contains("nav");
             var isNcx = item.AttributeValue("media-type") == "application/x-dtbncx+xml";
-            if ((!isNav && !isNcx) || Resolve(directory, item.AttributeValue("href")) is not { } path || ImportArchive.Find(archive, path) is not { } entry)
+            if ((!isNav && !isNcx) || read.Contains(isNcx) || Resolve(directory, item.AttributeValue("href")) is not { } path || ImportArchive.Find(archive, path) is not { } entry)
             {
                 continue;
             }
+            read.Add(isNcx);
             var folder = path.Contains('/', StringComparison.Ordinal) ? path[..path.LastIndexOf('/')] + "/" : string.Empty;
             var body = ImportArchive.ReadEntry(entry, Math.Min(limits.MaxEntryBytes, 4 << 20));
             if (isNcx)

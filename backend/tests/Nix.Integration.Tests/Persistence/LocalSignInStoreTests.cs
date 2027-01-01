@@ -171,6 +171,11 @@ public sealed class LocalSignInStoreTests(NixPostgresFixture fixture) : IAsyncLi
         Assert.Equal((0, 0, false), (account.PasskeyCount, account.SecurityKeyCount, account.TotpEnabled));
         Assert.Null(await _credentials.FindPasskeyAsync(intruder.CredentialId.ToArray(), Cancellation));
         Assert.Equal(0, await StandingAsync());
+        // The devices that received the person's notifications go too, and only theirs.
+        Assert.Equal(0, await CountAsync($"SELECT count(*) FROM push_subscription WHERE principal_id = '{Alpha.Value:D}'"));
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM push_subscription WHERE principal_id = '{Beta.Value:D}'"));
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM calendar_feed WHERE principal_id = '{Beta.Value:D}' AND revoked_at IS NULL"));
+        Assert.Equal(1, await CountAsync($"SELECT count(*) FROM pet_peer WHERE owner_id = '{Beta.Value:D}' AND revoked_at IS NULL"));
         // The other tenant's person keeps their token, and the link cannot be applied twice.
         Assert.Equal(1, await CountAsync($"SELECT count(*) FROM personal_access_token WHERE principal_id = '{Beta.Value:D}' AND revoked_at IS NULL"));
         Assert.False(await _links.ApplyResetAsync(link.Id, "$argon2id$again", null, Cancellation));
@@ -234,16 +239,25 @@ public sealed class LocalSignInStoreTests(NixPostgresFixture fixture) : IAsyncLi
                 SELECT md5('reset'||n)::uuid, '{M0SchemaSeed.Alpha.TenantId:D}', '{Alpha.Value:D}',
                     md5('reset'||n)||md5('reset'||n), now(), now()+interval '8 hours' FROM generate_series(1,2) n;
                 INSERT INTO cli_session_link(session_id,source_session_id) VALUES (md5('reset2')::uuid, md5('reset1')::uuid);
+                INSERT INTO calendar_feed(id, secret_hash, tenant_id, principal_id, workspace_id, created_at)
+                SELECT gen_random_uuid(), md5(id::text) || md5(id::text), tenant_id, created_by, workspace_id, now()
+                  FROM item WHERE id IN ('{M0SchemaSeed.Alpha.ItemId:D}', '{M0SchemaSeed.Beta.ItemId:D}');
+                INSERT INTO pet_peer(id, tenant_id, owner_id, workspace_id, item_id, pet_id, name, kind, expires_at)
+                SELECT gen_random_uuid(), tenant_id, created_by, workspace_id, id, gen_random_uuid(), 'Test', 'client', now() + interval '1 day'
+                  FROM item WHERE id IN ('{M0SchemaSeed.Alpha.ItemId:D}', '{M0SchemaSeed.Beta.ItemId:D}');
                 """);
         }
 
         return passkey;
     }
 
-    /// <summary>Live access tokens plus live sessions of the person: the seeded token and the two sessions before a reset.</summary>
+    /// <summary>Ways to retain access to the account or its data after recovery.</summary>
     private async Task<long> StandingAsync() => await CountAsync($"""
         SELECT (SELECT count(*) FROM personal_access_token WHERE principal_id = '{Alpha.Value:D}' AND revoked_at IS NULL)
              + (SELECT count(*) FROM browser_session WHERE principal_id = '{Alpha.Value:D}' AND revoked_at IS NULL)
+             + (SELECT count(*) FROM calendar_feed WHERE principal_id = '{Alpha.Value:D}' AND revoked_at IS NULL)
+             + (SELECT count(*) FROM pet_peer WHERE owner_id = '{Alpha.Value:D}' AND revoked_at IS NULL)
+             + (SELECT count(*) FROM push_subscription WHERE principal_id = '{Alpha.Value:D}')
         """);
 
     private async Task<long> CountAsync(string sql)

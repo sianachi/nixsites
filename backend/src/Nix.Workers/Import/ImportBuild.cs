@@ -18,8 +18,8 @@ internal static class ImportBuild
     public const int MaxListItems = 20_000;
     public const int MaxNodes = 500_000;
 
-    public static ImportBody Render(IList<Block> blocks) =>
-        new() { Encoding = "nix-render", Render = WorkerJson.Parse(RenderJson.Write(blocks.Count == 0 ? [new Block { Kind = "paragraph" }] : blocks)) };
+    public static ImportBody Render(IList<Block> blocks, long maxBytes) =>
+        new() { Encoding = "nix-render", Render = WorkerJson.Parse(RenderJson.Write(blocks.Count == 0 ? [new Block { Kind = "paragraph" }] : blocks, maxBytes)) };
 
     public static ImportItem Note(string sourceId, string? parent, int order, string title, ImportBody body) =>
         ImportPlanner.NoteItem(sourceId, parent, order, title, body);
@@ -34,6 +34,27 @@ internal static class ImportBuild
         FinalLifecycleState = "active",
         File = asset.File,
     };
+
+    /// <summary>
+    /// Pads every row to the widest one. The padded cells of a document's tables are counted in
+    /// <paramref name="padded"/>, so one wide row cannot multiply every other row past <see cref="MaxCells"/>.
+    /// </summary>
+    public static void PadRows(IList<Row> rows, ref long padded)
+    {
+        var width = rows.Max(row => row.Cells.Count);
+        padded += (long)rows.Count * width;
+        if (padded > MaxCells)
+        {
+            throw new ImportPlanException($"tables exceed {MaxCells} cells once their rows are filled out");
+        }
+        foreach (var row in rows)
+        {
+            while (row.Cells.Count < width)
+            {
+                row.Cells.Add([]);
+            }
+        }
+    }
 
     /// <summary>Lower-cases ASCII names (tags, attributes, class tokens) without the culture rules.</summary>
     public static string Lower(string value) => CultureInfo.InvariantCulture.TextInfo.ToLower(value);

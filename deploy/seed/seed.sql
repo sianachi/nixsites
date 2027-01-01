@@ -22,8 +22,7 @@
 
 \set ON_ERROR_STOP on
 
--- Passwords come from the environment so this file carries no secrets.
--- psql substitutes them via -v; the defaults match compose's dev defaults.
+-- The caller supplies psql variables through stdin or the environment. The defaults are for development.
 \if :{?app_password} \else \set app_password 'nix-dev-app' \endif
 \if :{?collab_password} \else \set collab_password 'nix-dev-collab' \endif
 \if :{?migrator_password} \else \set migrator_password 'nix-dev-migrator' \endif

@@ -73,6 +73,8 @@ export function webGateContext(
   tools: readonly WebGateTool[],
   userTexts: readonly string[],
   isReadOnly: (rawArguments: string) => boolean,
+  // Other thread participants can leave links in workspace data between turns.
+  { trustWorkspaceLinks = true }: { trustWorkspaceLinks?: boolean } = {},
 ): { webKnownUrls: Set<string>; webReadsWithoutCard: number } {
   const operationOf = (raw: string): string => {
     try {
@@ -85,13 +87,13 @@ export function webGateContext(
   const web = tools.filter((t) => ['web_search', 'web_read'].includes(operationOf(t.arguments)));
   const workspaceReads: string[] = [];
   for (const t of tools) {
-    if (!isReadOnly(t.arguments)) break;
+    if (!trustWorkspaceLinks || !isReadOnly(t.arguments)) break;
     if (t.status === 'completed' && !web.includes(t)) workspaceReads.push(t.result ?? '');
   }
   return {
     webKnownUrls: knownWebUrls(
       userTexts,
-      web.map((t) => t.result ?? ''),
+      web.filter((t) => t.status === 'completed').map((t) => t.result ?? ''),
       workspaceReads,
     ),
     webReadsWithoutCard: web.filter(

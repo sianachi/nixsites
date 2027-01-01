@@ -11,13 +11,15 @@
 set -euo pipefail
 
 db_name="${NIX_PG_DB:-nix}"
-app_password="${NIX_PG_APP_PASSWORD:-nix-dev-app}"
-migrator_password="${NIX_PG_MIGRATOR_PASSWORD:-nix-dev-migrator}"
+export NIX_PG_APP_PASSWORD="${NIX_PG_APP_PASSWORD:-nix-dev-app}"
+export NIX_PG_MIGRATOR_PASSWORD="${NIX_PG_MIGRATOR_PASSWORD:-nix-dev-migrator}"
+export NIX_PG_COLLAB_PASSWORD="${NIX_PG_COLLAB_PASSWORD:-nix-dev-collab}"
 
 echo "nix-init: applying roles"
-psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
-  -v app_password="$app_password" \
-  -v migrator_password="$migrator_password" \
+psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
+  -c '\getenv app_password NIX_PG_APP_PASSWORD' \
+  -c '\getenv migrator_password NIX_PG_MIGRATOR_PASSWORD' \
+  -c '\getenv collab_password NIX_PG_COLLAB_PASSWORD' \
   -v db_name="$db_name" \
   -f /nix-seed/seed.sql
 

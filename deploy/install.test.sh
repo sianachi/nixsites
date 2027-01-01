@@ -188,6 +188,12 @@ cat > "$real/docker" <<STUB
 #!/bin/sh
 printf '%s\n' "\$*" >> "$dlog"
 case "\$*" in
+  *"-f -") cat > "$fixture/seed-stdin" ;;
+  *"-e READ_SECRET_KEY nix-storage-init -es")
+    printf '%s' "\$READ_SECRET_KEY" > "$fixture/reader-env"
+    cat > "$fixture/reader-stdin" ;;
+esac
+case "\$*" in
   "info --format"*) echo 17179869184 ;;
   "volume inspect "*-versity-data) [ "\${MISSING_BUCKET:-0}" != 1 ] || exit 1 ;;
   *"SELECT 1 FROM pg_database"*) echo 1 ;;
@@ -331,6 +337,23 @@ grep -q '^NIX_OIDC_ISSUER=$' "$sdir/nix.env"
 grep -q '^NIX_OIDC_CLIENT_ID=$' "$sdir/nix.env"
 assert_lacks 'auth.nix.localhost'
 
+# The psql input keeps quotes and backslashes literal and refuses broken assignments.
+(
+  source deploy/compose/state.sh
+  nix_seed_passwords "a'b\\c" fixture fixture > "$fixture/quoted-seed"
+  grep -qxF "\\set app_password 'a\\'b\\\\c'" "$fixture/quoted-seed"
+  for invalid in '' $'a\nb' $'a\rb'; do
+    if nix_seed_passwords fixture "$invalid" fixture >/dev/null 2>"$fixture/seed-error"; then exit 1; fi
+    grep -qxF 'A nonempty, single-line migrator database password is required.' "$fixture/seed-error"
+  done
+)
+# Database passwords reach psql over stdin, never as arguments.
+for name in app migrator collab; do
+  password=$(env_val "NIX_PG_$(echo "$name" | tr a-z A-Z)_PASSWORD")
+  assert_log_lacks "$password"
+  grep -qxF "\\set ${name}_password '$password'" "$fixture/seed-stdin"
+done
+
 # Running it again upgrades and does not print the code a second time.
 run_install http://nix.localhost
 assert_ok
@@ -440,9 +463,34 @@ reader=$(env_val NIX_SITES_READ_ACCESS_KEY)
 reader_secret=$(env_val NIX_SITES_READ_SECRET_KEY)
 [[ $reader = nix-sites-read-* && $reader_secret =~ ^[a-f0-9]{64}$ ]]
 [[ $(env_val NIX_OBJECT_STORE_SECRET_KEY) = kept ]]
-assert_log_has 'exec -T nix-versitygw'
+assert_log_has '-e READ_SECRET_KEY nix-storage-init -es'
+[[ $(<"$fixture/reader-env") = "$reader_secret" ]]
+cmp "$fixture/reader-stdin" deploy/seed/site-reader.sh
 assert_log_lacks "$reader_secret"
 assert_lacks "$reader_secret"
+# A rotation must set the same restricted role as first boot and keep secrets out of curl arguments.
+(
+  bin=$fixture/reader-bin
+  mkdir "$bin"
+  stub curl '#!/bin/sh
+set -eu
+case "$*" in *"$READ_SECRET_KEY"*|*"$AWS_SECRET_ACCESS_KEY"*) exit 1 ;; esac
+case "$*" in
+  *update-user*) cat > "$REQUESTS/update"; printf "%s" "$UPDATE_STATUS" ;;
+  *create-user*) cat > "$REQUESTS/create"; printf 201 ;;
+  *) exit 1 ;;
+esac'
+  export PATH="$bin:$PATH" REQUESTS="$bin"
+  export AWS_ACCESS_KEY_ID=storage-root AWS_SECRET_ACCESS_KEY=root-fixture
+  export READ_ACCESS_KEY=site-reader READ_SECRET_KEY='reader&fixture'
+  UPDATE_STATUS=200 sh deploy/seed/site-reader.sh
+  test ! -e "$bin/create"
+  grep -qF '<Role>user</Role>' "$bin/update"
+  grep -qF '<Secret>reader&amp;fixture</Secret>' "$bin/update"
+  UPDATE_STATUS=404 sh deploy/seed/site-reader.sh
+  grep -qF '<Role>user</Role>' "$bin/create"
+  grep -qF '<Secret>reader&amp;fixture</Secret>' "$bin/create"
+)
 run_install https://nix.example.org
 assert_ok
 [[ $(env_val NIX_SITES_READ_ACCESS_KEY) = "$reader" && $(env_val NIX_SITES_READ_SECRET_KEY) = "$reader_secret" ]]

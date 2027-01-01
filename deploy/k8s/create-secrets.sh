@@ -8,9 +8,7 @@
 # yet (use deploy/k8s/job-seed.yaml to rotate instead - see section 9 of
 # docs/nix-k3s-deployment.md).
 #
-# This puts passwords through the shell and into `kubectl create secret`, which is what ends
-# up in your shell history. Consider sealed-secrets or an external-secrets operator instead
-# once this is more than a first bring-up.
+# Keep secret values out of command lines. kubectl reads private files and receives only paths.
 #
 # Existing clusters can update an external service secret without touching database or signing
 # secrets by running this script with `--object-store-only`, `--sites-only`,
@@ -26,6 +24,33 @@ cd "$(dirname "$0")/../.."
 
 namespace=$(kubectl get namespace nix --ignore-not-found -o name)
 if [[ -z $namespace ]]; then kubectl apply -f deploy/k8s/namespace.yaml; fi
+
+# Bash handles the values and writes each one verbatim, including spaces, '=' and newlines.
+# Keep the cleanup local to this invocation, including when the API refuses a secret.
+write_secret() (
+  umask 077
+  name=$1
+  update=$2
+  shift 2
+  directory=$(mktemp -d)
+  trap 'rm -rf "$directory"' EXIT
+  args=(-n nix create secret generic "$name")
+  for pair in "$@"; do
+    case "$pair" in
+      --from-file=*) args+=("$pair") ;;
+      *)
+        key=${pair%%=*}
+        [[ $key =~ ^[A-Za-z0-9_-]+$ && $pair == *=* ]] || exit 2
+        printf '%s' "${pair#*=}" > "$directory/$key"
+        args+=("--from-file=$key=$directory/$key") ;;
+    esac
+  done
+  if [[ $update = true ]]; then
+    kubectl "${args[@]}" --dry-run=client -o yaml | kubectl apply -f -
+  else
+    kubectl "${args[@]}"
+  fi
+)
 
 create_object_store_secret() {
   local update_existing="$1"
@@ -43,19 +68,15 @@ create_object_store_secret() {
   NIX_OBJECT_STORE_SECRET_KEY="${NIX_OBJECT_STORE_SECRET_KEY:-$(openssl rand -hex 32)}"
 
   local -a object_store_secret_args=(
-    -n nix create secret generic nix-object-store
-    --from-literal=endpoint="$NIX_OBJECT_STORE_ENDPOINT"
-    --from-literal=public-origin="$NIX_OBJECT_STORE_PUBLIC_ORIGIN"
-    --from-literal=region="${NIX_OBJECT_STORE_REGION:-us-east-1}"
-    --from-literal=bucket="$NIX_OBJECT_STORE_BUCKET"
-    --from-literal=access-key="$NIX_OBJECT_STORE_ACCESS_KEY"
-    --from-literal=secret-key="$NIX_OBJECT_STORE_SECRET_KEY"
+    nix-object-store "$update_existing"
+    endpoint="$NIX_OBJECT_STORE_ENDPOINT"
+    public-origin="$NIX_OBJECT_STORE_PUBLIC_ORIGIN"
+    region="${NIX_OBJECT_STORE_REGION:-us-east-1}"
+    bucket="$NIX_OBJECT_STORE_BUCKET"
+    access-key="$NIX_OBJECT_STORE_ACCESS_KEY"
+    secret-key="$NIX_OBJECT_STORE_SECRET_KEY"
   )
-  if [ "$update_existing" = true ]; then
-    kubectl "${object_store_secret_args[@]}" --dry-run=client -o yaml | kubectl apply -f -
-  else
-    kubectl "${object_store_secret_args[@]}"
-  fi
+  write_secret "${object_store_secret_args[@]}"
 }
 
 # Calendar sync OAuth clients (ADR-0052). Every value is optional: a provider without a client id
@@ -65,18 +86,14 @@ create_object_store_secret() {
 create_calendar_secret() {
   local update_existing="$1"
   local -a calendar_secret_args=(
-    -n nix create secret generic nix-calendar
-    --from-literal=google-client-id="${NIX_CALENDAR_GOOGLE_CLIENT_ID:-}"
-    --from-literal=google-client-secret="${NIX_CALENDAR_GOOGLE_CLIENT_SECRET:-}"
-    --from-literal=microsoft-client-id="${NIX_CALENDAR_MICROSOFT_CLIENT_ID:-}"
-    --from-literal=microsoft-client-secret="${NIX_CALENDAR_MICROSOFT_CLIENT_SECRET:-}"
-    --from-literal=microsoft-tenant="${NIX_CALENDAR_MICROSOFT_TENANT:-common}"
+    nix-calendar "$update_existing"
+    google-client-id="${NIX_CALENDAR_GOOGLE_CLIENT_ID:-}"
+    google-client-secret="${NIX_CALENDAR_GOOGLE_CLIENT_SECRET:-}"
+    microsoft-client-id="${NIX_CALENDAR_MICROSOFT_CLIENT_ID:-}"
+    microsoft-client-secret="${NIX_CALENDAR_MICROSOFT_CLIENT_SECRET:-}"
+    microsoft-tenant="${NIX_CALENDAR_MICROSOFT_TENANT:-common}"
   )
-  if [ "$update_existing" = true ]; then
-    kubectl "${calendar_secret_args[@]}" --dry-run=client -o yaml | kubectl apply -f -
-  else
-    kubectl "${calendar_secret_args[@]}"
-  fi
+  write_secret "${calendar_secret_args[@]}"
 }
 
 # Sites (ADR-0063). Core signs the sites worker's uploads with the object-store key above. Serve
@@ -95,23 +112,19 @@ create_sites_secret() {
   fi
 
   local -a sites_secret_args=(
-    -n nix create secret generic nix-sites
-    --from-literal=bucket="${NIX_SITES_BUCKET:-nix-sites}"
-    --from-literal=read-access-key="$NIX_SITES_READ_ACCESS_KEY"
-    --from-literal=read-secret-key="$NIX_SITES_READ_SECRET_KEY"
+    nix-sites "$update_existing"
+    bucket="${NIX_SITES_BUCKET:-nix-sites}"
+    read-access-key="$NIX_SITES_READ_ACCESS_KEY"
+    read-secret-key="$NIX_SITES_READ_SECRET_KEY"
   )
   # An empty value would fail Core's Guid binding, so an unset owner leaves the key out.
   if [ -n "${NIX_SITES_RESERVED_OWNER_NIX:-}" ]; then
-    sites_secret_args+=(--from-literal=reserved-owner-nix="$NIX_SITES_RESERVED_OWNER_NIX")
+    sites_secret_args+=(reserved-owner-nix="$NIX_SITES_RESERVED_OWNER_NIX")
   fi
   if [ -n "${NIX_SITES_RESERVED_OWNER_OSINACHI:-}" ]; then
-    sites_secret_args+=(--from-literal=reserved-owner-osinachi="$NIX_SITES_RESERVED_OWNER_OSINACHI")
+    sites_secret_args+=(reserved-owner-osinachi="$NIX_SITES_RESERVED_OWNER_OSINACHI")
   fi
-  if [ "$update_existing" = true ]; then
-    kubectl "${sites_secret_args[@]}" --dry-run=client -o yaml | kubectl apply -f -
-  else
-    kubectl "${sites_secret_args[@]}"
-  fi
+  write_secret "${sites_secret_args[@]}"
 }
 
 # Custom-hostname DNS automation for sites (Nix:Sites:Cloudflare). Every value is optional and an
@@ -123,7 +136,7 @@ create_sites_cloudflare_secret() {
   if [ -z "$api_token" ] && [ -n "${NIX_SITES_CLOUDFLARE_API_TOKEN_FILE:-}" ]; then
     api_token="$(tr -d '[:space:]' < "$NIX_SITES_CLOUDFLARE_API_TOKEN_FILE")"
   fi
-  local -a cloudflare_secret_args=(-n nix create secret generic nix-sites-cloudflare)
+  local -a cloudflare_secret_args=(nix-sites-cloudflare "$update_existing")
   local pair
   for pair in \
     "api-token=$api_token" \
@@ -133,14 +146,10 @@ create_sites_cloudflare_secret() {
     "managed-zone=${NIX_SITES_CLOUDFLARE_MANAGED_ZONE:-}" \
     "managed-zone-workspace-id=${NIX_SITES_CLOUDFLARE_MANAGED_ZONE_WORKSPACE_ID:-}"; do
     if [ -n "${pair#*=}" ]; then
-      cloudflare_secret_args+=(--from-literal="$pair")
+      cloudflare_secret_args+=("$pair")
     fi
   done
-  if [ "$update_existing" = true ]; then
-    kubectl "${cloudflare_secret_args[@]}" --dry-run=client -o yaml | kubectl apply -f -
-  else
-    kubectl "${cloudflare_secret_args[@]}"
-  fi
+  write_secret "${cloudflare_secret_args[@]}"
 }
 
 # Web Push (RFC 8291/8292) key pair for the deployment's lifetime. Created once and never rotated
@@ -173,10 +182,10 @@ create_push_secret() {
     public_key="$(tail -c 65 "$der_file" | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
     rm -f "$der_file"
   fi
-  kubectl -n nix create secret generic nix-push-vapid \
-    --from-literal=private-key="$private_key" \
-    --from-literal=public-key="$public_key" \
-    --from-literal=subject="$subject"
+  write_secret nix-push-vapid false \
+    private-key="$private_key" \
+    public-key="$public_key" \
+    subject="$subject"
 }
 
 # Cloudflare Origin CA certificate for $DOMAIN and *.$DOMAIN (which covers auth.$DOMAIN), read
@@ -294,17 +303,21 @@ esac
 # These passwords use hex because they also get embedded in postgresql:// URLs below (the
 # collab service parses its connection string with new URL() and refuses to start on a
 # parse failure), and base64's +, / and = characters break that parse silently otherwise.
-kubectl -n nix create secret generic nix-db \
-  --from-literal=superuser-password="$(openssl rand -hex 24)" \
-  --from-literal=app-password="$(openssl rand -hex 24)" \
-  --from-literal=migrator-password="$(openssl rand -hex 24)" \
-  --from-literal=collab-password="$(openssl rand -hex 24)"
+superuser_pw=$(openssl rand -hex 24)
+app_pw=$(openssl rand -hex 24)
+migrator_pw=$(openssl rand -hex 24)
+collab_pw=$(openssl rand -hex 24)
+write_secret nix-db false \
+  superuser-password="$superuser_pw" \
+  app-password="$app_pw" \
+  migrator-password="$migrator_pw" \
+  collab-password="$collab_pw"
 
 # Core and every internal service must carry the same value: it proves which service is calling.
 # The user's own token still proves on whose behalf.
-kubectl -n nix create secret generic nix-internal \
-  --from-literal=secret="$(openssl rand -hex 32)" \
-  --from-literal=public-forms-signing-key="$(openssl rand -hex 32)"
+write_secret nix-internal false \
+  secret="$(openssl rand -hex 32)" \
+  public-forms-signing-key="$(openssl rand -hex 32)"
 
 if [[ $provider = s3 ]]; then
   create_object_store_secret false
@@ -318,19 +331,15 @@ create_tls_secret
 auth_key_file="$(mktemp)"
 trap 'rm -f "$auth_key_file"' EXIT
 openssl ecparam -name prime256v1 -genkey -noout -out "$auth_key_file"
-kubectl -n nix create secret generic nix-auth \
+write_secret nix-auth false \
   --from-file=access-token-signing-key.pem="$auth_key_file" \
-  ${NIX_AUTH_SETUP_CODE:+--from-literal=setup-code="$NIX_AUTH_SETUP_CODE"}
+  ${NIX_AUTH_SETUP_CODE:+setup-code="$NIX_AUTH_SETUP_CODE"}
 
-APP_PW=$(kubectl -n nix get secret nix-db -o jsonpath='{.data.app-password}' | base64 -d)
-MIG_PW=$(kubectl -n nix get secret nix-db -o jsonpath='{.data.migrator-password}' | base64 -d)
-COL_PW=$(kubectl -n nix get secret nix-db -o jsonpath='{.data.collab-password}' | base64 -d)
-
-kubectl -n nix create secret generic nix-connections \
-  --from-literal=core="Host=postgres;Port=5432;Database=nix;Username=nix_app;Password=$APP_PW" \
-  --from-literal=migrator="Host=postgres;Port=5432;Database=nix;Username=nix_migrator;Password=$MIG_PW" \
-  --from-literal=collab="postgresql://nix_collab:$COL_PW@postgres:5432/nix" \
-  --from-literal=collab-migrator="postgresql://nix_migrator:$MIG_PW@postgres:5432/nix"
+write_secret nix-connections false \
+  core="Host=postgres;Port=5432;Database=nix;Username=nix_app;Password=$app_pw" \
+  migrator="Host=postgres;Port=5432;Database=nix;Username=nix_migrator;Password=$migrator_pw" \
+  collab="postgresql://nix_collab:$collab_pw@postgres:5432/nix" \
+  collab-migrator="postgresql://nix_migrator:$migrator_pw@postgres:5432/nix"
 
 kubectl -n nix create configmap nix-seed \
   --from-file=seed.sql=deploy/seed/seed.sql \

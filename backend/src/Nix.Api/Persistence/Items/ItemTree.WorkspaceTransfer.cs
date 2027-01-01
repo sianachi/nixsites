@@ -62,6 +62,11 @@ public sealed partial class ItemTree
         {
             return "A workspace transfer can move at most 10,000 items at a time.";
         }
+        // The closure counts a group chat the caller is not in; the item policy hides it, so the move would leave it behind.
+        if (await _dbContext.Items.CountAsync(item => item.TenantId == tenant && subtree.Contains(item.Id), cancellationToken).ConfigureAwait(false) != count)
+        {
+            return "This branch holds something you cannot open, so it cannot move to another workspace.";
+        }
         if (await _dbContext.Items.Where(item => item.TenantId == tenant && subtree.Contains(item.Id))
             .AnyAsync(item => item.LifecycleState == ItemLifecycleState.Purged, cancellationToken).ConfigureAwait(false))
         {

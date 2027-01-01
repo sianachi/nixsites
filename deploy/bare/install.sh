@@ -273,8 +273,10 @@ fi
 if [[ -f /etc/systemd/system/nix-ingress.service ]]; then
   systemctl disable --now nix-ingress
 fi
-as_postgres -d postgres -v app_password="$pg_app" -v migrator_password="$pg_migrator" \
-  -v collab_password="$pg_collab" -v db_name=nix -f "$seed/seed.sql" >/dev/null
+{
+  nix_seed_passwords "$pg_app" "$pg_migrator" "$pg_collab" || exit 1
+  cat "$seed/seed.sql"
+} | as_postgres -d postgres -v db_name=nix -f - >/dev/null
 [ "$(as_postgres -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'nix'")" = 1 ] \
   || as_postgres -d postgres -c 'CREATE DATABASE nix OWNER nix_migrator' >/dev/null
 as_postgres -d nix -v db_name=nix -f "$seed/seed_database.sql" >/dev/null
@@ -282,10 +284,11 @@ as_postgres -d nix -v db_name=nix -f "$seed/seed_database.sql" >/dev/null
 as_postgres -d nix -f "$seed/retired_browser_jobs.sql"
 say 'running migrations'
 migrator_url=postgresql://nix_migrator:$pg_migrator@127.0.0.1:5432/nix
-runuser -u nix -- env "NIX_MIGRATOR_CONNECTION_STRING=Host=127.0.0.1;Port=5432;Database=nix;Username=nix_migrator;Password=$pg_migrator" \
-  "$release/core/Nix.Migrator"
-(cd "$release/node/apps/collab" && runuser -u nix -- env "NIX_COLLAB_MIGRATOR_CONNECTION_STRING=$migrator_url" \
-  /opt/nix/node/bin/node --experimental-strip-types src/migrate-documents.ts)
+# runuser without -l keeps the exported environment.
+(export NIX_MIGRATOR_CONNECTION_STRING="Host=127.0.0.1;Port=5432;Database=nix;Username=nix_migrator;Password=$pg_migrator"
+  runuser -u nix -- "$release/core/Nix.Migrator")
+(cd "$release/node/apps/collab" && export NIX_COLLAB_MIGRATOR_CONNECTION_STRING="$migrator_url" &&
+  runuser -u nix -- /opt/nix/node/bin/node --experimental-strip-types src/migrate-documents.ts)
 
 # ── Services ───────────────────────────────────────────────────────────────────
 ln -sfn "$release" /opt/nix/current

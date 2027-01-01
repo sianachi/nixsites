@@ -365,7 +365,7 @@ internal static class ItemEndpoints
                 StatusCodes.Status409Conflict,
             "items.invalid_idempotency_key" => StatusCodes.Status400BadRequest,
             LockedCode => StatusCodes.Status423Locked,
-            BodyReadOnlyCode => StatusCodes.Status403Forbidden,
+            BodyReadOnlyCode or "items.review_states_forbidden" => StatusCodes.Status403Forbidden,
             MarkdownInvalidCode or BodyNotProseCode => StatusCodes.Status422UnprocessableEntity,
             MarkdownTooLargeCode or BodyTooLargeCode => StatusCodes.Status413PayloadTooLarge,
             BodyUnavailableCode => StatusCodes.Status503ServiceUnavailable,

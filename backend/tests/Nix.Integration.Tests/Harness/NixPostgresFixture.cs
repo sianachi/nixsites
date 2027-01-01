@@ -194,6 +194,20 @@ public sealed class NixPostgresFixture : IAsyncLifetime
         return connection;
     }
 
+    /// <summary>Observe contention in PostgreSQL so a test can release its lock without guessing how long to sleep.</summary>
+    internal async Task WaitForBlockedBackendAsync(int backendPid, CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenMigratorConnectionAsync();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+        await using var command = new NpgsqlCommand("SELECT cardinality(pg_blocking_pids(@pid)) > 0", connection);
+        command.Parameters.AddWithValue("pid", backendPid);
+        while (!(bool)(await command.ExecuteScalarAsync(deadline.Token))!)
+        {
+            await Task.Delay(10, deadline.Token);
+        }
+    }
+
     /// <summary>Opens a connection as the cluster superuser, the identity the backup jobs run as.</summary>
     /// <returns>An open connection; the caller disposes it.</returns>
     public async Task<NpgsqlConnection> OpenSuperuserConnectionAsync()

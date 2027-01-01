@@ -64,8 +64,11 @@ internal static class ApiServices
         builder.Services.AddSingleton<NotificationWatchGate>();
         builder.Services.AddSingleton<Nix.Features.Comments.CommentWatchGate>();  // Shares the notification watch budget.
         builder.Services.AddSingleton<Nix.Features.Pets.PetInlineLimiter>();
-        builder.Services.AddHttpClient<ConversationBodyReader>();
-        builder.Services.AddHttpClient<Nix.Abstractions.IPublicNoteReader, PublicNoteReader>();
+        // Both send the internal secret in a header, which a redirect would carry to another host.
+        builder.Services.AddHttpClient<ConversationBodyReader>()
+            .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler { AllowAutoRedirect = false });
+        builder.Services.AddHttpClient<Nix.Abstractions.IPublicNoteReader, PublicNoteReader>()
+            .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler { AllowAutoRedirect = false });
         builder.Services.AddHttpClient<PetWorkerClient>(client => client.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler { AllowAutoRedirect = false });
 

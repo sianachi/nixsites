@@ -34,6 +34,21 @@ function render(...content: unknown[]) {
 const text = (value: string, marks: unknown[] = []) => ({ type: 'text', text: value, marks });
 
 describe('renderProse', () => {
+  it('labels a diagram full of blank lines without stalling', () => {
+    const started = performance.now();
+    const block = {
+      type: 'codeBlock',
+      attrs: { language: 'mermaid', renderFileId: 'svg' },
+      content: [text('graph TD' + '\n'.repeat(40_000) + '  accTitle: Start\n  A-->B')],
+    };
+    const { html } = renderProse({ type: 'doc', content: [block] }, 'item', createLossReport(), {
+      ...context,
+      diagram: () => ({ url: '/_nix/assets/def.svg', width: 80, height: 40 }),
+    });
+    expect(html).toContain('alt="Diagram: Start"');
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
   it('escapes script in text', () => {
     const { html } = render({ type: 'paragraph', content: [text('<script>alert(1)</script>')] });
     expect(html).toBe('<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>');

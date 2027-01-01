@@ -45,13 +45,33 @@ if [[ ${COLD_TEST:-} = true ]]; then
   exit 0
 fi
 if [[ ${CREATE_TEST:-} = true ]]; then
-  # Record only nonsecret settings. Empty lookups simulate a fresh namespace.
+  # Check the contents while the private files exist. Never log their values.
+  if [[ "$*" == *"create secret generic "* ]]; then
+    [[ "$*" != *"--from-literal="* && "$*" != *"Password="* && "$*" != *"postgresql://"* ]]
+    for option in "$@"; do
+      [[ "$option" = --from-file=* ]] || continue
+      pair=${option#--from-file=}
+      path=${pair#*=}
+      [[ -f "$path" ]]
+      case "$pair" in
+        endpoint=*) [[ $(<"$path") = http://nix-versitygw:7070 ]] ;;
+        public-origin=*) [[ $(<"$path") = https://nix.example.test ]] ;;
+        app-password=*|migrator-password=*|collab-password=*|superuser-password=*)
+          [[ $(<"$path") =~ ^[a-f0-9]{48}$ ]]
+          [[ -n $(find "$path" -type f -perm 0600 -print) ]]
+          [[ -n $(find "${path%/*}" -prune -type d -perm 0700 -print) ]]
+          printf '%s\n' "$path" >> "$KUBECTL_LOG.paths" ;;
+        core=*|migrator=*) [[ $(<"$path") =~ Password=[a-f0-9]{48}$ ]] ;;
+        collab=*|collab-migrator=*) [[ $(<"$path") =~ :[a-f0-9]{48}@postgres:5432/nix$ ]] ;;
+        setup-code=*) [[ $(<"$path") = "$NIX_AUTH_SETUP_CODE" ]] ;;
+        google-client-secret=*) [[ $(<"$path") = "$NIX_CALENDAR_GOOGLE_CLIENT_SECRET" ]] ;;
+      esac
+    done
+    if [[ ${REFUSE_DB_SECRET:-} = true && "$*" == *"create secret generic nix-db "* ]]; then exit 1; fi
+  fi
   case "$*" in
     *"create configmap nix-storage "*) printf '%s\n' "$*" >> "$KUBECTL_LOG" ;;
-    *"create secret generic nix-object-store "*)
-      [[ "$*" == *"--from-literal=endpoint=http://nix-versitygw:7070 "* ]]
-      [[ "$*" == *"--from-literal=public-origin=https://nix.example.test "* ]]
-      echo managed-bucket >> "$KUBECTL_LOG" ;;
+    *"create secret generic nix-object-store "*) echo managed-bucket >> "$KUBECTL_LOG" ;;
     *"create secret generic nix-sites "*) echo publication-bucket >> "$KUBECTL_LOG" ;;
   esac
   exit 0
@@ -299,6 +319,9 @@ grep -Fq 'name: Nix__Web__Cloudflare, value: "true"' "$RENDERED_API"
 grep -Fq 'router.middlewares: "nix-cloudflare-only@kubernetescrd"' "$RENDERED_INGRESS"
 test "$(grep -A1 -xF 'apply-file:deploy/k8s/cloudflare-only.yaml' "$KUBECTL_LOG" | tail -n 1)" = 'apply-stdin:nix,nix-sites,nix-sites-custom-hosts'
 # In-cluster object store: buckets and the sites read account exist before anything uses them.
+grep -Fq -- "--expand-user '{{AWS_ACCESS_KEY_ID}}:{{AWS_SECRET_ACCESS_KEY}}'" "$RENDERED_ALL"
+grep -Fq -- '--data-binary @-' "$RENDERED_ALL"
+if grep -Fq -- '--secret "$READ_SECRET_KEY"' "$RENDERED_ALL"; then exit 1; fi
 assert_before "apply-stdin:nix-versitygw,nix-versitygw,versitygw-ingress" "wait:-n nix wait --for=condition=complete job/nix-storage-init-render-order"
 assert_before "wait:-n nix wait --for=condition=complete job/nix-storage-init-render-order" "apply-stdin:nix-api-data-protection,nix-api,nix-api"
 grep -Fq 'path: /nix-worker-jobs' "$RENDERED_INGRESS"
@@ -699,13 +722,23 @@ fi
 # First-time Secret generation and the resulting deployment agree on the default provider.
 (
   export PATH="$fake_bin:$PATH" CREATE_TEST=true DOMAIN=nix.example.test
+  export NIX_AUTH_SETUP_CODE='setup=fixture' NIX_CALENDAR_GOOGLE_CLIENT_SECRET='a secret with spaces &=|'
+  : > "$KUBECTL_LOG.paths"
   export NIX_ORIGIN_TLS_CERT_FILE=/dev/null NIX_ORIGIN_TLS_KEY_FILE=/dev/null
   unset NIX_STORAGE_PROVIDER NIX_OBJECT_STORE_ENDPOINT NIX_OBJECT_STORE_PUBLIC_ORIGIN NIX_SITES_ENABLED
   : > "$KUBECTL_LOG"
   bash "$repo_root/deploy/k8s/create-secrets.sh" >/dev/null
   grep -Fq 'create configmap nix-storage --from-literal=provider=s3 --from-literal=pending=true' "$KUBECTL_LOG"
+  [[ $(wc -l < "$KUBECTL_LOG.paths") -eq 4 ]]
+  while IFS= read -r path; do [[ ! -e ${path%/*} ]]; done < "$KUBECTL_LOG.paths"
   grep -qx managed-bucket "$KUBECTL_LOG"
   if grep -qx publication-bucket "$KUBECTL_LOG"; then exit 1; fi
+  # Rejection by the cluster must also remove the temporary files and stop the install.
+  : > "$KUBECTL_LOG"; : > "$KUBECTL_LOG.paths"
+  if REFUSE_DB_SECRET=true bash "$repo_root/deploy/k8s/create-secrets.sh" >/dev/null; then exit 1; fi
+  [[ $(wc -l < "$KUBECTL_LOG.paths") -eq 4 ]]
+  while IFS= read -r path; do [[ ! -e ${path%/*} ]]; done < "$KUBECTL_LOG.paths"
+  if grep -qx managed-bucket "$KUBECTL_LOG"; then exit 1; fi
   : > "$KUBECTL_LOG"
   NIX_STORAGE_PROVIDER=local bash "$repo_root/deploy/k8s/create-secrets.sh" >/dev/null
   grep -Fq 'create configmap nix-storage --from-literal=provider=local --from-literal=id=' "$KUBECTL_LOG"

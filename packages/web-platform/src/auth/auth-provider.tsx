@@ -5,7 +5,7 @@ import { forgetThumbnails } from '@nix/web-foundation/lib/thumbnail-cache';
 import { clearPendingDailyTemplate } from '@nix/web-foundation/lib/pending-daily-template';
 import { clearPetDrafts } from '@nix/web-foundation/lib/pet-drafts';
 import { clearExportChoices } from '../export/page-setup';
-import { clearOpenUiState } from '@nix/web-foundation/lib/openui-state';
+import { clearOpenUiState, clearUnsentDrafts } from '@nix/web-foundation/lib/openui-state';
 import {
   bodyCacheAccountEpoch,
   bodyCacheCleanupCurrent,
@@ -437,6 +437,7 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
       clearRecentItems();
       clearPetDrafts();
       clearOpenUiState();
+      clearUnsentDrafts();
       clearPendingDailyTemplate();
       clearExportChoices();
       clearRetiredItemTitles();
@@ -502,6 +503,7 @@ export function AuthProvider({ children }: AuthProviderProps): ReactNode {
         clearRecentItems();
         clearPetDrafts();
         clearOpenUiState();
+        clearUnsentDrafts();
         clearPendingDailyTemplate();
         clearExportChoices();
         clearRetiredItemTitles();

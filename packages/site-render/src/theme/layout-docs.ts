@@ -160,15 +160,18 @@ function page(model: SiteModel, node: SiteNode, order: readonly SiteNode[]): str
   });
 }
 
-export function renderDocsPages(model: SiteModel): Map<string, string> {
-  const pages = new Map<string, string>([['/', home(model)]]);
+export function renderDocsPages(
+  model: SiteModel,
+  encode: (html: string) => Uint8Array,
+): Map<string, Uint8Array> {
+  const pages = new Map<string, Uint8Array>([['/', encode(home(model))]]);
   const order = readingOrder(model);
-  const generated = new Map<string, string>();
+  const generated = new Map<string, Uint8Array>();
   for (const node of order) {
-    pages.set(node.page.path, page(model, node, order));
+    pages.set(node.page.path, encode(page(model, node, order)));
     if (node.collection !== null) {
       for (const [path, { tag, entries }] of collectionTags(node)) {
-        generated.set(path, tagPage(model, node, path, tag, entries));
+        generated.set(path, encode(tagPage(model, node, path, tag, entries)));
       }
     }
   }

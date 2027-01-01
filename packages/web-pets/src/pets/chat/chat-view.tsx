@@ -1,3 +1,4 @@
+import { draftStorageScope } from '@nix/web-foundation/lib/body-cache';
 import { NewChatNote } from './new-chat-note';
 import { PetDiagnostics } from './pet-diagnostics';
 import { PetModelPicker, useChatModels } from './pet-model-picker';
@@ -52,6 +53,8 @@ export function ChatView({
   // Each message's view of the generated-UI blocks before it, so a patch can find what it changes.
   const piecesBefore = useMemo(() => earlierPieces(messages), [messages]);
   const [cursor, setCursor] = useState<string | null>(null);
+  const [scope] = useState(draftStorageScope);
+  const storageKey = draftKey(scope + itemId);
   const [draft, setDraft] = useState('');
   const [finding, setFinding] = useState(false);
   const thread = useRef<HTMLDivElement | null>(null);
@@ -101,8 +104,8 @@ export function ChatView({
         setMessages([]);
         setCursor(null);
         setNeedsSetup(false);
-        setDraft(browserStorage()?.getItem(draftKey(itemId)) ?? '');
-        draftOf.current = itemId;
+        setDraft(browserStorage()?.getItem(storageKey) ?? '');
+        draftOf.current = storageKey;
         setFinding(false);
         setSendError(null);
         setError('');
@@ -153,17 +156,17 @@ export function ChatView({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [client, itemId]);
+  }, [client, itemId, storageKey]);
   useEffect(() => {
-    if (draftOf.current !== itemId) return;
+    if (draftOf.current !== storageKey) return;
     const storage = browserStorage();
     try {
-      if (draft) storage?.setItem(draftKey(itemId), draft);
-      else storage?.removeItem(draftKey(itemId));
+      if (draft) storage?.setItem(storageKey, draft);
+      else storage?.removeItem(storageKey);
     } catch {
       // A full or blocked store only loses the keep-across-reload.
     }
-  }, [draft, itemId]);
+  }, [draft, storageKey]);
   // Puts text in the composer for the person to edit; Undo brings back what was there.
   function fill(text: string, label: string) {
     const prior = draft;

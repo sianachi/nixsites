@@ -89,7 +89,7 @@ public sealed class PublicFormSubmissionConcurrencyTests(NixPostgresFixture fixt
             try
             {
                 await WaitForLockAsync(observer.Arrived.Task, submit);
-                await WaitForBlockedBackendAsync(observer.BackendPid);
+                await fixture.WaitForBlockedBackendAsync(observer.BackendPid, Cancellation);
                 Assert.False(submit.IsCompleted);
             }
             finally
@@ -122,7 +122,7 @@ public sealed class PublicFormSubmissionConcurrencyTests(NixPostgresFixture fixt
             bool modeChanged;
             try
             {
-                await WaitForBlockedBackendAsync(connection.ProcessID);
+                await fixture.WaitForBlockedBackendAsync(connection.ProcessID, Cancellation);
                 Assert.False(change.IsCompleted);
             }
             finally
@@ -168,6 +168,63 @@ public sealed class PublicFormSubmissionConcurrencyTests(NixPostgresFixture fixt
         using var submit = await SubmitAsync(client, link, Cancellation);
         Assert.Equal(HttpStatusCode.NotFound, submit.StatusCode);
         await AssertSavedResponsesAsync(link.ItemId, 0);
+    }
+
+    [Fact]
+    public async Task Archiving_a_workspace_stops_public_reads_and_submissions()
+    {
+        var link = await CreatePublishedFormAsync();
+        await using var factory = Host(new SubmissionLockInterceptor(pauseAfterLock: false));
+        using var client = factory.CreateClient();
+        await AssertPublishedAsync(client, link);
+
+        await using var connection = await fixture.OpenMigratorConnectionAsync();
+        await RawSql.ExecuteAsync(connection, null,
+            $"UPDATE workspace SET lifecycle_state = 'archived', archived_at = now() WHERE workspace_id = '{link.WorkspaceId.Value}'");
+        using var read = await client.GetAsync(FormPath(link), Cancellation);
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+        using var submit = await SubmitAsync(client, link, Cancellation);
+        Assert.Equal(HttpStatusCode.NotFound, submit.StatusCode);
+        await AssertSavedResponsesAsync(link.ItemId, 0);
+
+        await RawSql.ExecuteAsync(connection, null,
+            $"UPDATE workspace SET lifecycle_state = 'active', archived_at = NULL WHERE workspace_id = '{link.WorkspaceId.Value}'");
+        await AssertPublishedAsync(client, link);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_in_flight_archive_or_revocation_prevents_a_stale_submission(bool archive)
+    {
+        var link = await CreatePublishedFormAsync();
+        var observer = new SubmissionLockInterceptor(pauseAfterLock: false);
+        await using var factory = Host(observer);
+        using var client = factory.CreateClient();
+        await AssertPublishedAsync(client, link);
+
+        await using var connection = await fixture.OpenMigratorConnectionAsync();
+        await using var change = await connection.BeginTransactionAsync(Cancellation);
+        await RawSql.ExecuteAsync(connection, change, archive
+            ? $"UPDATE workspace SET lifecycle_state = 'archived', archived_at = now() WHERE workspace_id = {RawSql.Literal(link.WorkspaceId.Value)}"
+            : $"UPDATE public_form_link SET revoked_at = now() WHERE id = {RawSql.Literal(link.Id)}");
+
+        await WithSubmissionAsync(client, link, observer, async submit =>
+        {
+            try
+            {
+                await WaitForLockAsync(observer.Arrived.Task, submit);
+                await fixture.WaitForBlockedBackendAsync(observer.BackendPid, Cancellation);
+                Assert.False(submit.IsCompleted);
+            }
+            finally
+            {
+                await change.CommitAsync(Cancellation);
+            }
+            var response = await submit.WaitAsync(TimeSpan.FromSeconds(20), Cancellation);
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            await AssertSavedResponsesAsync(link.ItemId, 0);
+        });
     }
 
     [Fact]
@@ -332,19 +389,6 @@ public sealed class PublicFormSubmissionConcurrencyTests(NixPostgresFixture fixt
             ["Nix:ObjectStorage:AccessKey"] = "form-access",
             ["Nix:ObjectStorage:SecretKey"] = "form-secret",
         }, observer);
-    }
-
-    private async Task WaitForBlockedBackendAsync(int backendPid)
-    {
-        await using var connection = await fixture.OpenMigratorConnectionAsync();
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
-        deadline.CancelAfter(TimeSpan.FromSeconds(20));
-        await using var command = new NpgsqlCommand("SELECT cardinality(pg_blocking_pids(@pid)) > 0", connection);
-        command.Parameters.AddWithValue("pid", backendPid);
-        while (!(bool)(await command.ExecuteScalarAsync(deadline.Token))!)
-        {
-            await Task.Delay(10, deadline.Token);
-        }
     }
 
     private async Task AssertSavedResponsesAsync(ItemId parent, int count)

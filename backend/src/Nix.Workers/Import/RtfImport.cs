@@ -41,7 +41,7 @@ internal static class RtfImport
             Format = "rtf",
             Title = source.Title,
             SourceSha256 = source.Sha256,
-            Items = [ImportBuild.Note("root", null, 0, source.Title, ImportBuild.Render(blocks)), ImportPlanner.OriginalItem(source, MediaType, 0)],
+            Items = [ImportBuild.Note("root", null, 0, source.Title, ImportBuild.Render(blocks, limits.MaxPlanBytes)), ImportPlanner.OriginalItem(source, MediaType, 0)],
             Loss = loss,
         };
     }
@@ -68,6 +68,8 @@ internal static class RtfImport
         private int _indent;
         private List<List<Run>>? _row;
         private bool _rowRuled;
+        private int _cells;
+        private long _padded;
         private readonly List<Row> _table = [];
         private readonly List<(Block List, int Level, bool Ordered)> _lists = [];
         private readonly List<int> _indents = [];
@@ -303,7 +305,14 @@ internal static class RtfImport
                         {
                             _runs[^1].Text = _runs[^1].Text.TrimEnd(' ', '\n');
                         }
-                        _row.Add([.. _runs]);
+                        if (++_cells <= ImportBuild.MaxCells)
+                        {
+                            _row.Add([.. _runs]);
+                        }
+                        else
+                        {
+                            ImportBuild.AddUnique(loss, $"RTF tables beyond {ImportBuild.MaxCells} cells were not imported.");
+                        }
                         _runs.Clear();
                     }
                     break;
@@ -317,11 +326,11 @@ internal static class RtfImport
                     Text('\t');
                     break;
                 case "row":
-                    if (_row is not null)
+                    if (_row is { Count: > 0 } && _cells <= ImportBuild.MaxCells)
                     {
                         _table.Add(new Row { Header = _table.Count == 0 && _rowRuled, Cells = [.. _row.Select(cell => (IList<Run>)cell)] });
-                        _row = null;
                     }
+                    _row = null;
                     break;
                 case "pard":
                     _outline = -1;
@@ -457,14 +466,7 @@ internal static class RtfImport
             {
                 return;
             }
-            var width = _table.Max(row => row.Cells.Count);
-            foreach (var row in _table.Where(row => row.Cells.Count < width))
-            {
-                while (row.Cells.Count < width)
-                {
-                    row.Cells.Add([]);
-                }
-            }
+            ImportBuild.PadRows(_table, ref _padded);
             _blocks.Add(new Block { Kind = "table", Rows = [.. _table] });
             _table.Clear();
             _lists.Clear();

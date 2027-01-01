@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Unicode;
 using System.Xml.Linq;
 using Nix.Workers.Render;
 
@@ -13,11 +11,8 @@ internal static class DataImports
 {
     private const int MaxRows = 5_000;
     private const int MaxColumns = 100;
-    private const int MaxCells = 100_000;
     private const int MaxNotebookCells = 2_000;
     private const int MaxOutputChars = 100_000;
-
-    private static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true, Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
 
     private static ImportPlan Plan(ImportSource source, string format, string mediaType, string title, ImportBody body, List<string> loss, IEnumerable<ImportItem>? extra = null)
     {
@@ -92,18 +87,18 @@ internal static class DataImports
                 }
                 field.Clear();
                 cells++;
-                if (c != '\n' && cells > MaxCells)
+                if (c != '\n' && cells > ImportBuild.MaxCells)
                 {
                     truncated = true;
-                    loss.Add($"Rows beyond {MaxRows} rows or {MaxCells} cells were not imported.");
+                    loss.Add($"Rows beyond {MaxRows} rows or {ImportBuild.MaxCells} cells were not imported.");
                     break;
                 }
                 if (c == '\n' && !(end && row.Count == 1 && row[0].Length == 0))
                 {
-                    if (rows.Count >= MaxRows || cells > MaxCells)
+                    if (rows.Count >= MaxRows || cells > ImportBuild.MaxCells)
                     {
                         truncated = true;
-                        loss.Add($"Rows beyond {MaxRows} rows or {MaxCells} cells were not imported.");
+                        loss.Add($"Rows beyond {MaxRows} rows or {ImportBuild.MaxCells} cells were not imported.");
                         break;
                     }
                     rows.Add(row);
@@ -129,17 +124,18 @@ internal static class DataImports
         {
             throw new ImportPlanException("the file has no rows");
         }
-        var width = rows.Max(r => r.Count);
         var table = new Block
         {
             Kind = "table",
             Rows = [.. rows.Select((r, number) => new Row
             {
                 Header = number == 0,
-                Cells = [.. r.Concat(Enumerable.Repeat(string.Empty, width - r.Count)).Select(value => (IList<Run>)(value.Length == 0 ? [] : [new Run { Text = value }]))],
+                Cells = [.. r.Select(value => (IList<Run>)(value.Length == 0 ? [] : [new Run { Text = value }]))],
             })],
         };
-        return Plan(source, delimiter == ',' ? "csv" : "tsv", delimiter == ',' ? "text/csv" : "text/tab-separated-values", source.Title, ImportBuild.Render([table]), [.. loss.Distinct(StringComparer.Ordinal)]);
+        long padded = 0;
+        ImportBuild.PadRows(table.Rows, ref padded);
+        return Plan(source, delimiter == ',' ? "csv" : "tsv", delimiter == ',' ? "text/csv" : "text/tab-separated-values", source.Title, ImportBuild.Render([table], limits.MaxPlanBytes), [.. loss.Distinct(StringComparer.Ordinal)]);
     }
 
     // ---- JSON ----
@@ -152,17 +148,18 @@ internal static class DataImports
         try
         {
             using var document = JsonDocument.Parse(raw, new JsonDocumentOptions { MaxDepth = ImportBuild.MaxNesting });
-            var pretty = JsonSerializer.Serialize(document.RootElement, Pretty);
-            if (Encoding.UTF8.GetByteCount(pretty) <= limits.MaxBodyBytes)
-            {
-                text = pretty;
-            }
+            // Indentation can multiply a deeply nested file many times over, so the cap applies while writing.
+            text = Encoding.UTF8.GetString(WorkerJson.Write(document.RootElement.WriteTo, limits.MaxBodyBytes, indented: true));
+        }
+        catch (ImportPlanException)
+        {
+            // Too large once indented: kept as it was written.
         }
         catch (JsonException)
         {
             loss.Add("The file is not valid JSON, or is nested too deeply; it is kept as it was written.");
         }
-        return Plan(source, "json", "application/json", source.Title, ImportBuild.Render([new Block { Kind = "code", Language = "json", Text = text.Length == 0 ? " " : text }]), loss);
+        return Plan(source, "json", "application/json", source.Title, ImportBuild.Render([new Block { Kind = "code", Language = "json", Text = text.Length == 0 ? " " : text }], limits.MaxPlanBytes), loss);
     }
 
     // ---- OPML ----
@@ -205,7 +202,7 @@ internal static class DataImports
         }
         var list = List(root.Children("body").SelectMany(element => element.Elements())) ?? throw new ImportPlanException("OPML has no outline items");
         var title = root.Children("head").SelectMany(element => element.Children("title")).FirstOrDefault()?.Value.Trim() is { Length: > 0 } head ? (head.Length > 200 ? head[..200] : head) : source.Title;
-        return Plan(source, "opml", "text/x-opml", title, ImportBuild.Render([list]), loss);
+        return Plan(source, "opml", "text/x-opml", title, ImportBuild.Render([list], limits.MaxPlanBytes), loss);
     }
 
     // ---- Jupyter notebooks ----

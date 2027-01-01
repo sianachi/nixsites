@@ -4,7 +4,10 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Nix.Abstractions;
 using Nix.Authentication;
+using Nix.Features.Conversations;
+using Nix.Features.Pets;
 using Nix.Tests.Harness;
 
 namespace Nix.Tests.Authentication;
@@ -152,6 +155,20 @@ public sealed class InternalBoundaryTests
 public sealed class InternalSurfaceContractTests(ContractHostFactory factory)
     : IClassFixture<ContractHostFactory>
 {
+    [Theory]
+    [InlineData(nameof(ConversationBodyReader))]
+    [InlineData(nameof(IPublicNoteReader))]
+    [InlineData(nameof(PetWorkerClient))]
+    public void Clients_carrying_the_internal_secret_refuse_automatic_redirects(string client)
+    {
+        var handler = factory.Services.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(client);
+        while (handler is DelegatingHandler wrapper)
+        {
+            handler = Assert.IsAssignableFrom<HttpMessageHandler>(wrapper.InnerHandler);
+        }
+        Assert.False(Assert.IsType<HttpClientHandler>(handler).AllowAutoRedirect);
+    }
+
     /// <summary>
     /// The internal surface is absent from the contract clients are generated from.
     /// </summary>

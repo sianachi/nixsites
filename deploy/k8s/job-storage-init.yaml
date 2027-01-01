@@ -20,23 +20,18 @@ spec:
 # if sites
       initContainers:
         - name: sites-read-account
-          image: versity/versitygw:v1.7.0@sha256:c4cbd9d9cb8dedbb055ac788dbd02635651b9b1cebac95b095b3217231aa87ad
+          image: amazon/aws-cli:2.36.31@sha256:f0dcd994da5c36ab09becf4259bba4c45ed4ecfd03d51c701912f4d8425b2d49
           command: ["/bin/sh", "-ec"]
           args:
             - |
               # k3s admits a new pod's address to the versitygw ingress policy a few seconds after
               # the pod starts; until then connections are refused, so wait before the first call.
-              i=0; until wget -q -O /dev/null http://nix-versitygw:7070/health 2>/dev/null; do i=$((i+1)); [ "$i" -lt 30 ] || { echo "versitygw unreachable" >&2; exit 1; }; sleep 2; done
-              admin() { versitygw admin --endpoint-url http://nix-versitygw:7070 "$@"; }
-              if admin list-users | awk -v key="$READ_ACCESS_KEY" '$1 == key { found = 1 } END { exit !found }'; then
-                admin update-user --access "$READ_ACCESS_KEY" --secret "$READ_SECRET_KEY" --role user
-              else
-                admin create-user --access "$READ_ACCESS_KEY" --secret "$READ_SECRET_KEY" --role user
-              fi
+              i=0; until curl -fsS -o /dev/null http://nix-versitygw:7070/health 2>/dev/null; do i=$((i+1)); [ "$i" -lt 30 ] || { echo "versitygw unreachable" >&2; exit 1; }; sleep 2; done
+              # include site-reader.sh
           env:
-            - name: ADMIN_ACCESS_KEY
+            - name: AWS_ACCESS_KEY_ID
               valueFrom: { secretKeyRef: { name: nix-object-store, key: access-key } }
-            - name: ADMIN_SECRET_KEY
+            - name: AWS_SECRET_ACCESS_KEY
               valueFrom: { secretKeyRef: { name: nix-object-store, key: secret-key } }
             - name: READ_ACCESS_KEY
               valueFrom: { secretKeyRef: { name: nix-sites, key: read-access-key } }

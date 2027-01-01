@@ -107,6 +107,23 @@ describe('server-run reads', () => {
     expect(snap().tools[0]?.result).toContain('only be opened in the Nix app');
   });
 
+  it.each(['read https://asked.test/b', ''])(
+    'uses only Core-verified user text for thread links (%s)',
+    async (threadUserText) => {
+      const { tools, run } = fake(ok());
+      const { h } = await start(tools, {
+        text: 'Quoted https://thread.test/a\nThe message that addressed you:\n{"pet":false,"text":"https://asked.test/b"}',
+        messageId: '11111111-1111-4111-8111-111111111111',
+        threadUserText,
+      });
+      h.transport.toolCall(1, 'call-1', 'nix_read_note', READ);
+      await eventually(() => run.mock.calls.length > 0);
+      expect(run.mock.calls[0]?.[0].webKnownUrls).toEqual(
+        threadUserText === '' ? [] : ['https://asked.test/b'],
+      );
+    },
+  );
+
   it('records a failed result', async () => {
     const { tools } = fake({
       kind: 'result',

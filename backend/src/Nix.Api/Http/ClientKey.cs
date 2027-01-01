@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 
 namespace Nix.Http;
 
@@ -30,12 +31,28 @@ public static class ClientKey
     /// <param name="context">The request being keyed.</param>
     /// <returns>
     /// The connection's remote address, which <c>UseForwardedHeaders</c> has already replaced with
-    /// the originating client's address when the request arrived through a trusted proxy.
+    /// the originating client's address when the request arrived through a trusted proxy. An IPv6
+    /// address is cut to its /64 network.
     /// </returns>
     public static IPAddress For(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        return context.Connection.RemoteIpAddress ?? IPAddress.None;
+        var address = context.Connection.RemoteIpAddress ?? IPAddress.None;
+        if (address.AddressFamily != AddressFamily.InterNetworkV6)
+        {
+            return address;
+        }
+
+        if (address.IsIPv4MappedToIPv6)
+        {
+            return address.MapToIPv4();
+        }
+
+        // IPv6 privacy addresses on the same /64 share a budget.
+        Span<byte> bytes = stackalloc byte[16];
+        address.TryWriteBytes(bytes, out _);
+        bytes[8..].Clear();
+        return new IPAddress(bytes);
     }
 }

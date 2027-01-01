@@ -153,7 +153,7 @@ public sealed class ImportFile
 /// <summary>Writes and reads the plan JSON. A retry must write the same bytes, so the order here is fixed.</summary>
 internal static class PlanJson
 {
-    public static byte[] Write(ImportPlan plan) => WorkerJson.Write(writer =>
+    public static byte[] Write(ImportPlan plan, long maxBytes) => WorkerJson.Write(writer =>
     {
         writer.WriteStartObject();
         writer.WriteNumber("version", plan.Version);
@@ -173,7 +173,7 @@ internal static class PlanJson
         WorkerJson.WriteStrings(writer, "loss", plan.Loss);
         WorkerJson.WriteStrings(writer, "omissions", plan.Omissions);
         writer.WriteEndObject();
-    });
+    }, maxBytes, errorCode: ImportPlanException.PlanInvalid);
 
     public static void WriteFileVersions(Utf8JsonWriter writer, string name, IList<FileVersionEntry> files)
     {

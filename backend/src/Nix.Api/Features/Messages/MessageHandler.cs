@@ -546,7 +546,7 @@ public sealed class MessageHandler(
                 continue;
             }
 
-            if (parsed.Author is { Kind: "person", Via: null })
+            if (parsed.Author is { Kind: "person", Via: null, TokenId: null })
             {
                 break;
             }

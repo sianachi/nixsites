@@ -150,6 +150,13 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Security
 
+- **Breaking:** Back up PostgreSQL before applying migration `20270101100000_PersonalTableIsolation` and upgrade Core and the Node services together. Personal access tokens, browser sessions and saved canvas libraries are isolated by account. After a local password reset, reconnect push notifications, calendar feeds and companion peers. Rolling back the migration will not restore revoked credentials.
+- Invitations require an active workspace and a sender who still owns it. A current owner can replace a stale invitation. Purging a folder keeps private groups available to their members, and a cross-workspace move stops when private items would be left behind.
+- Archived workspaces stop serving public forms. A submission waits for pending archive or revocation changes. Item settings hide inaccessible items from callers who lack permission to edit them.
+- In message threads, companions can follow links without a new approval only from the person’s own message or a completed web result. Withholding a message also hides its replies from companions. Internal content requests stop on redirects.
+- Signing out or switching accounts clears unsent drafts on a shared browser. A late save from another tab stays tied to the original account. Anonymous form drafts last only in the current tab. Drafts saved without an account identifier by an earlier version may need to be entered again.
+- Imports limit how many cells a table can expand to and how much output a document can produce. Sites render themes in a separate thread with a deadline. Malformed WebSocket requests are rejected, and IPv6 rate limits apply to each /64 network.
+- Installers keep database passwords and service credentials out of command arguments. Updated production dependencies include fixes for reported vulnerabilities.
 - Nix stops on redirects when checking a companion model or saving a provider key, including the shared OpenAI key for calls. This keeps the key at the configured Core address.
 - Paid agent evaluations allow one runner per results file and check the connected worker for an active chat before each case. They leave unmatched archives alone and allow at most one disabled draft per automation case. After a refusal, unsafe request or unverified receipt, only verification reads are allowed for the rest of that case.
 - Companion review now includes text inside lists, including links embedded in a view or a row’s property values. External links still require your approval when automatic changes are on.

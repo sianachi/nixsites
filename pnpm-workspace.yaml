@@ -17,9 +17,14 @@ onlyBuiltDependencies:
   - '@parcel/watcher'
   - lefthook
 
-# Transitive advisories (some parents pin old patch levels); same major only.
+# Transitive advisories (some parents pin old patch levels); same major only, except nanoid 4,
+# which has no patched release and whose one caller uses only `nanoid()`.
 overrides:
   'nanoid@<3.3.18': '^3.3.18'
+  'nanoid@>=4.0.0 <5.1.16': '^5.1.16'
+  'es-toolkit@<1.53.1': '^1.53.1'
+  'hono@>=4.0.0 <4.13.26': '^4.13.26'
+  'katex@<0.18.2': '~0.18.2'
   'lodash-es@<4.18.0': '^4.18.0'
   'source-map-js@<1.2.2': '^1.2.2'
   'cross-spawn@<7.1.1': '^7.1.1'

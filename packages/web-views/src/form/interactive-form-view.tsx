@@ -1,3 +1,4 @@
+import { draftStorageScope } from '@nix/web-foundation/lib/body-cache';
 import { useCompactCollection } from '@nix/web-foundation/layout/zen-presentation';
 import { Button, Checkbox, Text, useUndo } from '@nix/ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -44,7 +45,9 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
   const compact = useCompactCollection();
   const form = view.interactiveForm;
   const undo = useUndo();
-  const [initial] = useState(() => readDraft(view.id));
+  const [draftScope] = useState(draftStorageScope);
+  const draftId = draftScope + JSON.stringify([container.itemId, view.id]);
+  const [initial] = useState(() => readDraft(draftId));
   const [restored, setRestored] = useState(() => Object.keys(initial).length > 0);
   const [answers, setAnswers] = useState<Record<string, PropertyValue>>(initial);
   const answersRef = useRef(answers);
@@ -60,8 +63,8 @@ export function InteractiveFormView({ container, view }: ViewRendererProps): Rea
   const saveResponse = saveChoice ?? view.mode !== 'temporary';
   // Temporary mode promises nothing is kept, so only saved responses keep a draft.
   useEffect(() => {
-    writeDraft(view.id, saveResponse && completion === null ? answers : {});
-  }, [view.id, saveResponse, completion, answers]);
+    writeDraft(draftId, saveResponse && completion === null ? answers : {});
+  }, [draftId, saveResponse, completion, answers]);
   const [outcome, setOutcome] = useState<string | null>(null);
   const [missing, setMissing] = useState<{ id: string; text: string } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);

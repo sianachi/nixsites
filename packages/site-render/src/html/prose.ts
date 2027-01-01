@@ -133,7 +133,10 @@ function alignClass(node: ProseNode): string {
 
 /** The diagram's own accessible title or title line, or a generic name. */
 function diagramLabel(source: string): string {
-  const named = /^\s*accTitle\s*:\s*(.+)$/m.exec(source) ?? /^\s*title\s*:?\s*(.+)$/m.exec(source);
+  // Spaces and tabs only: `\s` under the m flag rescans every following line, which is quadratic.
+  const named =
+    /^[ \t]*accTitle[ \t]*:[ \t]*(.+)$/m.exec(source) ??
+    /^[ \t]*title[ \t]*:?[ \t]*(.+)$/m.exec(source);
   const name = named?.[1]?.trim().replace(/^["']|["']$/g, '') ?? '';
   return name.length > 0 ? `Diagram: ${name.slice(0, 200)}` : 'Diagram';
 }

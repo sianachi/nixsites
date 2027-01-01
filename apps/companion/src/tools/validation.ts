@@ -35,6 +35,7 @@ const FIELDS: Readonly<Record<keyof Request, Kind>> = {
   rootItemId: 'string',
   conversationItemId: 'string',
   messageId: 'string',
+  threadUserText: 'string',
   sourceWorkspaceIds: 'strings',
   earlierMessages: 'messages',
   readOnly: 'boolean',
@@ -249,6 +250,11 @@ export function validTurnContext(r: Request): boolean {
 }
 
 export function validConversationContext(r: Request): boolean {
+  if (
+    r.threadUserText !== '' &&
+    (r.messageId === '' || r.operation !== 'send' || r.threadUserText.length > 16_000)
+  )
+    return false;
   if (
     r.messageId !== '' &&
     (!UUID.test(r.messageId) || r.conversationItemId !== '' || r.rootItemId !== '')
