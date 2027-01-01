@@ -214,7 +214,7 @@ export function openSession(options: SessionOptions): Session {
         : createInteractiveTokenProvider(options);
   const endpoints = endpointsFor(options.profile);
   // The resource descriptors carry the full `/api/v1/...` path, so the base is Core's origin.
-  const client = createNixClient({ baseUrl: endpoints.apiUrl, tokens });
+  const client = createNixClient({ baseUrl: endpoints.apiUrl, tokens, retainReads: false });
   const authKind =
     bearer === undefined && options.profile.interactiveSession !== undefined
       ? 'interactive'

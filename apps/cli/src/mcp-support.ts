@@ -112,7 +112,10 @@ export function itemUrl(
 export async function toolResult(action: () => Promise<unknown>): Promise<CallToolResult> {
   try {
     const result = await action();
-    return { content: [{ type: 'text' as const, text: JSON.stringify(result) }] };
+    // A 204 has no value, and JSON.stringify(undefined) is not text a client accepts.
+    return {
+      content: [{ type: 'text' as const, text: JSON.stringify(result ?? { ok: true }) }],
+    };
   } catch (error) {
     return {
       isError: true,

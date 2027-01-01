@@ -59,6 +59,8 @@ export interface NixClientConfig {
   readonly defaultHeaders?: Readonly<Record<string, string>> | undefined;
   readonly telemetry?: NixTelemetry | undefined;
   readonly cache?: ServerCacheOptions | undefined;
+  /** False keeps no reads, so each one reports what Core holds now. For callers that cannot redraw. */
+  readonly retainReads?: false | undefined;
   /** Answers requests in place of the global fetch; the web demo serves an in-memory workspace. */
   readonly fetch?: typeof fetch | undefined;
 }
@@ -234,7 +236,7 @@ function createClient(config: NixClientConfig, destination: 'core' | 'collab'): 
         signal: options.signal,
         forceRefresh: options.forceRefresh,
         staleAfterMs: endpoint.staleAfterMs,
-        retain: endpoint.retain,
+        retain: endpoint.retain ?? config.retainReads,
       },
     );
   }
