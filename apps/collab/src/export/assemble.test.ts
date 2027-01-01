@@ -59,6 +59,30 @@ describe('enumerateSubtree', () => {
     expect(tree.items.map((each) => each.id)).toEqual(['root']);
   });
 
+  it.each(['item', 'subtree'] as const)(
+    'drops the outside parent of a nested root, and keeps links inside the branch (%s)',
+    async (scope) => {
+      const nested = item('root', { parentId: 'outside', hasChildren: true });
+      const core = coreWith({ root: [item('a', { parentId: 'root' })] });
+
+      const tree = await enumerateSubtree(core, {
+        token: 't',
+        root: nested,
+        scope,
+        includeDeleted: false,
+      });
+
+      expect(tree.items.map((each) => [each.id, each.parentId])).toEqual(
+        scope === 'item'
+          ? [['root', null]]
+          : [
+              ['root', null],
+              ['a', 'root'],
+            ],
+      );
+    },
+  );
+
   it('walks parents before children, so an import can create them in order', async () => {
     const core = coreWith({
       root: [item('a', { hasChildren: true }), item('b')],

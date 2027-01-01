@@ -246,6 +246,36 @@ public sealed class ImportPlanTests
     }
 
     [Fact]
+    public async Task Nix_import_restores_an_older_nested_export_whose_root_names_a_parent_outside_the_archive()
+    {
+        const string outside = "99999999-9999-4999-8999-999999999999";
+        var source = Zip(
+            "nested.nix",
+            "nix",
+            ("manifest.json", Json(Manifest(1, [ManifestItem(Root, outside, "1", "Root", "note"), ManifestItem(Child, Root, "2", "Child", "note")]))),
+            ("items/" + Root + ".json", Json(Bundle(Root, outside, "1", "Root", "note", null))),
+            ("items/" + Child + ".json", Json(Bundle(Child, Root, "2", "Child", "note", null))));
+
+        var plan = await ImportPlanner.ParseAsync(source, Limits, Token);
+
+        Assert.Null(plan.Items[0].ParentSourceId);
+        Assert.Equal(Root, plan.Items[1].ParentSourceId);
+    }
+
+    [Fact]
+    public async Task Nix_import_rejects_a_root_whose_parent_is_in_the_archive()
+    {
+        var source = Zip(
+            "cycle.nix",
+            "nix",
+            ("manifest.json", Json(Manifest(1, [ManifestItem(Root, Child, "1", "Root", "note"), ManifestItem(Child, Root, "2", "Child", "note")]))),
+            ("items/" + Root + ".json", Json(Bundle(Root, Child, "1", "Root", "note", null))),
+            ("items/" + Child + ".json", Json(Bundle(Child, Root, "2", "Child", "note", null))));
+
+        await Assert.ThrowsAsync<ImportPlanException>(() => ImportPlanner.ParseAsync(source, Limits, Token));
+    }
+
+    [Fact]
     public async Task Nix_import_rejects_a_child_before_its_parent()
     {
         var manifest = Manifest(1, [ManifestItem(Child, Root, "1", "Child", "note"), ManifestItem(Root, null, "1", "Root", "note")]);

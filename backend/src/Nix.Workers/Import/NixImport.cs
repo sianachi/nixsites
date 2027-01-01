@@ -184,13 +184,14 @@ internal static class NixImport
         var orders = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (entry, bundle) in parsed.Items)
         {
-            var parentKey = entry.ParentId ?? "$root";
+            var parentId = entry.Id == parsed.Manifest.Root ? null : entry.ParentId;
+            var parentKey = parentId ?? "$root";
             var order = orders.GetValueOrDefault(parentKey);
             orders[parentKey] = order + 1;
             items.Add(new ImportItem
             {
                 SourceId = entry.Id,
-                ParentSourceId = entry.ParentId,
+                ParentSourceId = parentId,
                 Order = order,
                 Title = bundle.Title,
                 ItemType = bundle.Type,
@@ -363,7 +364,9 @@ internal static class NixImport
             }
             if (entry.Id == manifest.Root)
             {
-                if (entry.ParentId is not null)
+                // Exports of nested items once named the parent they were taken from. It is outside the
+                // archive, so those backups still restore with the root on its own.
+                if (entry.ParentId is not null && bundles.ContainsKey(entry.ParentId))
                 {
                     throw new ImportPlanException("the Nix archive root has a parent");
                 }
@@ -372,7 +375,7 @@ internal static class NixImport
             {
                 throw new ImportPlanException($"Nix item {entry.Id} does not follow its parent");
             }
-            var depth = entry.ParentId is null ? 0 : depths.GetValueOrDefault(entry.ParentId) + 1;
+            var depth = entry.Id == manifest.Root || entry.ParentId is null ? 0 : depths.GetValueOrDefault(entry.ParentId) + 1;
             if (depth > limits.MaxDepth)
             {
                 throw new ImportPlanException("the Nix archive tree is too deep");

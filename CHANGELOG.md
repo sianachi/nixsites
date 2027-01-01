@@ -72,6 +72,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- A `.nix` export of an item or branch inside another item can be imported again. Nested exports made before this fix also import, with the exported item at the top.
 - `nixctl item create --idempotency-key` and `create_item` over MCP say the key is a UUID, and refuse anything else before sending the request.
 - `nixctl calendar` prints `endProperty` and `endValue`, so a timed or multi-day entry keeps its end.
 - Removing a habit check-in over MCP, and any other MCP action Nix answers without content, now returns a confirmation instead of “Invalid tools/call result”. Reads over MCP show a change as soon as it is saved, not the previous value.

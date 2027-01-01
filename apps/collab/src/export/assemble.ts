@@ -75,7 +75,8 @@ export async function enumerateSubtree(
   core: CoreClient,
   request: ExportRequest,
 ): Promise<EnumeratedTree> {
-  const items: CoreItem[] = [request.root];
+  // The root's parent is outside the archive, and an import refuses a root that names one.
+  const items: CoreItem[] = [{ ...request.root, parentId: null }];
   const omitted: Omission[] = [];
   let remainingListings = EXPORT_LIMITS.maxItems - 1;
   let limitReported = false;
