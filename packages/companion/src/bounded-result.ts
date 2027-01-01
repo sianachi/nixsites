@@ -31,11 +31,13 @@ function cut(value: unknown, budget: number, omitted: Omitted): unknown {
   }
   if (typeof value !== 'object' || value === null) return value;
   const out: Record<string, unknown> = { ...value };
-  // Largest field first: a listing loses rows before anything else is touched.
-  for (const key of Object.keys(out).sort((a, b) => size(out[b]) - size(out[a]))) {
-    const over = size(out) - budget;
+  const fields = Object.keys(out).map((key) => ({ key, length: size(out[key]) }));
+  // Keys and separators stay fixed, so only the field being shortened changes the excess.
+  let over = size(out) - budget;
+  for (const { key, length } of fields.sort((a, b) => b.length - a.length)) {
     if (over <= 0) break;
-    out[key] = cut(out[key], size(out[key]) - over, omitted);
+    out[key] = cut(out[key], length - over, omitted);
+    over -= length - size(out[key]);
   }
   return out;
 }

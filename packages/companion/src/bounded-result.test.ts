@@ -44,6 +44,21 @@ describe('boundedResultText', () => {
     expect(cut.markdown.length + cut.omitted.characters).toBe(24000);
   });
 
+  it('uses the space left after dropping records to keep part of the next largest field', () => {
+    const description = 'y'.repeat(9000);
+    const summary = 'z'.repeat(8000);
+    const text = boundedResultText({ items: ['x'.repeat(10000)], description, summary });
+    const cut = JSON.parse(text) as {
+      description: string;
+      omitted: { records: number; characters: number };
+    };
+    expect(text.length).toBeLessThanOrEqual(16000);
+    expect(cut).toMatchObject({ items: [], summary, truncated: true, omitted: { records: 1 } });
+    expect(cut.description.length).toBeGreaterThan(0);
+    expect(cut.omitted.characters).toBeGreaterThan(0);
+    expect(cut.description).toBe(description.slice(0, -cut.omitted.characters));
+  });
+
   it('wraps a bare list', () => {
     const cut = JSON.parse(boundedResultText(Array.from({ length: 9000 }, () => 'ab'))) as {
       records: string[];
