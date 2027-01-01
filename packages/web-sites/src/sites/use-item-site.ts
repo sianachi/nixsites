@@ -283,7 +283,7 @@ export function useItemSite(
   );
 
   const attemptAction = useCallback(
-    async (body: () => Promise<string | null | void>): Promise<string | null> => {
+    async (body: () => Promise<string | null> | Promise<void>): Promise<string | null> => {
       try {
         return (await body()) ?? null;
       } catch (error) {
