@@ -489,6 +489,14 @@ public sealed class SiteStore(
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<SiteBuildOutlineRow>> ListBuildOutlineAsync(Guid buildId, CancellationToken cancellationToken) =>
+        await database.SiteBuildPages.AsNoTracking()
+            .Where(page => page.BuildId == buildId)
+            .OrderBy(page => page.Ordinal)
+            .Select(page => new SiteBuildOutlineRow(page.ItemId, page.ParentItemId, page.Path, page.Type))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
     public async ValueTask<SiteBuildPage?> FindBuildPageAsync(Guid buildId, ItemId itemId, CancellationToken cancellationToken) =>
         await database.SiteBuildPages.AsNoTracking()
             .SingleOrDefaultAsync(page => page.BuildId == buildId && page.ItemId == itemId, cancellationToken).ConfigureAwait(false);
@@ -696,11 +704,11 @@ public sealed class SiteStore(
         var jobIds = builds.Select(build => WorkerJobId.From(build.JobId)).ToArray();
         var jobs = await database.WorkerJobs.AsNoTracking()
             .Where(job => jobIds.Contains(job.Id))
-            .Select(job => new { job.Id, job.Status, job.ErrorCode })
+            .Select(job => new { job.Id, job.Status, job.ErrorCode, job.ErrorDetail })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         var byId = jobs.ToDictionary(job => job.Id.Value);
         return [.. builds.Select(build => byId.TryGetValue(build.JobId, out var job)
-            ? new SiteBuildView(build, job.Status, job.ErrorCode)
+            ? new SiteBuildView(build, job.Status, job.ErrorCode, job.ErrorDetail)
             : new SiteBuildView(build, null, null))];
     }
 

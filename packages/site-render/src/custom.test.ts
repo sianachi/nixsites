@@ -100,8 +100,20 @@ describe('the custom layout', () => {
   });
 
   it('fails the build with the template error', () => {
+    expect(() =>
+      renderSite(customSite({ 'home.liquid': '<h1>Hi</h1>\n{% for post in site.pages %}\nx' })),
+    ).toThrow('home.liquid, line 2: tag {% for post in site.pages %} not closed');
+    // A fault inside a partial names the partial, not the page that used it.
+    expect(() =>
+      renderSite(
+        customSite({ 'home.liquid': "{% render 'card' %}", 'card.liquid': '\n{{ 1 | nope }}' }),
+      ),
+    ).toThrow('card.liquid, line 2: undefined filter: nope');
+    expect(() => renderSite(customSite({ 'home.liquid': "{% render 'gone' %}" }))).toThrow(
+      'home.liquid, line 1: there is no template named gone.liquid',
+    );
     expect(() => renderSite(customSite({ 'home.liquid': '{% for x in %}' }))).toThrow(
-      /The theme's home template failed/,
+      /^home\.liquid, line 1: /,
     );
   });
 

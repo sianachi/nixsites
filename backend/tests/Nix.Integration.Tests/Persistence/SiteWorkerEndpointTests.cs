@@ -558,6 +558,86 @@ public sealed class SiteWorkerEndpointTests(NixPostgresFixture fixture) : IAsync
             await QueryAsync($"SELECT action FROM audit_event WHERE subject_id = '{_siteId}' AND action <> 'site.created' ORDER BY action, occurred_at"));
     }
 
+    [Fact]
+    public async Task The_page_list_tells_pages_from_files_and_kept_paths_and_counts_only_pages()
+    {
+        var file = await _scenario.CreateFileAsync("plan.pdf", "application/pdf", Sha('d'), parent: _guide);
+        var withdrawn = await _scenario.CreateItemAsync("Withdrawn", Root);
+        var theme = await _scenario.CreateItemAsync("Theme", Root);
+        var template = await _scenario.CreateItemAsync("Template", theme);
+        using (var settings = await _host.SendAsync(
+            HttpMethod.Patch, $"/api/v1/sites/{_siteId}", _manager, new
+            {
+                layout = "custom",
+                settings = new
+                {
+                    name = "Flow",
+                    description = string.Empty,
+                    accent = "#2f5fd0",
+                    navigation = Array.Empty<object>(),
+                    footerText = string.Empty,
+                    builtWithNix = true,
+                    language = "en",
+                    themeItemId = theme.Value,
+                },
+            }))
+        {
+            Assert.Equal(HttpStatusCode.OK, settings.StatusCode);
+        }
+
+        await RunBuildAsync("v1");
+        using (var exclude = await _host.SendAsync(
+            HttpMethod.Patch, $"/api/v1/sites/{_siteId}", _manager, new { excludedItemIds = new[] { withdrawn.Value } }))
+        {
+            Assert.Equal(HttpStatusCode.OK, exclude.StatusCode);
+        }
+
+        Assert.Equal("page", (await PageAsync(withdrawn)).Kind); // Still served until the next build.
+        await RunBuildAsync("v2");
+
+        Assert.Equal(("page", "/"), await PageAsync(Root));
+        Assert.Equal(("page", "/guide/"), await PageAsync(_guide));
+        Assert.Equal(("file", null), await PageAsync(file));
+        Assert.Equal(("theme", null), await PageAsync(theme));
+        Assert.Equal(("theme", null), await PageAsync(template));
+        Assert.Equal(("reserved", null), await PageAsync(withdrawn));
+
+        using var response = await _host.SendAsync(HttpMethod.Get, $"/api/v1/sites/{_siteId}", _manager);
+        using var site = await SiteHttpHost.JsonAsync(response);
+        Assert.Equal(2, site.RootElement.GetProperty("liveBuild").GetProperty("pageCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_failed_template_is_explained_to_a_manager_only_and_no_other_failure_carries_its_detail()
+    {
+        const string Detail = "home.liquid, line 2: tag {% for post in posts %} not closed";
+        var (buildId, jobId) = await PublishAsync("broken");
+        await Sql($"UPDATE worker_job SET status = 'failed', error_code = 'site_render_failed', error_detail = '{Detail}' WHERE job_id = '{jobId}'");
+
+        Assert.Equal(("site_render_failed", Detail), await FailureAsync(buildId, _manager));
+        Assert.Equal(("site_render_failed", null), await FailureAsync(buildId, await _host.TokenAsync(SiteScenario.EditorContext)));
+
+        await Sql($"UPDATE worker_job SET error_code = 'worker_failed', error_detail = 'connect 10.0.0.1:9000' WHERE job_id = '{jobId}'");
+        Assert.Equal(("worker_failed", null), await FailureAsync(buildId, _manager));
+    }
+
+    private async Task<(string? Code, string? Detail)> FailureAsync(Guid buildId, string bearer)
+    {
+        using var response = await _host.SendAsync(HttpMethod.Get, $"/api/v1/sites/{_siteId}/builds/{buildId}", bearer);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var build = await SiteHttpHost.JsonAsync(response);
+        Assert.Equal("failed", build.RootElement.GetProperty("status").GetString());
+        return (build.RootElement.GetProperty("failureCode").GetString(), build.RootElement.GetProperty("failureDetail").GetString());
+    }
+
+    private async Task<(string? Kind, string? LivePath)> PageAsync(ItemId item)
+    {
+        using var response = await _host.SendAsync(HttpMethod.Get, $"/api/v1/sites/{_siteId}/pages", _manager);
+        using var list = await SiteHttpHost.JsonAsync(response);
+        var page = list.RootElement.GetProperty("pages").EnumerateArray().Single(entry => entry.GetProperty("itemId").GetGuid() == item.Value);
+        return (page.GetProperty("kind").GetString(), page.GetProperty("livePath").GetString());
+    }
+
     private async Task<Guid> RunBuildAsync(string key)
     {
         var (buildId, jobId) = await PublishAsync(key);

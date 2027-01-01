@@ -19,6 +19,7 @@ export function siteBuild(overrides: Partial<SiteBuild> = {}): SiteBuild {
     failureCode: null,
     createdAt: '2026-10-11T09:00:00+00:00',
     activatedAt: '2026-10-11T09:00:05+00:00',
+    failureDetail: null,
     ...overrides,
   };
 }

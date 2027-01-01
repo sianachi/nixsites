@@ -496,6 +496,7 @@ function SiteDetails({
             listPages={actions.listPages}
             setPath={actions.setPath}
             canManage={site.canManage}
+            liveBuildId={live?.id ?? null}
           />
         ) : null}
       </section>

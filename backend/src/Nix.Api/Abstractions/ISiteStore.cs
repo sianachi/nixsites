@@ -54,7 +54,15 @@ public sealed record SiteFileCandidate(
 /// <param name="Build">The build row.</param>
 /// <param name="JobStatus">The job's status, if the job row is still there.</param>
 /// <param name="JobErrorCode">The job's failure code, if it failed.</param>
-public sealed record SiteBuildView(SiteBuild Build, string? JobStatus, string? JobErrorCode);
+/// <param name="JobErrorDetail">The job's own account of the failure, if it failed.</param>
+public sealed record SiteBuildView(SiteBuild Build, string? JobStatus, string? JobErrorCode, string? JobErrorDetail = null);
+
+/// <summary>Where one item sits in a build, without the content the build froze for it.</summary>
+/// <param name="ItemId">The item.</param>
+/// <param name="ParentItemId">The parent item, when it is in the build too.</param>
+/// <param name="Path">The path the build gave it.</param>
+/// <param name="Type">The item type.</param>
+public sealed record SiteBuildOutlineRow(ItemId ItemId, ItemId? ParentItemId, string Path, string Type);
 
 /// <summary>One page of a site's path table, with the item's current title.</summary>
 /// <param name="ItemId">The item.</param>
@@ -238,6 +246,9 @@ public interface ISiteStore
 
     /// <summary>Reads manifest pages after an ordinal.</summary>
     public ValueTask<IReadOnlyList<SiteBuildPage>> ListBuildPagesAsync(Guid buildId, int after, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Lists where every item of a build sits, parents before children.</summary>
+    public ValueTask<IReadOnlyList<SiteBuildOutlineRow>> ListBuildOutlineAsync(Guid buildId, CancellationToken cancellationToken);
 
     /// <summary>Reads one manifest page by item.</summary>
     public ValueTask<SiteBuildPage?> FindBuildPageAsync(Guid buildId, ItemId itemId, CancellationToken cancellationToken);

@@ -27,7 +27,14 @@ const actions: ItemSiteActions = {
   setPath: accept,
   listPages: () =>
     Promise.resolve([
-      { itemId: 'd1111111-1111-4111-8111-111111111111', path: '/', pinned: false, title: 'Garden' },
+      {
+        itemId: 'd1111111-1111-4111-8111-111111111111',
+        path: '/',
+        pinned: false,
+        title: 'Garden',
+        kind: 'page',
+        livePath: '/',
+      },
     ]),
   listChildren: () =>
     Promise.resolve({
@@ -49,6 +56,7 @@ const build: SiteBuild = {
   failureCode: null,
   createdAt: '2026-10-11T09:00:00+00:00',
   activatedAt: '2026-10-11T09:00:05+00:00',
+  failureDetail: null,
 };
 
 const draft: Site = {
@@ -372,17 +380,43 @@ export const PathEditing = {
       <SitePagesList
         listPages={() =>
           Promise.resolve([
-            { itemId: draft.rootItemId, path: '/', pinned: false, title: 'Garden' },
+            {
+              itemId: draft.rootItemId,
+              path: '/',
+              pinned: false,
+              title: 'Garden',
+              kind: 'page',
+              livePath: '/',
+            },
             {
               itemId: 'd2222222-2222-4222-8222-222222222222',
               path: '/beds/',
               pinned: true,
               title: 'Beds',
+              kind: 'page',
+              livePath: '/plots/',
+            },
+            {
+              itemId: 'd5555555-5555-4555-8555-555555555555',
+              path: '/beds/plan-pdf/',
+              pinned: false,
+              title: 'plan.pdf',
+              kind: 'file',
+              livePath: null,
+            },
+            {
+              itemId: 'd6666666-6666-4666-8666-666666666666',
+              path: '/drafts/',
+              pinned: false,
+              title: 'Drafts',
+              kind: 'reserved',
+              livePath: null,
             },
           ])
         }
         setPath={accept}
         canManage
+        liveBuildId={build.id}
       />
     </div>
   ),

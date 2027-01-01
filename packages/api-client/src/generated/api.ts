@@ -8169,6 +8169,7 @@ export interface components {
       createdAt: string;
       /** Format: date-time */
       activatedAt: null | string;
+      failureDetail: null | string;
     };
     SiteDatedCollectionDto: {
       /** Format: uuid */
@@ -8228,6 +8229,8 @@ export interface components {
       path: string;
       pinned: boolean;
       title: null | string;
+      kind: string;
+      livePath: null | string;
     };
     SiteResponse: {
       /** Format: uuid */

@@ -280,7 +280,7 @@ export async function publishSite(
   printResult(settled, output);
   if (settled.status !== 'live') {
     throw new Error(
-      `The build ended ${settled.status}${settled.failureCode === null ? '' : ` (${settled.failureCode})`}.`,
+      `The build ended ${settled.status}${settled.failureCode === null ? '' : ` (${settled.failureCode})`}.${settled.failureDetail === null ? '' : ` ${settled.failureDetail}`}`,
     );
   }
 }

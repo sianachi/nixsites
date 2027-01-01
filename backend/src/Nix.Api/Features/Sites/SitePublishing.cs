@@ -94,7 +94,7 @@ public sealed class PublishSiteHandler(
 
         if (await sites.FindBuildByKeyAsync(site.Id, key, cancellationToken).ConfigureAwait(false) is { } repeated)
         {
-            return Result.Success(SiteViews.ToBuild(repeated));
+            return Result.Success(SiteViews.ToBuild(repeated, canManage: true));
         }
 
         // A first publish (and the first after an unpublish) on a deployment that asks for it waits
@@ -102,8 +102,12 @@ public sealed class PublishSiteHandler(
         if (options.RequireOperatorApproval && site.Status != SiteRules.PublishedStatus && site.ApprovalState != "approved")
         {
             return Result.Failure<SiteBuildResponse>(site.ApprovalState == "pending"
-                ? new(SiteErrors.ApprovalPendingCode, "This site's first publish is waiting for the operator's approval; it starts on its own once approved.")
-                : new(SiteErrors.ApprovalRequiredCode, "This deployment's operator approves each site's first publish. Ask for approval first."));
+                ? new(SiteErrors.ApprovalPendingCode, site.Status == SiteRules.UnpublishedStatus
+                    ? "Putting this site back online is waiting for the operator's approval; it starts on its own once approved."
+                    : "This site's first publish is waiting for the operator's approval; it starts on its own once approved.")
+                : new(SiteErrors.ApprovalRequiredCode, site.Status == SiteRules.UnpublishedStatus
+                    ? "This site was unpublished. This deployment's operator approves putting it back online. Ask for approval first."
+                    : "This deployment's operator approves each site's first publish. Ask for approval first."));
         }
 
         // Republishing what was taken down discloses it again, so it is acknowledged again.
@@ -181,6 +185,9 @@ public sealed class PublishSiteHandler(
         var canonicalHost = SiteHostnameRules.Canonical(
             site.PrimaryHostname, await sites.ListHostnamesAsync([site.Id], cancellationToken).ConfigureAwait(false));
         var canonical = options.PublicUrl(canonicalHost.Hostname).GetLeftPart(UriPartial.Authority);
+        var settings = SiteViews.ReadSettings(site);
+        var kinds = SitePageKinds.Of(
+            [.. pages.Select(page => new SiteBuildOutlineRow(page.ItemId, page.ParentItemId, page.Path, page.Type))], site.Layout, settings.ThemeItemId);
         var manifest = new SiteBuildManifest(
             1,
             site.Id,
@@ -188,13 +195,14 @@ public sealed class PublishSiteHandler(
             site.WorkspaceId.Value,
             site.RootItemId.Value,
             site.Layout,
-            SiteViews.ReadSettings(site),
+            settings,
             canonical,
             now,
             pages.Count,
             [.. dated.Values.Select(setting => new SiteDatedCollectionDto(
                 setting.ItemId.Value, setting.DateProperty, setting.TagsProperty, setting.CoverProperty, setting.SummaryProperty))],
-            redirects);
+            redirects,
+            kinds.Values.Count(kind => kind == SitePageKinds.Page));
 
         WorkerJobRecord job;
         try
@@ -262,7 +270,7 @@ public sealed class PublishSiteHandler(
             null,
             new { buildId, pageCount = pages.Count, mode = site.RepublishMode, origin = command.Origin });
         await sites.SaveAsync(cancellationToken).ConfigureAwait(false);
-        return Result.Success(SiteViews.ToBuild(new SiteBuildView(build, job.Status, null)));
+        return Result.Success(SiteViews.ToBuild(new SiteBuildView(build, job.Status, null), canManage: true));
     }
 
     private static string[] WithheldDatedLosses(IReadOnlyList<WithheldDatedPost> posts)

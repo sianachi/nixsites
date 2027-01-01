@@ -234,6 +234,32 @@ public sealed class SiteHostingHttpTests(NixPostgresFixture fixture) : IAsyncLif
     }
 
     [Fact]
+    public async Task Putting_an_unpublished_site_back_online_is_not_called_its_first_publish()
+    {
+        await using var host = Host(new Dictionary<string, string?>
+        {
+            ["Nix:Sites:RequireOperatorApproval"] = "true",
+            ["Nix:Sites:Operators:0"] = SiteScenario.Viewer.ToString(),
+        });
+        var manager = await host.TokenAsync(SiteScenario.Manager);
+        var siteId = await CreateSiteAsync(host, manager, Root, "returning");
+        object publish = new { idempotencyKey = "again", refreshPaths = false, acknowledgeDisclosure = true };
+        async Task<string> RefusalAsync()
+        {
+            using var refused = await host.SendAsync(HttpMethod.Post, $"/api/v1/sites/{siteId}/publish", manager, publish);
+            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            using var problem = await SiteHttpHost.JsonAsync(refused);
+            return problem.RootElement.GetProperty("detail").GetString()!;
+        }
+
+        Assert.Contains("first publish", await RefusalAsync(), StringComparison.Ordinal);
+        await Sql($"UPDATE site SET status = 'unpublished' WHERE id = '{siteId}'");
+        Assert.StartsWith("This site was unpublished.", await RefusalAsync(), StringComparison.Ordinal);
+        await RequestAsync(host, manager, siteId);
+        Assert.StartsWith("Putting this site back online is waiting", await RefusalAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_approval_does_not_publish_once_the_manager_who_asked_lost_the_right()
     {
         await using var host = Host(new Dictionary<string, string?>

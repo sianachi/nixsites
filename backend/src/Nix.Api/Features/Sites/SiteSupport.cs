@@ -317,6 +317,7 @@ public sealed class SiteViews(ISiteStore sites, IPermissionResolver permissions,
         var live = site.LiveBuildId is { } liveId
             ? await sites.FindBuildAsync(site.Id, liveId, cancellationToken).ConfigureAwait(false)
             : null;
+        var canManage = await permissions.CanManageWorkspaceAsync(site.WorkspaceId, cancellationToken).ConfigureAwait(false);
         return new SiteResponse(
             site.Id,
             site.WorkspaceId.Value,
@@ -327,13 +328,13 @@ public sealed class SiteViews(ISiteStore sites, IPermissionResolver permissions,
             site.RepublishMode,
             site.DebounceSeconds,
             site.Status,
-            await permissions.CanManageWorkspaceAsync(site.WorkspaceId, cancellationToken).ConfigureAwait(false),
+            canManage,
             [.. hostnames.Select(hostname => ToHostname(site, hostname))],
             [.. excluded.Select(itemId => itemId.Value)],
             [.. dated.Select(setting => new SiteDatedCollectionDto(
                 setting.ItemId.Value, setting.DateProperty, setting.TagsProperty, setting.CoverProperty, setting.SummaryProperty))],
-            live is null ? null : ToBuild(live),
-            latest is null ? null : ToBuild(latest),
+            live is null ? null : ToBuild(live, canManage),
+            latest is null ? null : ToBuild(latest, canManage),
             site.CreatedAt,
             site.UpdatedAt,
             site.PrimaryHostname,
@@ -378,8 +379,32 @@ public sealed class SiteViews(ISiteStore sites, IPermissionResolver permissions,
             records);
     }
 
+    /// <summary>Lists a site's path table, with what the live build makes of each entry.</summary>
+    public async ValueTask<IReadOnlyList<SitePageResponse>> ListPagesAsync(Site site, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(site);
+        var live = site.LiveBuildId is { } liveId
+            ? await sites.FindBuildAsync(site.Id, liveId, cancellationToken).ConfigureAwait(false)
+            : null;
+        var outline = live is null ? [] : await sites.ListBuildOutlineAsync(live.Build.Id, cancellationToken).ConfigureAwait(false);
+        // The header, not the site: the layout and theme page may have changed since that build.
+        var header = live is null ? null : JsonSerializer.Deserialize(live.Build.Header, SitesJsonContext.Default.SiteBuildManifest);
+        var kinds = SitePageKinds.Of(outline, header?.Layout ?? site.Layout, header?.Settings?.ThemeItemId);
+        var paths = outline.ToDictionary(row => row.ItemId, row => row.Path);
+        return [.. (await sites.ListPagesAsync(site.Id, cancellationToken).ConfigureAwait(false)).Select(page =>
+        {
+            var kind = kinds.GetValueOrDefault(page.ItemId, SitePageKinds.Reserved);
+            return new SitePageResponse(
+                page.ItemId.Value, page.Path, page.Pinned, page.Title, kind, kind == SitePageKinds.Page ? paths[page.ItemId] : null);
+        })];
+    }
+
+    private const string RenderFailedCode = "site_render_failed";
+
     /// <summary>Maps a build, deriving its status from its worker job while it is unfinished.</summary>
-    public static SiteBuildResponse ToBuild(SiteBuildView view)
+    /// <param name="view">The build and its job.</param>
+    /// <param name="canManage">Whether the caller manages the site, and so may read why a template failed.</param>
+    public static SiteBuildResponse ToBuild(SiteBuildView view, bool canManage)
     {
         ArgumentNullException.ThrowIfNull(view);
         var build = view.Build;
@@ -391,18 +416,22 @@ public sealed class SiteViews(ISiteStore sites, IPermissionResolver permissions,
             SiteRules.SealedBuild when jobEnded => SiteRules.FailedBuild,
             var other => other,
         };
+        // A failed build keeps its diagnosis after its objects are purged.
+        var failed = status == SiteRules.FailedBuild || (status == SiteRules.PurgedBuild && jobEnded);
         return new SiteBuildResponse(
             build.Id,
             build.SiteId,
             status,
             build.Origin,
-            build.PageCount,
+            JsonSerializer.Deserialize(build.Header, SitesJsonContext.Default.SiteBuildManifest)?.ReaderPageCount ?? build.PageCount,
             build.FileCount,
             build.TotalBytes,
             JsonSerializer.Deserialize(build.Loss, SitesJsonContext.Default.StringArray) ?? [],
-            status == SiteRules.FailedBuild ? view.JobErrorCode ?? "build_failed" : null,
+            failed ? view.JobErrorCode ?? "build_failed" : null,
             build.CreatedAt,
-            build.ActivatedAt);
+            build.ActivatedAt,
+            // Only the renderer's account is written for a person; other codes may carry internals.
+            failed && canManage && view.JobErrorCode == RenderFailedCode ? view.JobErrorDetail : null);
     }
 
     /// <summary>Refuses a custom layout without a theme page, or whose theme page lies outside the site root.</summary>

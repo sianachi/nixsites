@@ -94,6 +94,8 @@ export const siteBuildSchema = z.object({
   failureCode: z.string().nullable(),
   createdAt: instantSchema,
   activatedAt: instantSchema.nullable(),
+  /** For a manager: the theme template that failed, its line and why. */
+  failureDetail: z.string().nullable().default(null),
 });
 
 export const siteSchema = z.object({
@@ -127,6 +129,10 @@ export const sitePageSchema = z.object({
   path: z.string(),
   pinned: z.boolean(),
   title: z.string().nullable(),
+  /** What the live build makes of it. Defaulted, so a Core from before the field still parses. */
+  kind: z.enum(['page', 'file', 'theme', 'reserved']).default('page'),
+  /** Where the live build serves the page, or null when it serves none. */
+  livePath: z.string().nullable().default(null),
 });
 
 export const sitePageListSchema = z.object({ pages: z.array(sitePageSchema) });

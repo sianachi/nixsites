@@ -31367,7 +31367,8 @@
           "loss",
           "failureCode",
           "createdAt",
-          "activatedAt"
+          "activatedAt",
+          "failureDetail"
         ],
         "type": "object",
         "properties": {
@@ -31431,6 +31432,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "failureDetail": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -31654,7 +31661,9 @@
           "itemId",
           "path",
           "pinned",
-          "title"
+          "title",
+          "kind",
+          "livePath"
         ],
         "type": "object",
         "properties": {
@@ -31669,6 +31678,15 @@
             "type": "boolean"
           },
           "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "livePath": {
             "type": [
               "null",
               "string"

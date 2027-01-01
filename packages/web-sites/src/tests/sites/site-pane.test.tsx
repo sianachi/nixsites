@@ -1,4 +1,4 @@
-import { NixApiError, NixErrorKind, type Site } from '@nix/api-client';
+import { NixApiError, NixErrorKind, type Site, type SitePage } from '@nix/api-client';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -295,5 +295,81 @@ describe('the Site pane', () => {
     expect(await screen.findByText(/only a workspace owner can change/i)).toBeVisible();
     expect(screen.queryByRole('button', { name: /unpublish/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('form', { name: /site settings/i })).not.toBeInTheDocument();
+  });
+
+  it('shows where a template failed and asks for a fix, not only another try', async () => {
+    const failed = siteBuild({
+      id: OLD_BUILD_ID,
+      status: 'failed',
+      failureCode: 'site_render_failed',
+      failureDetail: 'home.liquid, line 2: tag {% for post in posts %} not closed',
+      activatedAt: null,
+    });
+    serve(publishedSite({ latestBuild: failed }));
+    render(<SitePane itemId={ROOT_ID} title="Garden" />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'home.liquid, line 2: tag {% for post in posts %} not closed. Nothing live changed. Fix it, then publish again.',
+    );
+  });
+
+  it('lists only pages a reader can open as pages, and sets files and kept paths apart', async () => {
+    const user = userEvent.setup();
+    const entry = (
+      id: number,
+      title: string,
+      path: string,
+      kind: SitePage['kind'],
+      livePath: string | null = null,
+    ): SitePage => ({
+      itemId: `d${String(id)}111111-1111-4111-8111-111111111111`,
+      title,
+      path,
+      pinned: false,
+      kind,
+      livePath,
+    });
+    const listed = [
+      entry(1, 'Garden', '/', 'page', '/'),
+      entry(2, 'Beds', '/beds/', 'page', '/plots/'),
+      entry(3, 'plan.pdf', '/beds/plan-pdf/', 'file'),
+      entry(4, 'home.liquid', '/theme/home-liquid/', 'theme'),
+      entry(5, 'Withdrawn', '/withdrawn/', 'reserved'),
+    ];
+    render(
+      <SitePaneView
+        state={ready(publishedSite())}
+        actions={{ ...actions, listPages: () => Promise.resolve(listed) }}
+        rootTitle="Garden"
+        canCreate
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Show paths' }));
+
+    const pages = await screen.findByRole('list', { name: 'Page paths' });
+    expect(within(pages).getAllByRole('listitem')).toHaveLength(2);
+    expect(pages).toHaveTextContent('/beds/. Served at /plots/ until you publish again.');
+    expect(screen.getByRole('list', { name: 'Files' })).toHaveTextContent(/^plan\.pdf$/);
+    expect(screen.getByRole('list', { name: 'Theme files' })).toHaveTextContent(/^home\.liquid$/);
+    expect(screen.getByRole('list', { name: 'Not in the live site' })).toHaveTextContent(
+      '/withdrawn/',
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Change the path of plan.pdf' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('says a takedown, not a first publish, is why approval is needed again', () => {
+    render(
+      <SitePaneView
+        state={ready(site({ status: 'unpublished', approvalRequired: true }))}
+        actions={actions}
+        rootTitle="Garden"
+        canCreate
+      />,
+    );
+    const approval = screen.getByRole('region', { name: 'Approval' });
+    expect(approval).toHaveTextContent(/putting an unpublished site back online/);
+    expect(approval).not.toHaveTextContent(/first publish/);
   });
 });

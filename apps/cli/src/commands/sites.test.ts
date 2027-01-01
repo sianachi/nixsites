@@ -149,13 +149,16 @@ describe('the site commands over a stubbed Core', () => {
         HttpResponse.json(build('queued'), { status: 202 }),
       ),
       http.get(`${API}/api/v1/sites/${SITE}/builds/${BUILD}`, () =>
-        HttpResponse.json(build('failed')),
+        HttpResponse.json({
+          ...build('failed'),
+          failureDetail: 'home.liquid, line 2: tag {% for x in y %} not closed',
+        }),
       ),
     );
 
     await expect(
       captureJson((json) => publishSite('default', SITE, { wait: true }, json, { env, pollMs: 1 })),
-    ).rejects.toThrow(/failed \(site_render_failed\)/);
+    ).rejects.toThrow(/failed \(site_render_failed\).*home\.liquid, line 2: tag/);
     await done();
   });
 

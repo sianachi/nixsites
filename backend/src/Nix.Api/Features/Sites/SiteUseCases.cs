@@ -532,7 +532,7 @@ public sealed class RollbackSiteHandler(
             return Result.Failure<SiteBuildResponse>(SiteErrors.ActivationRaced());
         }
 
-        return Result.Success(SiteViews.ToBuild(target));
+        return Result.Success(SiteViews.ToBuild(target, canManage: true));
     }
 }
 
@@ -589,6 +589,7 @@ public sealed class SetSitePagePathHandler(
     ISiteStore sites,
     SiteAccess access,
     SiteAudit audit,
+    SiteViews views,
     TimeProvider clock) : ICommandHandler<SetSitePagePath, SitePageResponse>
 {
     public async ValueTask<Result<SitePageResponse>> HandleAsync(SetSitePagePath command, CancellationToken cancellationToken)
@@ -647,9 +648,9 @@ public sealed class SetSitePagePathHandler(
 
         page.Pinned = true;
         await sites.SaveAsync(cancellationToken).ConfigureAwait(false);
-        var title = (await sites.ListPagesAsync(site.Id, cancellationToken).ConfigureAwait(false))
-            .SingleOrDefault(row => row.ItemId == itemId)?.Title;
-        return Result.Success(new SitePageResponse(itemId.Value, page.Path, page.Pinned, title));
+        return Result.Success((await views.ListPagesAsync(site, cancellationToken).ConfigureAwait(false))
+            .SingleOrDefault(row => row.ItemId == itemId.Value)
+            ?? new SitePageResponse(itemId.Value, page.Path, page.Pinned, null, SitePageKinds.Reserved, null));
     }
 }
 
@@ -775,8 +776,9 @@ public sealed class SiteQueryHandlers(
             return Result.Failure<SiteBuildListResponse>(found.Error);
         }
 
+        var canManage = await permissions.CanManageWorkspaceAsync(found.Value.WorkspaceId, cancellationToken).ConfigureAwait(false);
         var builds = await sites.ListBuildsAsync(found.Value.Id, BuildListLimit, cancellationToken).ConfigureAwait(false);
-        return Result.Success(new SiteBuildListResponse([.. builds.Select(SiteViews.ToBuild)]));
+        return Result.Success(new SiteBuildListResponse([.. builds.Select(build => SiteViews.ToBuild(build, canManage))]));
     }
 
     public async ValueTask<Result<SiteBuildResponse>> HandleAsync(GetBuild query, CancellationToken cancellationToken)
@@ -791,7 +793,8 @@ public sealed class SiteQueryHandlers(
         var build = await sites.FindBuildAsync(found.Value.Id, query.BuildId, cancellationToken).ConfigureAwait(false);
         return build is null
             ? Result.Failure<SiteBuildResponse>(new(SiteErrors.BuildNotFoundCode, "No such build of this site."))
-            : Result.Success(SiteViews.ToBuild(build));
+            : Result.Success(SiteViews.ToBuild(
+                build, await permissions.CanManageWorkspaceAsync(found.Value.WorkspaceId, cancellationToken).ConfigureAwait(false)));
     }
 
     public async ValueTask<Result<SitePageListResponse>> HandleAsync(ListPages query, CancellationToken cancellationToken)
@@ -803,9 +806,7 @@ public sealed class SiteQueryHandlers(
             return Result.Failure<SitePageListResponse>(found.Error);
         }
 
-        var pages = await sites.ListPagesAsync(found.Value.Id, cancellationToken).ConfigureAwait(false);
-        return Result.Success(new SitePageListResponse(
-            [.. pages.Select(page => new SitePageResponse(page.ItemId.Value, page.Path, page.Pinned, page.Title))]));
+        return Result.Success(new SitePageListResponse(await views.ListPagesAsync(found.Value, cancellationToken).ConfigureAwait(false)));
     }
 }
 

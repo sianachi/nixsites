@@ -72,6 +72,9 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- The list of page paths and the page count of a site cover only pages a reader can open. Files, theme files and kept paths are listed apart.
+- A failed site theme template is explained to the site's managers with its file, line and reason.
+- After a site is unpublished, asking to publish it again is described as putting it back online, not as a first publish.
 - An open Site panel follows publishing done elsewhere, and Unpublish and Roll back stop when the live build has changed.
 - A form shows a duplicate value beside the field by its name, and the message clears as soon as the value is corrected.
 - Choosing an item in the Explorer on a phone no longer sometimes opens its tab while the previous item stays on screen.

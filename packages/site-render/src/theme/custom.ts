@@ -83,7 +83,14 @@ export function createCustomRenderer(model: SiteModel, theme: CustomTheme): Cust
       return String(engine.renderFileSync(name, context));
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      throw new SiteManifestError(`The theme's ${name} template failed: ${detail.slice(0, 300)}`);
+      const at = /^([\s\S]*), file:([^,]*), line:(\d+), col:\d+$/.exec(detail);
+      // The location first, so trimming a long reason never loses it. A partial names itself.
+      const where = `${at?.[2] ?? name}.liquid${at === null ? '' : `, line ${at[3] ?? ''}`}`;
+      const reason = (at?.[1] ?? detail).replace(
+        /^ENOENT: Failed to lookup "(.+)" in .*$/,
+        'there is no template named $1.liquid',
+      );
+      throw new SiteManifestError(`${where}: ${reason.slice(0, 300)}`);
     }
   };
   const published = (asset: ProseAsset | ProseDownload | null): string => asset?.url ?? '';

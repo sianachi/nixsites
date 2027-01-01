@@ -6,7 +6,7 @@ import { useOptionalApiClient } from '@nix/web-platform/api/api-client-provider'
 import { refusalMessage } from './site-copy';
 
 /**
- * The operator's approval of a first publish, on deployments that ask for it: a manager asks once
+ * The operator's approval of a first publish, or of putting a site back online, on deployments that ask for it: a manager asks once
  * (acknowledging the content becomes public), then sees "Waiting for approval", or the operator's
  * reason for a rejection. Renders nothing where no approval is needed.
  */
@@ -51,15 +51,18 @@ export function SiteApprovalView({
   if (!current.approvalRequired) return null;
   const approval = current.approval;
   const pending = approval?.state === 'pending';
+  const again = current.status === 'unpublished';
 
   return (
     <section aria-label="Approval" className="flex flex-col gap-2">
       <Text variant="note" role="status">
         {pending
-          ? 'Waiting for approval. The operator approves each site’s first publish; it starts on its own once approved.'
+          ? `Waiting for approval. ${again ? 'The operator approves putting an unpublished site back online' : 'The operator approves each site’s first publish'}; it starts on its own once approved.`
           : approval?.state === 'rejected'
             ? `The operator did not approve publishing${approval.note === null ? '.' : `: ${approval.note}`}`
-            : 'On this server, the operator approves each site’s first publish. Ask once; publishing starts when it is approved.'}
+            : again
+              ? 'On this server, the operator approves putting an unpublished site back online. Ask once; publishing starts when it is approved.'
+              : 'On this server, the operator approves each site’s first publish. Ask once; publishing starts when it is approved.'}
       </Text>
       {current.canManage && !pending ? (
         <div>

@@ -186,13 +186,14 @@ public sealed record SiteOperatorListResponse(IReadOnlyList<SiteOperatorResponse
 /// <param name="SiteId">The site.</param>
 /// <param name="Status"><c>queued</c>, <c>building</c>, <c>sealed</c>, <c>live</c>, <c>superseded</c>, <c>failed</c> or <c>purged</c>.</param>
 /// <param name="Origin"><c>manual</c> or <c>auto</c>.</param>
-/// <param name="PageCount">Pages in the manifest.</param>
+/// <param name="PageCount">Pages a reader can open; attached files and theme files are not counted.</param>
 /// <param name="FileCount">Objects the worker wrote.</param>
 /// <param name="TotalBytes">Bytes the worker wrote.</param>
 /// <param name="Loss">What the build could not represent.</param>
 /// <param name="FailureCode">Why the build failed, when it did.</param>
 /// <param name="CreatedAt">When it was requested.</param>
 /// <param name="ActivatedAt">When it went live.</param>
+/// <param name="FailureDetail">For a manager, where a theme template failed and why; null for everyone else.</param>
 public sealed record SiteBuildResponse(
     Guid Id,
     Guid SiteId,
@@ -204,7 +205,8 @@ public sealed record SiteBuildResponse(
     IReadOnlyList<string> Loss,
     string? FailureCode,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? ActivatedAt);
+    DateTimeOffset? ActivatedAt,
+    string? FailureDetail);
 
 /// <summary>A site as a reader of its workspace sees it.</summary>
 /// <param name="Id">The site.</param>
@@ -262,7 +264,12 @@ public sealed record SiteBuildListResponse(IReadOnlyList<SiteBuildResponse> Buil
 /// <param name="Path">The published path.</param>
 /// <param name="Pinned">Whether a manager chose the path.</param>
 /// <param name="Title">The item's current title.</param>
-public sealed record SitePageResponse(Guid ItemId, string Path, bool Pinned, string? Title);
+/// <param name="Kind">
+/// What the live build makes of it: <c>page</c>; <c>file</c>, which readers reach through the pages that use it;
+/// <c>theme</c>, which shapes the site and is never served as a page; or <c>reserved</c>, a path kept for an item the live build does not hold.
+/// </param>
+/// <param name="LivePath">Where the live build serves the page; null when it serves none for this item.</param>
+public sealed record SitePageResponse(Guid ItemId, string Path, bool Pinned, string? Title, string Kind, string? LivePath);
 
 /// <summary>A site's path table.</summary>
 /// <param name="Pages">The pages, in path order.</param>
@@ -286,6 +293,7 @@ public sealed record SiteManifestRedirect(string From, Guid ToItemId);
 /// <param name="PageCount">Pages in the manifest.</param>
 /// <param name="DatedCollections">The dated collections.</param>
 /// <param name="Redirects">The permanent redirects whose target is in this build.</param>
+/// <param name="ReaderPageCount">The pages a reader can open; null in a build from before it was recorded.</param>
 public sealed record SiteBuildManifest(
     int FormatVersion,
     Guid SiteId,
@@ -298,7 +306,8 @@ public sealed record SiteBuildManifest(
     DateTimeOffset BuiltAt,
     int PageCount,
     IReadOnlyList<SiteDatedCollectionDto> DatedCollections,
-    IReadOnlyList<SiteManifestRedirect> Redirects);
+    IReadOnlyList<SiteManifestRedirect> Redirects,
+    int? ReaderPageCount = null);
 
 /// <summary>The content position a body is read at.</summary>
 /// <param name="DocId">The content document.</param>

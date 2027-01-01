@@ -68,7 +68,10 @@ export function failureMessage(build: SiteBuild, hasLive = true): string {
   const reason =
     (build.failureCode === null ? undefined : FAILURES[build.failureCode]) ??
     `The build failed${build.failureCode === null ? '' : ` (${build.failureCode})`}.`;
-  return `${reason} ${hasLive ? 'Nothing live changed.' : 'Nothing was published.'} Publish again to retry.`;
+  const unchanged = hasLive ? 'Nothing live changed.' : 'Nothing was published.';
+  return build.failureDetail === null
+    ? `${reason} ${unchanged} Publish again to retry.`
+    : `${reason} ${build.failureDetail.replace(/[.\s]+$/, '')}. ${unchanged} Fix it, then publish again.`;
 }
 
 /** The build's progress, as a sentence a live region can announce. */
