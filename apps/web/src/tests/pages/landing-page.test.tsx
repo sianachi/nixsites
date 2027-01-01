@@ -84,16 +84,48 @@ describe('the landing page', () => {
     const user = userEvent.setup();
     render(<LandingPage onSignIn={() => undefined} demo />);
     const pressKit = screen.getByRole('checkbox', { name: 'Prepare the press kit' });
+    const suggestion = screen.getByRole('status', { name: 'Pip’s suggestion' });
     expect(pressKit).not.toBeChecked();
     expect(screen.getByText('2 of 4')).toBeVisible();
     await user.click(pressKit);
     expect(pressKit).toBeChecked();
-    expect(screen.getByRole('status')).toHaveTextContent('Ready to send the news?');
+    expect(suggestion).toHaveTextContent('Ready to send the news?');
     await user.click(screen.getByRole('checkbox', { name: 'Send the launch email' }));
     expect(screen.getByText('4 of 4')).toBeVisible();
-    expect(screen.getByRole('status')).toHaveTextContent('Happy launch day!');
+    expect(suggestion).toHaveTextContent('Happy launch day!');
     await user.click(pressKit);
-    expect(screen.getByRole('status')).toHaveTextContent('The press kit is next.');
+    expect(suggestion).toHaveTextContent('The press kit is next.');
+  });
+
+  it('keeps undo local to the launch example and restores one task at a time', async () => {
+    const user = userEvent.setup();
+    render(<LandingPage onSignIn={() => undefined} demo />);
+    const pressKit = screen.getByRole('checkbox', { name: 'Prepare the press kit' });
+    const email = screen.getByRole('checkbox', { name: 'Send the launch email' });
+    await user.click(pressKit);
+    await user.click(email);
+    await user.keyboard('{Control>}z{/Control}');
+    expect(email).not.toBeChecked();
+    expect(pressKit).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(pressKit).not.toBeChecked();
+    expect(screen.getByText('2 of 4')).toBeVisible();
+  });
+
+  it('closes the site menu on navigation and returns focus on Escape', async () => {
+    const user = userEvent.setup();
+    render(<LandingPage onSignIn={() => undefined} demo />);
+    const menu = screen.getByRole('button', { name: 'Site menu' });
+    await user.click(menu);
+    const companion = screen.getByRole('link', { name: 'Companion' });
+    expect(companion).toHaveAttribute('href', '#companion');
+    companion.focus();
+    await user.keyboard('{Escape}');
+    expect(menu).toHaveFocus();
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await user.click(menu);
+    await user.click(companion);
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('changes views and devices without losing the choice to stop animations', async () => {

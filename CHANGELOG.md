@@ -37,6 +37,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Changed
 
+- The Nixsites homepage opens with “Welcome to YOUR workspace” and pairs the workspace preview with an interactive launch checklist. Try tasks with Pip and undo changes without signing in.
 - The companion chat looks the same in the side panel and on its own page. Finished look-ups fold into one line, one "Using" control shows and changes what the companion can see, and job options and the chat model are behind the + button
 - Undo a companion's property change from the chat while it stays open, and pick next steps that fit its latest reply
 - **Breaking:** MCP tools that trash or replace something, change sharing, roles, invitations, protection, expiry or file version states, remove a view, unlink a calendar, or change or run an automation now need `confirm: true`, whether called directly or through `run_nix_action`. This includes `trash_item`. Ordinary edits still save in one call.
