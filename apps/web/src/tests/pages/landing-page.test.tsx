@@ -27,6 +27,14 @@ afterEach(() => {
 });
 
 describe('the landing page', () => {
+  it('names the welcome heading and companion button separately', () => {
+    render(<LandingPage onSignIn={() => undefined} demo />);
+    const title = 'Welcome to YOUR workspace';
+    const heading = screen.getByRole('heading', { level: 1, name: title });
+    expect(heading).toHaveAttribute('aria-label', title);
+    expect(screen.getByRole('button', { name: 'Choose your companion' })).toBeVisible();
+  });
+
   it('starts on Homebase in the device appearance and switches the preview with the theme', async () => {
     stubAppearance({ dark: true });
     render(<LandingPage onSignIn={() => undefined} demo />);

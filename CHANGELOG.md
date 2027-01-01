@@ -10,6 +10,10 @@ follows semantic versioning (`0.x` pre-1.0).
 - Try a product launch, a weekend away or a quieter week on the homepage. Edit or import notes, assign tasks, sketch, preview a site and review suggestions with a simulated companion. Download the project or continue in the demo with your pages, tasks and comments.
 - The Nixsites homepage opens with “Welcome to YOUR workspace” and pairs the workspace preview with an interactive launch checklist. Try tasks with Pip and undo changes without signing in.
 
+### Fixed
+
+- Screen readers announce “Welcome to YOUR workspace” separately from the button to choose a companion.
+
 ## 1.0.0-rc.3 - 2027-01-01
 
 ### Added
