@@ -47,7 +47,7 @@ export async function createWorkspaceMcpServer(
 ): Promise<McpServer> {
   const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js');
   const server = new McpServer(
-    { name: 'nixctl', version: '1.0.0-rc.2' },
+    { name: 'nixctl', version: '1.0.0-rc.3' },
     { instructions: INSTRUCTIONS },
   );
   const resolver = options.resolve ?? resolveSession;
