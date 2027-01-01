@@ -1,3 +1,4 @@
+import type { HomeProject } from './home-project';
 // The AI companion for the server-free demo: one pet, a conversation that already happened, and
 // scripted replies. No model is involved, so the same message always gets the same answer.
 import { petProviderSchema, petSettingsSchema } from '@nix/api-client';
@@ -5,6 +6,7 @@ import { petProviderSchema, petSettingsSchema } from '@nix/api-client';
 type Json = Record<string, unknown>;
 
 export interface DemoAiEnv {
+  readonly friend?: HomeProject['friend'];
   readonly workspaceId: string;
   /** Ids of the sample items the seeded conversation talks about. */
   readonly ids: {
@@ -57,14 +59,14 @@ const SEEDED_AT = '2026-10-01T09:30:00+00:00';
 const MEMORY_ID = '0199a000-0000-7000-8000-0000000000c2';
 const MEMORY_TEXT = 'Prefers Friday launches';
 
-export const demoPetSettings = (): Json => ({
+export const demoPetSettings = (friend?: HomeProject['friend']): Json => ({
   enabled: true,
   activePetId: DEMO_PET_ID,
   profiles: [
     {
       id: DEMO_PET_ID,
-      name: DEMO_PET_NAME,
-      appearance: 'owl',
+      name: friend?.name ?? DEMO_PET_NAME,
+      appearance: friend?.appearance ?? 'owl',
       instructions: '',
       applyWithoutAsking: false,
       provider: 'anthropic',
@@ -146,7 +148,7 @@ const tool = (id: string, args: Json, result: string): Json => ({
 
 export function createDemoAi(env: DemoAiEnv): { routes: Route[]; readSettings: () => Json } {
   const turns = transcript(env);
-  let settings = demoPetSettings();
+  let settings = demoPetSettings(env.friend);
   let settingsRevision = 1;
 
   // The chat note: text only, as Core stores it.

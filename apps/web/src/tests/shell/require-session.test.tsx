@@ -36,7 +36,7 @@ describe('the session gate', () => {
     );
 
     expect(
-      screen.getByRole('heading', { level: 1, name: /Your workspace, self-hosted/i }),
+      screen.getByRole('heading', { level: 1, name: 'Welcome to YOUR workspace' }),
     ).toBeVisible();
     expect(screen.getByRole('link', { name: 'Try the demo' })).toBeVisible();
   });
@@ -59,7 +59,7 @@ describe('the session gate', () => {
       </WebConfigContext>,
     );
     expect(
-      screen.getByRole('heading', { level: 1, name: /Your workspace, self-hosted/i }),
+      screen.getByRole('heading', { level: 1, name: 'Welcome to YOUR workspace' }),
     ).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Try the demo' })).not.toBeInTheDocument();
   });

@@ -16,7 +16,13 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createDemoFetch, DEMO_WORKSPACE, PRODUCT_LAUNCH } from '../../demo/demo-core';
+import { saveDemoProject, takeDemoProject } from '../../demo/home-project';
+import {
+  createDemoWorkspace,
+  createDemoFetch,
+  DEMO_WORKSPACE,
+  PRODUCT_LAUNCH,
+} from '../../demo/demo-core';
 import { DemoPage, prepareDemo } from '../../demo/demo-page';
 
 const client = () =>
@@ -866,5 +872,63 @@ describe('the demo', () => {
       (await nix.query(companionBodies.bodyUpdates('0199a000-0000-7000-8000-00000000ffff', '0')))
         .updates,
     ).toEqual([]);
+  });
+});
+
+describe('a project from the homepage', () => {
+  afterEach(() => {
+    sessionStorage.clear();
+    window.history.replaceState({}, '', '/');
+  });
+  it('opens each transferred page and the task board only in the requested demo', async () => {
+    const project = {
+      name: 'Weekend',
+      pages: [
+        { id: 'one', parent: null, title: 'Festival', body: 'First page' },
+        {
+          id: 'two',
+          parent: 'one',
+          title: 'Poster',
+          body: 'Try charcoal\n\n![pixel](https://example.invalid/pixel)',
+        },
+      ],
+      tasks: [
+        {
+          title: 'Book tickets',
+          stage: 'Done' as const,
+          due: '2027-02-03',
+          owner: 'Sam',
+          details: 'Pick up before noon.',
+        },
+      ],
+      discussions: [{ pageId: 'one', comments: [{ author: 'Maya', body: 'Which seats?' }] }],
+    };
+    saveDemoProject(project);
+    window.history.replaceState({}, '', '/demo?from=homepage');
+    const passed = takeDemoProject();
+    expect(passed).toEqual(project);
+    expect(takeDemoProject()).toBeUndefined();
+    const demo = createDemoWorkspace(undefined, passed);
+    const api = createNixClient({
+      baseUrl: 'https://demo.test',
+      tokens: {
+        getAccessToken: () => Promise.resolve('demo'),
+        refreshAccessToken: () => Promise.resolve('demo'),
+      },
+      fetch: demo.fetch,
+    });
+    const id = new URL(demo.entry, 'https://demo.test').searchParams.get('item') ?? '';
+    expect(demo.notes[id]).toBe('First page');
+    expect(Object.values(demo.notes)).toContain('Pick up before noon.');
+    expect(Object.values(demo.notes).join(' ')).not.toContain('example.invalid/pixel');
+    const comments = await demo.fetch('https://demo.test/api/v1/items/' + id + '/comments');
+    expect(await comments.text()).toContain('Which seats?');
+    const boardDemo = createDemoWorkspace(undefined, { ...project, view: 'Board' });
+    expect(boardDemo.entry).toContain('&view=board');
+    expect(await titlesUnder(api, id)).toEqual(['Weekend tasks', 'Poster']);
+    const results = await api.query(search.searchItems('charcoal', 20));
+    expect(results.results.map((hit) => hit.title)).toContain('Poster');
+    expect((await api.query(search.searchItems('Book tickets', 20))).results).toHaveLength(1);
+    expect(Object.values(createDemoWorkspace().notes)).not.toContain('First page');
   });
 });

@@ -1,3 +1,4 @@
+import type { HomeProject } from './home-project';
 import { createNixClient } from '@nix/api-client';
 import { notifyItemChildrenChanged } from '@nix/web-foundation/lib/item-children-changed';
 import { usePetSettings } from '@nix/web-platform/api/use-pet-settings';
@@ -22,12 +23,13 @@ import type { DemoOrganizer } from './demo-note-items';
 import {
   createDemoWorkspace,
   DEMO_ENTRY,
-  DEMO_NOTES,
   DEMO_PROFILE,
   DEMO_WORKSPACE,
   PICNIC,
   PRODUCT_LAUNCH,
 } from './demo-core';
+
+export { takeDemoProject } from './home-project';
 
 const leave = (): Promise<void> => {
   globalThis.location.assign('/');
@@ -60,29 +62,45 @@ export async function prepareDemo(): Promise<void> {
  * demo on (`demo` in web-config.json). main.tsx mounts it outside <App />: the session is fixed
  * and the API client's fetch is the in-memory Core in demo-core.ts. A reload starts over.
  */
-export function DemoPage(): ReactNode {
-  const [recordMilestone] = useState(createDemoMilestones);
-  const [{ client, organizer }] = useState(() => {
-    installDemoCollab(DEMO_NOTES);
-    useSessionStore.setState({ status: 'authenticated', profile: DEMO_PROFILE, error: null });
-    const workspace = createDemoWorkspace({
+// Prepare the socket and the client together before React renders. In Strict Mode a
+// state initializer may run twice, which would give imported pages different IDs.
+export function createDemoSession(project?: HomeProject): {
+  recordMilestone: ReturnType<typeof createDemoMilestones>;
+  client: ReturnType<typeof createNixClient>;
+  organizer: DemoOrganizer;
+  entry: string;
+} {
+  const recordMilestone = createDemoMilestones();
+  useSessionStore.setState({ status: 'authenticated', profile: DEMO_PROFILE, error: null });
+  const workspace = createDemoWorkspace(
+    {
       onPlanChanged: () => {
         notifyItemChildrenChanged(DEMO_WORKSPACE, PICNIC);
       },
       onTaskChanged: () => {
         recordMilestone('first-task-change');
       },
-    });
-    const client = createNixClient({
-      baseUrl: globalThis.location.origin,
-      tokens: {
-        getAccessToken: () => Promise.resolve('demo'),
-        refreshAccessToken: () => Promise.resolve('demo'),
-      },
-      fetch: workspace.fetch,
-    });
-    return { client, organizer: workspace.organizer };
+    },
+    project,
+  );
+  installDemoCollab(workspace.notes);
+  const client = createNixClient({
+    baseUrl: globalThis.location.origin,
+    tokens: {
+      getAccessToken: () => Promise.resolve('demo'),
+      refreshAccessToken: () => Promise.resolve('demo'),
+    },
+    fetch: workspace.fetch,
   });
+  return { recordMilestone, client, organizer: workspace.organizer, entry: workspace.entry };
+}
+
+export function DemoPage({
+  session,
+}: { session?: ReturnType<typeof createDemoSession> } = {}): ReactNode {
+  const [{ client, organizer, entry, recordMilestone }] = useState(
+    () => session ?? createDemoSession(),
+  );
 
   useEffect(() => {
     recordMilestone('start');
@@ -92,7 +110,7 @@ export function DemoPage(): ReactNode {
     <AppErrorBoundary>
       <AuthOverrideProvider value={DEMO_AUTH}>
         <ApiClientOverrideProvider client={client}>
-          <MemoryRouter initialEntries={[DEMO_ENTRY]}>
+          <MemoryRouter initialEntries={[entry]}>
             <DemoContext value={true}>
               <DemoWorkspace organizer={organizer} />
             </DemoContext>

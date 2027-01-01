@@ -1,3 +1,6 @@
+import type { HomeProject } from './home-project';
+import { documentToMarkdown, markdownToDocument } from '@nix/markdown';
+import { nixSchema } from '@nix/editor-schema';
 import type { Comment, CommentThread } from '@nix/api-client';
 
 import { demoChanges, demoDay, demoPath, type DemoItem } from './demo-navigation';
@@ -398,12 +401,115 @@ export function createDemoFetch(events?: DemoTaskEvents): typeof fetch {
   return createDemoWorkspace(events).fetch;
 }
 
-export function createDemoWorkspace(events?: DemoTaskEvents): {
+// A pasted or imported note may contain a tracking image. Only standalone
+// image blocks render as images in Nix Markdown. Preserve literal examples in code.
+function localDemoBody(markdown: string): string {
+  if (!markdown.includes('![')) return markdown;
+  const parsed = markdownToDocument(markdown);
+  if (!parsed.ok) return markdown;
+  const doc = nixSchema.nodeFromJSON(parsed.doc);
+  if (!doc.content.content.some((child) => child.type.name === 'image')) return markdown;
+  return documentToMarkdown({
+    type: 'doc',
+    content: doc.content.content.map((child) =>
+      child.type.name === 'image'
+        ? { type: 'paragraph', content: [{ type: 'text', text: 'Image omitted in preview' }] }
+        : (child.toJSON() as unknown),
+    ),
+  }).markdown;
+}
+
+export function createDemoWorkspace(
+  events?: DemoTaskEvents,
+  project?: HomeProject,
+): {
   readonly fetch: typeof fetch;
   readonly organizer: DemoOrganizer;
+  readonly notes: Readonly<Record<string, string>>;
+  readonly entry: string;
 } {
   const items = new Map(sampleItems().map((entry) => [entry.id, entry]));
-  let uiSettings: Json = { 'editor.viewSuggestions': 'off' };
+  const notes = { ...DEMO_NOTES };
+  const workspace = project ? { ...WORKSPACE, name: project.name } : WORKSPACE;
+  let entry = DEMO_ENTRY;
+  let boardId: string | undefined;
+  const parents = new Map<string, string>();
+  if (project) {
+    const example = items.get(PRODUCT_LAUNCH);
+    if (example && project.pages[0]?.title === example.title) example.title += ' (sample)';
+    const examples = nextId();
+    const createdAt = new Date().toISOString();
+    for (const item of items.values()) item.parentId ??= examples;
+    items.set(examples, {
+      id: examples,
+      parentId: null,
+      title: 'More examples',
+      type: 'note',
+      properties: {},
+      updatedAt: CREATED,
+      seq: 1,
+    });
+    notes[examples] =
+      'Explore the other sample projects below. Open Saturday picnic to try turning a note into a board.';
+    for (const [index, page] of project.pages.entries()) {
+      const id = nextId();
+      parents.set(page.id, id);
+      items.set(id, {
+        id,
+        parentId: page.parent === null ? null : (parents.get(page.parent) ?? null),
+        title: page.title.trim() || 'Untitled',
+        type: 'note',
+        properties: {},
+        updatedAt: createdAt,
+        seq: index,
+      });
+      notes[id] = localDemoBody(page.body);
+      if (index === 0 || project.active === page.id)
+        entry = '/w/' + DEMO_WORKSPACE + '?item=' + id + '&view=document';
+      if (index === 0) {
+        boardId = nextId();
+        items.set(boardId, {
+          id: boardId,
+          parentId: id,
+          title: project.name + ' tasks',
+          type: 'note',
+          properties: {},
+          updatedAt: createdAt,
+          seq: 0,
+        });
+        for (const [seq, t] of project.tasks.entries()) {
+          const taskId = nextId();
+          if (t.details) notes[taskId] = localDemoBody(t.details);
+          items.set(taskId, {
+            id: taskId,
+            parentId: boardId,
+            title: t.title,
+            type: 'note',
+            properties: {
+              status: t.stage,
+              ...(t.owner ? { owner: t.owner } : {}),
+              done: t.stage === 'Done',
+              due_date: t.due,
+            },
+            updatedAt: createdAt,
+            seq,
+          });
+        }
+      }
+    }
+    const activeView = new Map([
+      ['Board', 'board'],
+      ['Table', 'table'],
+      ['Calendar', 'calendar'],
+      ['Chart', 'chart'],
+    ]).get(project.view ?? '');
+    if (boardId && activeView)
+      entry = '/w/' + DEMO_WORKSPACE + '?item=' + boardId + '&view=' + activeView;
+  }
+  let uiSettings: Json = {
+    'editor.viewSuggestions': 'off',
+    ...(project ? { 'shell.preferencesSeen': true } : {}),
+  };
   let uiSettingsRevision = 0;
   const demoComment = (authorName: string, body: string): Comment => ({
     id: nextId(),
@@ -438,6 +544,30 @@ export function createDemoWorkspace(events?: DemoTaskEvents): {
   const itemSettings = new Map<string, Record<string, boolean>>([
     [LANDING_PAGE, { comments: true }],
   ]);
+  for (const discussion of project?.discussions ?? []) {
+    const id = parents.get(discussion.pageId);
+    if (!id) continue;
+    const comments = discussion.comments.map(({ author, body }) => ({
+      ...demoComment(author, body),
+      ...(author === 'You' ? { authorId: DEMO_PRINCIPAL } : {}),
+      createdAt: new Date().toISOString(),
+    }));
+    const first = comments[0];
+    if (!first) continue;
+    commentThreads.set(id, [
+      {
+        id: first.id,
+        anchorStart: null,
+        anchorEnd: null,
+        quote: null,
+        resolvedAt: null,
+        resolvedBy: null,
+        resolvedByName: null,
+        comments,
+      },
+    ]);
+    itemSettings.set(id, { comments: true });
+  }
   const settingsOf = (id: string): Record<string, boolean> => ({
     comments: false,
     suggesting: false,
@@ -458,6 +588,30 @@ export function createDemoWorkspace(events?: DemoTaskEvents): {
       },
     ]),
   );
+  if (boardId && project) {
+    const owners = Array.from(new Set(project.tasks.flatMap((t) => (t.owner ? [t.owner] : []))));
+    structure.set(boardId, {
+      default: 'board',
+      hideDocument: true,
+      properties: [
+        select('status', 'Status', ['Backlog', 'In progress', 'Done']),
+        select('owner', 'Owner', owners),
+        date('due_date', 'Due'),
+        { key: 'done', label: 'Done', type: 'completion', options: [], required: false },
+      ],
+      views: [
+        view('board', 'board', {
+          name: 'Board',
+          groupBy: 'status',
+          columns: ['owner', 'due_date'],
+        }),
+        view('table', 'sheet', { name: 'Table', columns: ['status', 'owner', 'due_date'] }),
+        view('calendar', 'calendar', { name: 'Calendar', dateProperty: 'due_date' }),
+        view('chart', 'chart', { name: 'Chart', groupBy: 'status', chart: { kind: 'column' } }),
+        view('checklist', 'checklist', { name: 'Checklist', columns: ['owner', 'due_date'] }),
+      ],
+    });
+  }
   const now = (): string => new Date().toISOString();
 
   const live = (): DemoItem[] => [...items.values()].filter((entry) => !trashed.has(entry.id));
@@ -733,6 +887,7 @@ export function createDemoWorkspace(events?: DemoTaskEvents): {
     seriesTruncated: false,
   });
   const ai = createDemoAi({
+    friend: project?.friend,
     workspaceId: DEMO_WORKSPACE,
     ids: {
       chat: CHAT,
@@ -746,7 +901,7 @@ export function createDemoWorkspace(events?: DemoTaskEvents): {
   const arrangement = { revision: 0, groups: [], pinnedWorkspaceIds: [] };
   const lock = { locked: false, unlockedUntil: null, lockItemId: null, selfLocked: false };
   const openWorkspace = () => ({
-    workspace: WORKSPACE,
+    workspace,
     roots: page(siblingsOf(null).map(toItem)),
     petRunsDisabled: true,
   });
@@ -758,7 +913,7 @@ export function createDemoWorkspace(events?: DemoTaskEvents): {
       ({ query }) =>
         json({
           principal,
-          workspaces: page([WORKSPACE]),
+          workspaces: page([workspace]),
           uiSettings: { settings: uiSettings, revision: uiSettingsRevision },
           petSettings: ai.readSettings(),
           arrangement,
@@ -943,7 +1098,7 @@ export function createDemoWorkspace(events?: DemoTaskEvents): {
         const matches = live().filter((entry) => entry.title.toLowerCase().includes(needle));
         const inBody = live().filter(
           (entry) =>
-            !matches.includes(entry) && (DEMO_NOTES[entry.id] ?? '').toLowerCase().includes(needle),
+            !matches.includes(entry) && (notes[entry.id] ?? '').toLowerCase().includes(needle),
         );
         const all = needle.length < 3 ? [] : [...matches, ...inBody];
         return json({
@@ -965,7 +1120,7 @@ export function createDemoWorkspace(events?: DemoTaskEvents): {
       'GET',
       /^\/collab\/documents\/([^/]+)\/updates$/,
       (_, [, id]) => {
-        const body = id === undefined ? undefined : DEMO_NOTES[id];
+        const body = id === undefined ? undefined : notes[id];
         return json({
           headSeq: body === undefined ? '0' : '1',
           schemaVersion: 1,
@@ -975,8 +1130,8 @@ export function createDemoWorkspace(events?: DemoTaskEvents): {
       },
     ],
     ['GET', /^\/api\/v1\/me\/workspace-arrangement$/, () => json(arrangement)],
-    ['GET', /^\/api\/v1\/workspaces$/, () => json(page([WORKSPACE]))],
-    ['GET', /^\/api\/v1\/workspaces\/[^/]+$/, () => json(WORKSPACE)],
+    ['GET', /^\/api\/v1\/workspaces$/, () => json(page([workspace]))],
+    ['GET', /^\/api\/v1\/workspaces\/[^/]+$/, () => json(workspace)],
     [
       'GET',
       /^\/api\/v1\/workspaces\/[^/]+\/members$/,
@@ -1456,7 +1611,7 @@ export function createDemoWorkspace(events?: DemoTaskEvents): {
     console.warn('[demo] unhandled', method, url.pathname + url.search);
     return problem(501, 'demo.unsupported', 'Not in the demo');
   };
-  return { fetch: demoFetch, organizer };
+  return { fetch: demoFetch, organizer, notes, entry };
 }
 
 function page(entries: readonly unknown[]): Json {

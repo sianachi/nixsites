@@ -31,6 +31,7 @@ describe('the landing page', () => {
     stubAppearance({ dark: true });
     render(<LandingPage onSignIn={() => undefined} demo />);
     expect(document.documentElement).not.toHaveAttribute('data-theme');
+    await userEvent.click(screen.getByRole('button', { name: 'Gallery' }));
     const home = screen.getByRole('img', { name: 'Homebase in the desktop workspace' });
     expect(home).toHaveAttribute('src', '/landing/view-homebase-dark.avif');
 
@@ -84,21 +85,54 @@ describe('the landing page', () => {
     const user = userEvent.setup();
     render(<LandingPage onSignIn={() => undefined} demo />);
     const pressKit = screen.getByRole('checkbox', { name: 'Prepare the press kit' });
+    const suggestion = screen.getByRole('status', { name: 'Pip’s suggestion' });
     expect(pressKit).not.toBeChecked();
     expect(screen.getByText('2 of 4')).toBeVisible();
     await user.click(pressKit);
     expect(pressKit).toBeChecked();
-    expect(screen.getByRole('status')).toHaveTextContent('Ready to send the news?');
+    expect(suggestion).toHaveTextContent('Ready to send the news?');
     await user.click(screen.getByRole('checkbox', { name: 'Send the launch email' }));
     expect(screen.getByText('4 of 4')).toBeVisible();
-    expect(screen.getByRole('status')).toHaveTextContent('Happy launch day!');
+    expect(suggestion).toHaveTextContent('Happy launch day!');
     await user.click(pressKit);
-    expect(screen.getByRole('status')).toHaveTextContent('The press kit is next.');
+    expect(suggestion).toHaveTextContent('The press kit is next.');
+  });
+
+  it('keeps undo local to the launch example and restores one task at a time', async () => {
+    const user = userEvent.setup();
+    render(<LandingPage onSignIn={() => undefined} demo />);
+    const pressKit = screen.getByRole('checkbox', { name: 'Prepare the press kit' });
+    const email = screen.getByRole('checkbox', { name: 'Send the launch email' });
+    await user.click(pressKit);
+    await user.click(email);
+    await user.keyboard('{Control>}z{/Control}');
+    expect(email).not.toBeChecked();
+    expect(pressKit).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(pressKit).not.toBeChecked();
+    expect(screen.getByText('2 of 4')).toBeVisible();
+  });
+
+  it('closes the site menu on navigation and returns focus on Escape', async () => {
+    const user = userEvent.setup();
+    render(<LandingPage onSignIn={() => undefined} demo />);
+    const menu = screen.getByRole('button', { name: 'Site menu' });
+    await user.click(menu);
+    const companion = screen.getByRole('link', { name: 'Companion' });
+    expect(companion).toHaveAttribute('href', '#companion');
+    companion.focus();
+    await user.keyboard('{Escape}');
+    expect(menu).toHaveFocus();
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await user.click(menu);
+    await user.click(companion);
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('changes views and devices without losing the choice to stop animations', async () => {
     stubAppearance({});
     render(<LandingPage onSignIn={() => undefined} demo />);
+    await userEvent.click(screen.getByRole('button', { name: 'Gallery' }));
     await userEvent.click(screen.getByRole('button', { name: 'Companion chat' }));
     expect(
       screen.getByRole('img', { name: 'Companion chat in the desktop workspace' }),
@@ -128,6 +162,7 @@ describe('the landing page', () => {
   it('offers every view in the phone picker and respects reduced motion until Play', async () => {
     stubAppearance({ phone: true, lessMotion: true });
     render(<LandingPage onSignIn={() => undefined} demo />);
+    await userEvent.click(screen.getByRole('button', { name: 'Gallery' }));
     expect(screen.getByRole('button', { name: 'Mobile' })).toHaveAttribute('aria-pressed', 'true');
     const picker = screen.getByRole('combobox', { name: 'Workspace view' });
     await userEvent.selectOptions(picker, 'Write');
@@ -139,5 +174,70 @@ describe('the landing page', () => {
     expect(
       screen.getByRole('img', { name: 'Habit tracker in the mobile workspace' }),
     ).toHaveAttribute('src', '/landing/view-habits-phone.avif');
+  });
+
+  it('changes one project across board, table, chart and checklist, and remembers each sample separately', async () => {
+    stubAppearance({});
+    const user = userEvent.setup();
+    render(<LandingPage onSignIn={() => undefined} demo />);
+    const button = (name: string) => screen.getByRole('button', { name });
+    await user.click(button('Board'));
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Status for Prepare the press kit' }),
+      'Done',
+    );
+    expect(screen.getByRole('checkbox', { name: 'Prepare the press kit' })).toBeChecked();
+    await user.click(button('Table'));
+    expect(screen.getByRole('combobox', { name: 'Status for Prepare the press kit' })).toHaveValue(
+      'Done',
+    );
+    await user.click(button('Chart'));
+    expect(screen.getByRole('img', { name: 'Done, 3 of 4' })).toBeVisible();
+    await user.click(button('Plan a trip'));
+    expect(screen.queryByRole('checkbox', { name: 'Prepare the press kit' })).toBeNull();
+    await user.click(button('Launch a product'));
+    expect(screen.getByRole('img', { name: 'Done, 3 of 4' })).toBeVisible();
+  });
+  it('keeps a review on its page and lets the visitor reassign the resulting task', async () => {
+    stubAppearance({});
+    const user = userEvent.setup();
+    render(<LandingPage onSignIn={() => undefined} demo />);
+    const click = async (name: string): Promise<void> =>
+      user.click(screen.getByRole('button', { name }));
+    await click('2 comments');
+    await click('Ask Maya to review');
+    await user.type(screen.getByRole('textbox', { name: 'Reply to Maya' }), 'Looks good');
+    await click('Reply');
+    await click('View assignment');
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Notes' }).value).toContain(
+      'photo brief',
+    );
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Owner' }), 'Sam');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'Done');
+    await click('Save task');
+    expect(screen.getByText('Sam · Done')).toBeVisible();
+    await click('Photo brief');
+    await click('Team');
+    expect(screen.queryByText('Looks good')).toBeNull();
+    await click('Product launch');
+    await click('4 comments');
+    expect(screen.getByText('Looks good')).toBeVisible();
+    expect(screen.getByRole('checkbox', { name: 'Review Product launch' })).toBeChecked();
+  });
+
+  it('adds simulated suggestions only on approval and undoes one batch', async () => {
+    const user = userEvent.setup();
+    render(<LandingPage onSignIn={() => undefined} demo={false} />);
+    expect(screen.queryByRole('button', { name: 'Continue in demo' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Suggest tasks' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Include Invite the beta readers' }));
+    const photograph = () =>
+      screen.queryByRole('checkbox', { name: 'Photograph the first edition' });
+    expect(photograph()).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Approve tasks' }));
+    expect(photograph()).toBeVisible();
+    expect(screen.queryByRole('checkbox', { name: 'Invite the beta readers' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(photograph()).toBeNull();
   });
 });
