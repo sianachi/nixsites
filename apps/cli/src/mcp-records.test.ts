@@ -182,7 +182,7 @@ describe('agent record tools: request shapes', () => {
         title: 'T',
         parentId: OTHER,
         properties: { url: 'https://example.com/a' },
-        idempotencyKey: 'k',
+        idempotencyKey: '0198c5d2-7f1e-7a3b-9c4d-5e6f70819293',
       });
       await c.call('create_item', { workspaceId: WORKSPACE, title: 'T', strict: false });
       await c.call('set_item_properties', { itemId: ITEM, properties: { status: 'x' } });
@@ -201,7 +201,7 @@ describe('agent record tools: request shapes', () => {
       });
       expect(strictCreate?.body).toMatchObject({
         properties: { url: 'https://example.com/a' },
-        idempotencyKey: 'k',
+        idempotencyKey: '0198c5d2-7f1e-7a3b-9c4d-5e6f70819293',
         strict: true,
         parentId: OTHER,
       });

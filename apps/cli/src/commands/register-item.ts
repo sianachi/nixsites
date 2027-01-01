@@ -19,7 +19,7 @@ import type {
 } from './program-support.ts';
 import { collect } from './program-support.ts';
 import { parseAssignments } from './structure.ts';
-import { readStdin, type Act } from './shared.ts';
+import { parseUuid, readStdin, type Act } from './shared.ts';
 
 export function registerItemCommands(program: Command, act: Act): void {
   const item = program.command('item').description('Read and write the item tree.');
@@ -64,7 +64,10 @@ export function registerItemCommands(program: Command, act: Act): void {
       collect,
       [],
     )
-    .option('--idempotency-key <key>', 'a retry with the same key returns the same item')
+    .option(
+      '--idempotency-key <uuid>',
+      'a UUID, such as 0198c5d2-7f1e-7a3b-9c4d-5e6f70819293; a retry with the same one returns the same item',
+    )
     .option('--strict', 'refuse undeclared properties and missing required ones (the default)')
     .option('--no-strict', 'accept properties the schema does not declare')
     .action((options: CreateItemOptions, command: Command) =>
@@ -77,7 +80,10 @@ export function registerItemCommands(program: Command, act: Act): void {
             title: options.title,
             parentId: options.parent,
             properties: options.prop.length === 0 ? undefined : parseAssignments(options.prop),
-            idempotencyKey: options.idempotencyKey,
+            idempotencyKey:
+              options.idempotencyKey === undefined
+                ? undefined
+                : parseUuid(options.idempotencyKey, '--idempotency-key'),
             strict: options.strict ?? true,
           },
           output,

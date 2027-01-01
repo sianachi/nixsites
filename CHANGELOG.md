@@ -72,6 +72,7 @@ follows semantic versioning (`0.x` pre-1.0).
 
 ### Fixed
 
+- `nixctl item create --idempotency-key` and `create_item` over MCP say the key is a UUID, and refuse anything else before sending the request.
 - `nixctl calendar` prints `endProperty` and `endValue`, so a timed or multi-day entry keeps its end.
 - Removing a habit check-in over MCP, and any other MCP action Nix answers without content, now returns a confirmation instead of “Invalid tools/call result”. Reads over MCP show a change as soon as it is saved, not the previous value.
 - MCP tool search labels read-only matches and distinguishes reading a habit’s status from changing it.

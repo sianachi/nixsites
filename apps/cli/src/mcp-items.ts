@@ -100,7 +100,7 @@ export function registerItemTools(server: McpServer, deps: McpToolDeps): void {
         'Create an item (a note by default) under a parent, or at the workspace root. An empty title is kept as given. ' +
         'Pass `properties` to store field values with the create, and the persisted item comes back. Strict by default: ' +
         'undeclared keys and missing required fields are refused with per-field violations and nothing is written; ' +
-        'pass strict:false to opt out. Pass idempotencyKey so a retry returns the same item instead of a second one. ' +
+        'pass strict:false to opt out. Pass idempotencyKey, a UUID you make up, so a retry returns the same item instead of a second one. ' +
         'To create-or-update by an external id or url, use upsert_record.',
       inputSchema: {
         workspaceId: identifier,
@@ -108,7 +108,7 @@ export function registerItemTools(server: McpServer, deps: McpToolDeps): void {
         type: z.string().min(1).max(40).optional(),
         parentId: identifier.optional(),
         properties: jsonObjectInput.optional(),
-        idempotencyKey: z.string().min(1).max(200).optional(),
+        idempotencyKey: identifier.optional(),
         strict: z.boolean().default(true),
       },
     },

@@ -147,6 +147,21 @@ describe('nixctl record, query, item and ref commands', () => {
     expect(lenient.calls[0]?.body).toMatchObject({ strict: false });
   });
 
+  it('names the UUID format of an item retry key before sending anything', async () => {
+    const refused = await nixctl([
+      'item',
+      'create',
+      '--workspace',
+      WORKSPACE,
+      '--title',
+      'T',
+      '--idempotency-key',
+      'bridge-check-one',
+    ]);
+    expect(refused.errors).toContain("--idempotency-key must be a UUID - got 'bridge-check-one'.");
+    expect(refused.calls).toEqual([]);
+  });
+
   it('creates an item with properties, a key and strictness', async () => {
     const strict = await nixctl([
       'item',
@@ -158,12 +173,12 @@ describe('nixctl record, query, item and ref commands', () => {
       '--prop',
       'url=https://example.com/a',
       '--idempotency-key',
-      'k',
+      '0198c5d2-7f1e-7a3b-9c4d-5e6f70819293',
     ]);
     expect(strict.calls[0]?.body).toMatchObject({
       title: 'T',
       properties: { url: 'https://example.com/a' },
-      idempotencyKey: 'k',
+      idempotencyKey: '0198c5d2-7f1e-7a3b-9c4d-5e6f70819293',
       strict: true,
     });
     expect(strict.out).toMatchObject({ properties: { url: 'https://example.com/a' } });
