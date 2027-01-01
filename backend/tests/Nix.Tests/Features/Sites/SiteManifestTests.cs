@@ -36,7 +36,7 @@ public sealed class SiteManifestTests
         var root = document.RootElement;
 
         Assert.Equal(
-            ["formatVersion", "siteId", "buildId", "workspaceId", "rootItemId", "layout", "settings", "canonicalOrigin", "builtAt", "pageCount", "datedCollections", "redirects"],
+            ["formatVersion", "siteId", "buildId", "workspaceId", "rootItemId", "layout", "settings", "canonicalOrigin", "builtAt", "pageCount", "datedCollections", "redirects", "readerPageCount"],
             root.EnumerateObject().Select(property => property.Name).ToArray());
         Assert.Equal(
             ["name", "description", "accent", "navigation", "footerText", "builtWithNix", "language", "noindex", "author", "headingMark", "typeface", "spacing", "themeItemId"],
